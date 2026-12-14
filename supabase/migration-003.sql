@@ -23,8 +23,12 @@ begin
       new.species := old.species; new.origin := old.origin; new.affinity := old.affinity;
       if old.school2 is not null then new.school2 := old.school2; end if;
     end if;
-    -- gifts come only from the god (through elysium_gift)
-    if not gifting then new.kit := jsonb_set(coalesce(new.kit, '{}'::jsonb), '{gifts}', coalesce(old.kit->'gifts', '{}'::jsonb)); end if;
+    -- gifts come only from the god (through elysium_gift); a player can spend a godly gift but never add one
+    if not gifting then
+      new.kit := jsonb_set(coalesce(new.kit, '{}'::jsonb), '{gifts}', jsonb_build_object(
+        'godly', greatest(0, least(coalesce((new.kit->'gifts'->>'godly')::int, 0), coalesce((old.kit->'gifts'->>'godly')::int, 0))),
+        'eden', coalesce((old.kit->'gifts'->>'eden')::boolean, false)));
+    end if;
   else
     new.kit := jsonb_set(coalesce(new.kit, '{}'::jsonb), '{gifts}', '{}'::jsonb);
   end if;
@@ -66,8 +70,9 @@ begin
   alloc := coalesce(k->'alloc', '{}'::jsonb); body_sp := coalesce((k->>'bodySP')::int, 0); ceil_ := 3 * new.level + 5;
   if (select coalesce(sum(value::int), 0) from jsonb_each_text(alloc)) > body_sp * 5 then raise exception 'more stat points than SP allows'; end if;
   if exists (select 1 from jsonb_each_text(alloc) where value::int > ceil_ or value::int < 0) then raise exception 'a stat is past its ceiling'; end if;
-  -- SP: 3 + 2 per level + title SP (at most 3 per title, at most 30 titles); spent = body SP + node costs
-  title_sp := least(90, (select coalesce(sum(least(3, coalesce((t->>'sp')::int, 0))), 0) from jsonb_array_elements(coalesce(k->'titles', '[]'::jsonb)) t));
+  -- SP: 3 + 2 per level + title SP; spent = body SP + node costs
+  -- titles can be lost (someone overtakes you), so the limit counts every title ever held, at most 3 SP each
+  title_sp := least(90, 3 * greatest(jsonb_array_length(coalesce(k->'everTitles', '[]'::jsonb)), jsonb_array_length(coalesce(k->'titles', '[]'::jsonb))));
   total := 3 + 2 * (new.level - 1) + title_sp + case when coalesce((k->'gifts'->>'eden')::boolean, false) then new.level / 5 else 0 end;
   spent := body_sp;
   for s, n in select key, value::int from jsonb_each_text(coalesce(k->'nodes', '{}'::jsonb)) loop
