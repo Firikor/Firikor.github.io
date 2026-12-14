@@ -5,6 +5,8 @@ alter table public.characters add column if not exists school2 text;
 alter table public.characters add column if not exists masteries jsonb not null default '{}'::jsonb;
 alter table public.characters add column if not exists manicules int not null default 0 check (manicules >= 0);
 alter table public.characters add column if not exists prana int not null default 0 check (prana >= 0);
+alter table public.characters alter column xp type bigint;
+alter table public.characters alter column manicules type bigint;
 
 create or replace function public.elysium_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -23,7 +25,7 @@ begin
   end if;
 
   if is_owner then
-    new.level := 999; new.species := 'God'; new.affinity := 'Divine';
+    new.level := 10000; new.species := 'God'; new.affinity := 'Divine';
     new.stats := '{"hp":99999,"mp":99999,"str":9999,"int":9999,"agi":9999}'::jsonb;
     new.skills := '[
       {"name":"Manifest into Reality","power":99999,"cost":0,"kind":"manifest","sovereign":true},
@@ -44,7 +46,8 @@ begin
     (new.origin = 'The Leviathan King''s waters' and new.species in ('Mer-folk'))
   ) then raise exception 'that species cannot start there'; end if;
 
-  new.level := greatest(1, least(100, floor(sqrt(greatest(new.xp, 0) / 40.0))::int + 1));
+  -- XP to go from L to L+1 is 100 * 2^((L-1)/10); level is the inverse of its running total. Mortals peak at 998.
+  new.level := greatest(1, least(998, 1 + floor(10 * log(2.0, (1 + greatest(new.xp, 0) * (power(2.0, 0.1) - 1) / 100)::numeric) + 1e-9)::int));
   new.stats := jsonb_build_object(
     'hp',  least(coalesce((new.stats->>'hp')::int, 100), 400),
     'mp',  least(coalesce((new.stats->>'mp')::int, 40), 200),

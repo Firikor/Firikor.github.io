@@ -9,7 +9,8 @@
 
   /* ───────────── game data (see elysium-data.js) ───────────── */
   var D = window.ELY_DATA, SCH = D.schools;
-  var PLAYER_CAP = 100; // dragon level; only the god goes beyond
+  var PLAYER_CAP = 998; // the peak of mortals; only the god goes beyond
+  var GOD_LEVEL = 10000;
   var PRE = ['Echoing', 'Gilded', 'Hollow', 'Woven', 'Silent', 'Feral', 'Astral', 'Mirrored', 'Ashen', 'Gleaming', 'Wandering', 'Fractured'];
   var NOUN = ['Comet', 'Requiem', 'Lantern', 'Oath', 'Tempest', 'Sigil', 'Choir', 'Labyrinth', 'Ember', 'Mirror', 'Crown', 'Tide'];
   var OWNER_STATS = { hp: 99999, mp: 99999, str: 9999, int: 9999, agi: 9999 };
@@ -38,8 +39,8 @@
   }
   function validPick(species, origin) { var o = D.origins[origin]; return !!(o && o.species.indexOf(species) >= 0); }
   function guard(c) { // mirrors the server trigger
-    if (isOwner(c.alias)) { c.level = 999; c.species = 'God'; c.affinity = 'Divine'; c.stats = Object.assign({}, OWNER_STATS); c.skills = OWNER_SKILLS.slice(); return c; }
-    c.level = Math.max(1, Math.min(PLAYER_CAP, Math.floor(Math.sqrt(Math.max(0, c.xp) / 40)) + 1));
+    if (isOwner(c.alias)) { c.level = GOD_LEVEL; c.species = 'God'; c.affinity = 'Divine'; c.stats = Object.assign({}, OWNER_STATS); c.skills = OWNER_SKILLS.slice(); return c; }
+    c.level = levelFor(c.xp);
     c.skills = (c.skills || []).filter(function (s) { return !s.sovereign && s.power <= 80; });
     var cap = { hp: 400, mp: 200, str: 60, int: 60, agi: 60 };
     for (var k in cap) c.stats[k] = Math.min(cap[k], c.stats[k] || 0);
@@ -50,10 +51,25 @@
   function derived(c) {
     if (isOwner(c.alias)) return Object.assign({}, OWNER_STATS);
     var L = c.level - 1, s = c.stats || {};
-    return { hp: s.hp + 14 * L, mp: s.mp + 5 * L, str: s.str + 2 * L, int: s.int + 2 * L, agi: s.agi + Math.floor(1.5 * L) };
+    var d = { hp: s.hp + 14 * L, mp: s.mp + 5 * L, str: s.str + 2 * L, int: s.int + 2 * L, agi: s.agi + Math.floor(1.5 * L) };
+    if (c.dm) for (var k in d) d[k] = Math.round(d[k] * (c.dm[k] || 1)); // monsters: multipliers on top of the level curve
+    return d;
   }
-  var mastMul = function (c, school) { return Math.min(2.5, 1 + ((c.masteries || {})[school] || 0) / 400); };
-  var xpFor = function (L) { return 40 * (L - 1) * (L - 1); };
+  var mastMul = function (c, school) { if (c.dm) return Math.min(2.5, 1 + c.level * 6 / 400); return Math.min(2.5, 1 + ((c.masteries || {})[school] || 0) / 400); };
+  /* XP: danger and reward double every 10 levels. needAt(L) = XP to go from L to L+1.
+     A boss at or above your level is a whole level; a normal unit a tenth; a micro unit a ten-thousandth.
+     Monsters below you: XP halves per level below, and is 0 at 10 or more below. */
+  var R10 = Math.pow(2, 0.1) - 1;
+  var needAt = function (L) { return 100 * Math.pow(2, (L - 1) / 10); };
+  var xpFor = function (L) { return Math.ceil(100 * (Math.pow(2, (L - 1) / 10) - 1) / R10); }; // total XP to reach L
+  function levelFor(xp) { return Math.max(1, Math.min(PLAYER_CAP, 1 + Math.floor(10 * Math.log2(1 + Math.max(0, xp) * R10 / 100) + 1e-9))); }
+  function huntXp(c, M, type) {
+    var L = c.level, d = L - M;
+    if (type === 'boss' && d <= 0) return Math.max(Math.round(needAt(M)), xpFor(L + 1) - c.xp);
+    if (d >= 10) return 0;
+    var base = needAt(M) * (type === 'boss' ? 1 : type === 'micro' ? 1e-4 : 0.1);
+    return Math.round(base * (d > 0 ? Math.pow(0.5, d) : 1));
+  }
 
   /* ───────────── password entropy ───────────── */
   function bits(pw) {
@@ -199,9 +215,9 @@
   var app = document.getElementById('app'), who = document.getElementById('who'), realmEl = document.getElementById('realm');
   function mount(node) { app.innerHTML = ''; app.appendChild(node); }
   function ago(t) { var s = (Date.now() - new Date(t)) / 1000; if (s < 60) return 'now'; if (s < 3600) return Math.floor(s / 60) + 'm'; if (s < 86400) return Math.floor(s / 3600) + 'h'; return Math.floor(s / 86400) + 'd'; }
-  function fmt(n) { return n >= 1e6 ? '∞' : n.toLocaleString('en-GB'); }
+  function fmt(n) { return n === Infinity || n >= 999999999 ? '∞' : Math.round(n).toLocaleString('en-GB'); }
   function sigil(c, size) {
-    var a = schoolOf(c), hh = hash(c.alias.toLowerCase()), owner = isOwner(c.alias);
+    var a = c.glyph ? { c: c.col, g: c.glyph } : schoolOf(c), hh = hash(c.alias.toLowerCase()), owner = isOwner(c.alias);
     var pts = [], n = 5 + hh % 4;
     for (var i = 0; i < n * 2; i++) { var r = i % 2 ? 0.42 : 0.9, an = i / (n * 2) * Math.PI * 2 - Math.PI / 2; pts.push((50 + Math.cos(an) * r * 40).toFixed(1) + ',' + (50 + Math.sin(an) * r * 40).toFixed(1)); }
     var col = owner ? '#ffd76a' : a.c;
@@ -319,25 +335,7 @@
     var d = derived(me), owner = isOwner(me.alias), next = xpFor(me.level + 1), cur = xpFor(me.level);
     var pct = owner ? 100 : Math.min(100, (me.xp - cur) / Math.max(1, next - cur) * 100);
     var log = h('p', { class: 'vlog', role: 'status' });
-    var cool = 20000, left = me.last_venture ? cool - (Date.now() - new Date(me.last_venture)) : 0;
-    var vb = h('button', { class: 'gold', onclick: venture }, 'Venture');
-    if (left > 0) { vb.disabled = true; setTimeout(function () { vb.disabled = false; }, left); }
-    var tier = 1 + world.count;
-    async function venture(e) {
-      vb.disabled = true;
-      var gx = Math.round((20 + Math.random() * 40) * (1 + me.level * 0.08) * (1 + 0.25 * (tier - 1)));
-      var gm = Math.round((10 + Math.random() * 20) * tier), gp = Math.random() < 0.04 ? 1 : 0;
-      var before = me.level;
-      try {
-        me = await realm.save(me, { xp: me.xp + gx, manicules: (me.manicules || 0) + gm, prana: (me.prana || 0) + gp,
-          masteries: gainMastery(me, me.affinity, 2 + Math.floor(Math.random() * 3)), last_venture: new Date().toISOString() });
-        if (window.FX) FX.burst(e.clientX, e.clientY, { n: 120, power: 520 });
-        render();
-        var l2 = app.querySelector('.vlog');
-        if (l2) l2.textContent = (world.count ? 'malformed creature · tier ' + tier : 'monster · tier 1') + ' · +' + gx + ' growth · +' + gm + ' manicules' + (gp ? ' · +1 prana' : '') + (me.level > before ? ' · LEVEL ' + me.level + '!' : '');
-        if (me.level > before && window.FX) FX.burst(innerWidth / 2, innerHeight / 3, { n: 360, power: 1100 });
-      } catch (x) { log.textContent = x.message; vb.disabled = false; }
-    }
+    var vb = h('button', { class: 'gold', onclick: function () { show('map'); } }, 'Into the forest');
     async function learnSecond(k) {
       try { me = await realm.save(me, { school2: k, skills: me.skills.concat(schoolSkills(k, false, me.alias)) }); render(); } catch (x) { log.textContent = x.message; }
     }
@@ -355,7 +353,7 @@
         h('div', null, h('h2', null, me.alias),
           h('p', { class: 'sub' }, owner ? 'God · observing' : [me.species, me.origin].join(' · ')),
           h('div', { class: 'tags' }, schools.map(function (k) { var sc = SCH[k] || {}; return h('span', { class: 'tag', style: { '--c': sc.c || '#ffd76a' } }, (sc.g || '✦') + ' ' + k); })),
-          h('div', { class: 'lvl' }, h('b', null, 'LV ' + me.level), h('div', { class: 'xpbar' }, h('i', { style: { width: pct + '%' } })), h('span', null, owner ? '∞' : (me.level >= PLAYER_CAP ? 'dragon level' : fmt(me.xp) + ' / ' + fmt(next)))))),
+          h('div', { class: 'lvl' }, h('b', null, 'LV ' + fmt(me.level)), h('div', { class: 'xpbar' }, h('i', { style: { width: pct + '%' } })), h('span', null, owner ? '∞' : (me.level >= PLAYER_CAP ? 'peak of mortals' : fmt(me.xp - cur) + ' / ' + fmt(next - cur)))))),
       h('div', { class: 'stats' }, ['hp', 'mp', 'str', 'int', 'agi'].map(function (k) { return h('div', { class: 'stat' }, h('span', null, k.toUpperCase()), h('b', null, fmt(d[k]))); }),
         h('div', { class: 'stat' }, h('span', null, 'MANICULES'), h('b', null, owner ? '∞' : fmt(me.manicules || 0))),
         h('div', { class: 'stat' }, h('span', null, 'PRANA'), h('b', null, owner ? '∞' : fmt(me.prana || 0))),
@@ -476,16 +474,29 @@
     var list = (await realm.characters()).filter(function (c) { return c.id !== me.id; });
     return h('section', { class: 'panel arena' }, h('h2', null, 'Arena'),
       h('ul', { class: 'foes' }, list.length ? list.map(function (c) {
-        return h('li', { class: isOwner(c.alias) ? 'sov' : '' }, sigil(c, 40), h('b', null, c.alias), h('span', null, 'LV ' + c.level + ' · ' + (c.species || '') + ' · ' + c.affinity),
+        return h('li', { class: isOwner(c.alias) ? 'sov' : '' }, sigil(c, 40), h('b', null, c.alias), h('span', null, 'LV ' + fmt(c.level) + ' · ' + (c.species || '') + ' · ' + c.affinity),
           h('button', { class: 'gold', onclick: function () { duel(c); } }, 'Duel'));
       }) : h('li', { class: 'empty' }, '—')));
   }
   function fighter(c) {
-    var d = derived(c), bar = h('i'), mpb = h('i'), card = h('div', { class: 'fighter' + (isOwner(c.alias) ? ' sov' : '') }, sigil(c, 72), h('b', null, c.alias), h('span', null, 'LV ' + c.level),
+    var d = derived(c), bar = h('i'), mpb = h('i'), card = h('div', { class: 'fighter' + (isOwner(c.alias) ? ' sov' : '') + (c.monster ? ' mon ' + c.monster : '') }, sigil(c, 72), h('b', null, c.alias), h('span', null, 'LV ' + fmt(c.level) + (c.monster && c.monster !== 'normal' ? ' · ' + c.monster : '')),
       h('div', { class: 'hpbar' }, bar), h('div', { class: 'mpbar' }, mpb));
     return { c: c, d: d, hp: d.hp, mp: d.mp, card: card, bar: bar, mpb: mpb, burn: 0, corrode: 0, stunned: false, buff: 0, used: {} };
   }
   function duel(foe) {
+    battle(foe, {
+      step: 750,
+      onEnd: async function (win, A, say, wrap) {
+        var gain = win ? 30 + foe.level * 5 : 8;
+        var m = Object.assign({}, me.masteries || {});
+        Object.keys(A.used).forEach(function (k) { m = gainMastery({ masteries: m, species: me.species }, k, A.used[k]); });
+        try { me = await realm.save(me, { xp: me.xp + (isOwner(me.alias) ? 0 : gain), wins: me.wins + (win ? 1 : 0), losses: me.losses + (win ? 0 : 1), masteries: isOwner(me.alias) ? me.masteries : m }); } catch (x) {}
+        say(win ? 'Victory · +' + gain + ' xp' : 'Defeat · +' + gain + ' xp', win ? 'win' : 'lose');
+        wrap.append(h('div', { class: 'after' }, h('button', { class: 'gold', onclick: function () { duel(foe); } }, 'Again'), h('button', { class: 'linkish', onclick: function () { show('arena'); } }, '← arena')));
+      }
+    });
+  }
+  function battle(foe, opt) {
     var A = fighter(me), B = fighter(foe), log = h('ol', { class: 'blog' });
     var stage = h('div', { class: 'duel' }, A.card, h('span', { class: 'vs' }, 'VS'), B.card);
     var wrap = h('section', { class: 'panel duelwrap' }, stage, log);
@@ -539,12 +550,7 @@
     }
     async function end(win) {
       over = true;
-      var gain = win ? 30 + foe.level * 5 : 8;
-      var m = Object.assign({}, me.masteries || {});
-      Object.keys(A.used).forEach(function (k) { m = gainMastery({ masteries: m, species: me.species }, k, A.used[k]); });
-      try { me = await realm.save(me, { xp: me.xp + (isOwner(me.alias) ? 0 : gain), wins: me.wins + (win ? 1 : 0), losses: me.losses + (win ? 0 : 1), masteries: isOwner(me.alias) ? me.masteries : m }); } catch (x) {}
-      say(win ? 'Victory · +' + gain + ' xp' : 'Defeat · +' + gain + ' xp', win ? 'win' : 'lose');
-      wrap.append(h('div', { class: 'after' }, h('button', { class: 'gold', onclick: function () { duel(foe); } }, 'Again'), h('button', { class: 'linkish', onclick: function () { show('arena'); } }, '← arena')));
+      await opt.onEnd(win, A, say, wrap);
       if (win && window.FX) FX.burst(innerWidth / 2, innerHeight / 3, { n: 300, power: 1000 });
     }
     upd(A); upd(B);
@@ -556,8 +562,195 @@
       if (B.hp <= 0) return end(true);
       if (A.hp <= 0) return end(false);
       if (turn > 40) return end(A.hp / A.d.hp >= B.hp / B.d.hp);
-      setTimeout(step, 750);
+      setTimeout(step, opt.step || 750);
     })();
+  }
+
+  /* ───────────── map: the City of Monks and its forest ───────────── */
+  var MAPW = 1000, MAPH = 620;
+  var ZPOS = { city: [190, 330, 95, 120], edge: [395, 330, 125, 205], hollows: [570, 165, 135, 110], jungle: [565, 490, 145, 112], grove: [765, 330, 120, 150], heart: [915, 330, 95, 250] };
+  var ZPAL = {
+    edge: { g: '#cfe6b8', t: ['#9fd08a', '#b5dc9a', '#8cc27c'], sz: [7, 11] },
+    hollows: { g: '#c6d6be', t: ['#7fa88a', '#8fb592', '#6f9a7f'], sz: [8, 12], rocks: 1 },
+    jungle: { g: '#a9d3a2', t: ['#4fa36a', '#5fb47a', '#3f9160'], sz: [9, 14], water: 1 },
+    grove: { g: '#9fc39c', t: ['#5d8f68', '#6aa274', '#4d7d5a'], sz: [13, 20] },
+    heart: { g: '#8db497', t: ['#3f6f5a', '#4b7f66', '#33604c'], sz: [16, 26] }
+  };
+  function rng(seed) { var x = seed >>> 0 || 1; return function () { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return (x >>> 0) / 4294967296; }; }
+  function blob(cx, cy, rx, ry, seed) {
+    var r = rng(seed), pts = [], n = 22;
+    for (var i = 0; i < n; i++) { var a = i / n * Math.PI * 2, k = 0.86 + r() * 0.24; pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]); }
+    var mid = function (p, q) { return ((p[0] + q[0]) / 2).toFixed(1) + ' ' + ((p[1] + q[1]) / 2).toFixed(1); };
+    var d = 'M' + mid(pts[n - 1], pts[0]);
+    for (i = 0; i < n; i++) d += 'Q' + pts[i][0].toFixed(1) + ' ' + pts[i][1].toFixed(1) + ' ' + mid(pts[i], pts[(i + 1) % n]);
+    return d + 'Z';
+  }
+  var MAP_SVG = null;
+  function mapSvg() {
+    if (MAP_SVG) return MAP_SVG;
+    var o = [];
+    o.push('<svg class="worldmap" viewBox="0 0 ' + MAPW + ' ' + MAPH + '" role="img" aria-label="Map of the City of Monks and its forest">');
+    o.push('<defs><radialGradient id="mp-land" cx=".35" cy=".5" r=".8"><stop offset="0" stop-color="#eef3df"/><stop offset=".6" stop-color="#d7e6c6"/><stop offset="1" stop-color="#b9d0b0"/></radialGradient>' +
+      '<radialGradient id="mp-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6d6" stop-opacity=".9"/><stop offset="1" stop-color="#fff6d6" stop-opacity="0"/></radialGradient>' +
+      '<radialGradient id="mp-heart" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#d8ffe8" stop-opacity=".85"/><stop offset="1" stop-color="#8fffc0" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="mp-mtn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c7c9e6"/><stop offset="1" stop-color="#9ea6cf"/></linearGradient>' +
+      '<filter id="mp-soft"><feGaussianBlur stdDeviation="14"/></filter></defs>');
+    o.push('<rect width="' + MAPW + '" height="' + MAPH + '" fill="url(#mp-land)"/>');
+    // mountains behind the city
+    var m = rng(7);
+    for (var i = 0; i < 7; i++) { var mx = 20 + i * 52 + m() * 20, mh = 90 + m() * 80, mw = 70 + m() * 40;
+      o.push('<path d="M' + (mx - mw) + ' 230L' + mx + ' ' + (230 - mh) + 'L' + (mx + mw) + ' 230Z" fill="url(#mp-mtn)" opacity=".85"/>' +
+        '<path d="M' + (mx - mw * .28) + ' ' + (230 - mh * .72) + 'L' + mx + ' ' + (230 - mh) + 'L' + (mx + mw * .28) + ' ' + (230 - mh * .72) + 'q-' + (mw * .14) + ' 8-' + (mw * .28) + ' 0z" fill="#fbfbff"/>'); }
+    // zone grounds
+    D.region.zones.forEach(function (z, k) {
+      if (z.safe) return; var p = ZPOS[z.id];
+      o.push('<path d="' + blob(p[0], p[1], p[2], p[3], 31 + k * 97) + '" fill="' + ZPAL[z.id].g + '" opacity=".9"/>');
+    });
+    // river
+    o.push('<path class="river" d="M300 0C330 90 250 150 285 230S345 360 290 430S240 560 268 620" fill="none" stroke="#bfe3f2" stroke-width="12" stroke-linecap="round"/>' +
+      '<path class="river-glint" d="M300 0C330 90 250 150 285 230S345 360 290 430S240 560 268 620" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="6 26" opacity=".8"/>');
+    // water + rocks
+    var w = rng(11);
+    for (i = 0; i < 9; i++) o.push('<ellipse cx="' + (470 + w() * 200) + '" cy="' + (440 + w() * 120) + '" rx="' + (10 + w() * 18) + '" ry="' + (4 + w() * 6) + '" fill="#b8dfe0" opacity=".85"/>');
+    for (i = 0; i < 12; i++) o.push('<ellipse cx="' + (470 + w() * 200) + '" cy="' + (90 + w() * 150) + '" rx="' + (5 + w() * 9) + '" ry="' + (4 + w() * 5) + '" fill="#d9dbe4" stroke="#aab0c2" stroke-width="1"/>');
+    // trees, back to front
+    var trees = [];
+    D.region.zones.forEach(function (z, k) {
+      if (z.safe) return; var p = ZPOS[z.id], pal = ZPAL[z.id], r = rng(1000 + k * 31), n = Math.round(p[2] * p[3] / (pal.sz[1] * pal.sz[1]) * 1.1);
+      for (var j = 0; j < n; j++) {
+        var a = r() * Math.PI * 2, d = Math.sqrt(r()) * 0.88, x = p[0] + Math.cos(a) * p[2] * d, y = p[1] + Math.sin(a) * p[3] * d;
+        if (Math.abs(x - 290 - Math.sin(y / 90) * 25) < 22) continue;
+        trees.push({ x: x, y: y, s: pal.sz[0] + r() * (pal.sz[1] - pal.sz[0]), c: pal.t[(r() * 3) | 0], big: z.id === 'grove' || z.id === 'heart' });
+      }
+    });
+    trees.sort(function (a, b) { return a.y - b.y; }).forEach(function (t) {
+      var s = t.s;
+      o.push('<g class="tree">' + (t.big ? '<rect x="' + (t.x - s * .12).toFixed(1) + '" y="' + (t.y - s * .2).toFixed(1) + '" width="' + (s * .24).toFixed(1) + '" height="' + (s * .7).toFixed(1) + '" fill="#6b5a44"/>' : '') +
+        '<ellipse cx="' + t.x.toFixed(1) + '" cy="' + (t.y + s * .45).toFixed(1) + '" rx="' + (s * .8).toFixed(1) + '" ry="' + (s * .25).toFixed(1) + '" fill="#2d4a3a" opacity=".18"/>' +
+        '<circle cx="' + (t.x - s * .35).toFixed(1) + '" cy="' + (t.y - s * .2).toFixed(1) + '" r="' + (s * .6).toFixed(1) + '" fill="' + t.c + '"/>' +
+        '<circle cx="' + (t.x + s * .35).toFixed(1) + '" cy="' + (t.y - s * .15).toFixed(1) + '" r="' + (s * .55).toFixed(1) + '" fill="' + t.c + '"/>' +
+        '<circle cx="' + t.x.toFixed(1) + '" cy="' + (t.y - s * .6).toFixed(1) + '" r="' + (s * .62).toFixed(1) + '" fill="' + t.c + '"/>' +
+        '<circle cx="' + (t.x - s * .15).toFixed(1) + '" cy="' + (t.y - s * .78).toFixed(1) + '" r="' + (s * .25).toFixed(1) + '" fill="#fff" opacity=".22"/></g>');
+    });
+    // the heart: an ancient glowing tree
+    o.push('<circle cx="930" cy="320" r="120" fill="url(#mp-heart)" class="pulse"/>' +
+      '<path d="M922 380q-4-40 2-70q-20-10-40-30q22 8 40 16q-6-30-30-50q30 14 40 44q6-36 26-56q-10 30-14 60q18-16 42-20q-24 14-36 34q2 34-2 72z" fill="#5b4a38"/>' +
+      '<circle cx="930" cy="255" r="58" fill="#4f8a6a"/><circle cx="895" cy="275" r="38" fill="#5a9a76"/><circle cx="968" cy="272" r="40" fill="#468061"/><circle cx="925" cy="232" r="22" fill="#e6ffe8" opacity=".25"/>');
+    // trails
+    o.push('<g class="trails" fill="none" stroke="#fffaf0" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round" opacity=".9">' +
+      '<path d="M262 330C300 320 340 340 395 330"/><path d="M395 330C450 300 500 220 570 170"/><path d="M395 330C450 370 500 450 565 490"/>' +
+      '<path d="M570 170C650 190 700 260 765 330"/><path d="M565 490C650 470 700 400 765 330"/><path d="M765 330C820 330 860 330 905 330"/></g>');
+    // the City of Monks
+    o.push('<g class="city">' +
+      '<ellipse cx="190" cy="360" rx="112" ry="46" fill="#e9dfc6"/><ellipse cx="190" cy="352" rx="104" ry="40" fill="#f6efdc"/>' +
+      '<ellipse cx="190" cy="350" rx="96" ry="34" fill="none" stroke="#cbbd99" stroke-width="5"/>');
+    var b = rng(5);
+    for (i = 0; i < 14; i++) { var bx = 110 + b() * 160, by = 335 + b() * 30, bw = 10 + b() * 8;
+      if (Math.abs(bx - 190) < 26) continue;
+      o.push('<rect x="' + bx.toFixed(1) + '" y="' + (by - 10).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="12" fill="#fbf7ec" stroke="#d6c9a8" stroke-width=".8"/>' +
+        '<path d="M' + (bx - 4).toFixed(1) + ' ' + (by - 10).toFixed(1) + 'L' + (bx + bw / 2).toFixed(1) + ' ' + (by - 18).toFixed(1) + 'L' + (bx + bw + 4).toFixed(1) + ' ' + (by - 10).toFixed(1) + 'Z" fill="#5fa99c"/>'); }
+    // central pagoda
+    for (i = 0; i < 6; i++) { var yy = 340 - i * 22, ww = 46 - i * 6;
+      o.push('<rect x="' + (190 - ww / 2 + 6) + '" y="' + (yy - 14) + '" width="' + (ww - 12) + '" height="16" fill="#fffaf0" stroke="#d8caa6" stroke-width=".8"/>' +
+        '<path d="M' + (190 - ww / 2 - 6) + ' ' + (yy - 14) + 'Q190 ' + (yy - 26) + ' ' + (190 + ww / 2 + 6) + ' ' + (yy - 14) + 'Z" fill="#4f9d90"/>'); }
+    o.push('<path d="M190 196v-20" stroke="#e9c46a" stroke-width="3"/><circle cx="190" cy="172" r="5" fill="#ffe6a0"/>');
+    // Azarius: the dragon monk coiled around the tower
+    o.push('<g class="azarius"><path d="M140 336C120 300 250 300 236 270S130 250 150 222S236 204 222 180S170 160 178 150" fill="none" stroke="#7a5a1c" stroke-width="9" stroke-linecap="round"/>' +
+      '<path d="M140 336C120 300 250 300 236 270S130 250 150 222S236 204 222 180S170 160 178 150" fill="none" stroke="#f2cf6e" stroke-width="6" stroke-linecap="round"/>' +
+      '<path d="M140 336C120 300 250 300 236 270S130 250 150 222S236 204 222 180S170 160 178 150" fill="none" stroke="#fff3c4" stroke-width="1.5" stroke-dasharray="3 5"/>' +
+      '<path d="M178 150l-12-10l16 2l-4-10l10 12z" fill="#f2cf6e" stroke="#7a5a1c" stroke-width="1.2"/><path d="M168 142q-14-4-22 6M170 146q-12 4-18 14" stroke="#fff3c4" stroke-width="1" fill="none"/></g>');
+    o.push('<circle cx="190" cy="260" r="110" fill="url(#mp-glow)" class="pulse" opacity=".55"/></g>');
+    // mist
+    o.push('<g class="mist" filter="url(#mp-soft)" fill="#fff"><ellipse cx="300" cy="120" rx="160" ry="34" opacity=".5"/><ellipse cx="700" cy="560" rx="200" ry="40" opacity=".45"/><ellipse cx="860" cy="120" rx="150" ry="30" opacity=".5"/></g>');
+    // hit areas + labels
+    D.region.zones.forEach(function (z, k) {
+      var p = ZPOS[z.id];
+      o.push('<g class="zone" data-z="' + z.id + '" tabindex="0" role="button" aria-label="' + z.name + '">' +
+        '<path class="hit" d="' + blob(p[0], p[1], p[2], p[3], 31 + k * 97) + '"/>' +
+        '<text class="zl" x="' + p[0] + '" y="' + (z.id === 'city' ? 410 : p[1] + (z.id === 'heart' ? 150 : 6)) + '" text-anchor="middle">' + z.name + '</text>' +
+        (z.lv ? '<text class="zv" x="' + p[0] + '" y="' + ((z.id === 'heart' ? 150 : 6) + p[1] + 18) + '" text-anchor="middle">lv ' + z.lv[0] + '–' + z.lv[1] + '</text>' : '') + '</g>');
+    });
+    o.push('<g class="you" id="you"><circle r="14" fill="#fff" opacity=".35"/><circle r="6" fill="#fff" stroke="#2b3a66" stroke-width="2"/></g>');
+    o.push('</svg>');
+    return (MAP_SVG = o.join(''));
+  }
+
+  var here = 'city';
+  function rnd(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+  function spawn(z) {
+    var roll = Math.random(), type = roll < 0.06 ? 'micro' : roll < 0.06 + z.boss ? 'boss' : 'normal';
+    var pool = z.monsters.filter(function (m) { return m.type === type; });
+    if (!pool.length) { type = 'normal'; pool = z.monsters.filter(function (m) { return m.type === 'normal'; }); }
+    var m = pool[(Math.random() * pool.length) | 0];
+    var L = isOwner(me.alias) ? z.lv[1] : me.level, M = Math.max(z.lv[0], Math.min(z.lv[1], L + rnd(-2, 3)));
+    // Tuned by simulation: at equal level a normal unit is won ~90% of the time, a boss ~50% early and ~15% by level 60.
+    var dm = type === 'boss' ? { hp: 1.3, mp: 1, str: 1.04, int: 1.04, agi: 1.02 } : type === 'micro' ? { hp: .25, mp: .5, str: .4, int: .4, agi: 1.2 } : { hp: 1.05, mp: 1, str: .92, int: .92, agi: .95 };
+    var storm = 1 + 0.1 * (world.count || 0); for (var k in dm) dm[k] *= storm;
+    var pw = type === 'boss' ? [20, 32] : type === 'micro' ? [4, 4] : [15, 25];
+    return { id: 'mon', alias: m.name, level: M, stats: { hp: 100, mp: 40, str: 13, int: 13, agi: 13 }, dm: dm, affinity: m.school, glyph: m.g, col: m.c, monster: type, masteries: {}, wins: 0, losses: 0,
+      skills: m.moves.map(function (mv, i) { return { name: mv[0], power: pw[Math.min(i, 1)], cost: 0, kind: 'basic', school: m.school }; }) };
+  }
+  function hunt(z) {
+    var foe = spawn(z);
+    battle(foe, {
+      step: 520,
+      onEnd: async function (win, A, say, wrap) {
+        var owner = isOwner(me.alias), patch = { last_venture: new Date(Date.now() + (win ? 0 : 30000)).toISOString() }, before = me.level;
+        var m = Object.assign({}, me.masteries || {});
+        Object.keys(A.used).forEach(function (k) { m = gainMastery({ masteries: m, species: me.species }, k, A.used[k]); });
+        var gx = 0, gm = 0, gp = 0;
+        if (win && !owner) {
+          gx = huntXp(me, foe.level, foe.monster);
+          gm = Math.round((4 + foe.level * 1.5) * (foe.monster === 'boss' ? 5 : foe.monster === 'micro' ? .2 : 1));
+          gp = foe.monster === 'boss' && Math.random() < .25 ? 1 : 0;
+          Object.assign(patch, { xp: me.xp + gx, manicules: (me.manicules || 0) + gm, prana: (me.prana || 0) + gp, masteries: m });
+        } else if (!owner) patch.masteries = m;
+        try { me = await realm.save(me, patch); } catch (x) { say(x.message, 'dim'); }
+        if (win) say('Victory · +' + fmt(gx) + ' xp · +' + fmt(gm) + ' manicules' + (gp ? ' · +1 prana' : '') + (me.level > before ? ' · LEVEL ' + me.level : ''), 'win');
+        else say('You fall back to the trail, wounded · rest 30s', 'lose');
+        if (me.level > before && window.FX) FX.burst(innerWidth / 2, innerHeight / 3, { n: 420, power: 1200, hue: 50 });
+        wrap.append(h('div', { class: 'after' }, h('button', { class: 'gold', onclick: function () { show('map', z.id); } }, '← map')));
+      }
+    });
+  }
+  function mapView(zid) {
+    if (zid) here = zid;
+    var Z = {}; D.region.zones.forEach(function (z) { Z[z.id] = z; });
+    var wrap = h('div', { class: 'mapwrap' }); wrap.innerHTML = mapSvg();
+    var side = h('aside', { class: 'zone-card' });
+    var owner = isOwner(me.alias);
+    function danger(z) {
+      if (owner || !z.lv) return '';
+      if (me.level < z.lv[0] - 10) return 'deadly';
+      if (me.level < z.lv[0]) return 'dangerous';
+      if (me.level >= z.lv[1] + 10) return 'no xp';
+      return 'your level';
+    }
+    function pick(id) {
+      here = id; var z = Z[id], p = ZPOS[id];
+      wrap.querySelectorAll('.zone').forEach(function (g) { g.classList.toggle('on', g.dataset.z === id); });
+      var you = wrap.querySelector('#you'); you.setAttribute('transform', 'translate(' + p[0] + ' ' + (id === 'city' ? 300 : p[1] - 26) + ')');
+      side.innerHTML = '';
+      if (z.safe) {
+        var k = D.region.king;
+        side.append(h('h2', null, z.name),
+          h('div', { class: 'king' }, h('span', { class: 'kg' }, '🐉'), h('div', null, h('b', null, k.name), h('span', null, k.title))));
+        return;
+      }
+      var left = me.last_venture ? new Date(me.last_venture) - Date.now() + 15000 : 0;
+      var hb = h('button', { class: 'gold', onclick: function () { hunt(z); } }, 'Hunt');
+      if (left > 0) { hb.disabled = true; setTimeout(function () { hb.disabled = false; }, left); }
+      var dg = danger(z);
+      side.append(h('h2', null, z.name), h('p', { class: 'zlv' }, 'lv ' + z.lv[0] + '–' + z.lv[1], dg ? h('span', { class: 'dg ' + dg.split(' ')[0] }, dg) : null),
+        h('ul', { class: 'mons' }, z.monsters.map(function (m) {
+          return h('li', { class: m.type }, h('span', { class: 'mg', style: { '--c': m.c } }, m.g), h('b', null, m.name), h('span', { class: 'mt' }, m.type));
+        })), hb);
+    }
+    wrap.addEventListener('click', function (e) { var g = e.target.closest('.zone'); if (g) pick(g.dataset.z); });
+    wrap.addEventListener('keydown', function (e) { var g = e.target.closest('.zone'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(g.dataset.z); } });
+    var box = h('section', { class: 'panel mappanel' }, h('div', { class: 'maphead' }, h('h2', null, D.region.name), h('span', { class: 'mapsub' }, 'storms ' + (world.count || 0))), h('div', { class: 'maprow' }, wrap, side));
+    setTimeout(function () { pick(here); }, 0);
+    return box;
   }
 
   /* ───────────── codex ───────────── */
@@ -575,10 +768,10 @@
   /* ───────────── shell ───────────── */
   async function show(t, arg) {
     tab = t;
-    var nav = h('nav', { class: 'ely-tabs' }, [['sheet', 'Character'], ['codex', 'Codex'], ['guild', 'Guild'], ['roster', 'Roster'], ['arena', 'Arena']].map(function (x) {
+    var nav = h('nav', { class: 'ely-tabs' }, [['sheet', 'Character'], ['map', 'Map'], ['codex', 'Codex'], ['guild', 'Guild'], ['roster', 'Roster'], ['arena', 'Arena']].map(function (x) {
       return h('button', { class: tab === x[0] ? 'on' : '', onclick: function () { show(x[0]); } }, x[1]);
     }));
-    var body = t === 'sheet' ? sheet() : t === 'codex' ? codex() : t === 'guild' ? await guild(arg) : t === 'roster' ? await roster() : await arena();
+    var body = t === 'sheet' ? sheet() : t === 'map' ? mapView(arg) : t === 'codex' ? codex() : t === 'guild' ? await guild(arg) : t === 'roster' ? await roster() : await arena();
     mount(h('div', null, nav, body));
   }
   async function render() {

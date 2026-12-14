@@ -29,6 +29,41 @@ window.ELY_DATA = {
     "The Leviathan King's waters": { species: ['Mer-folk'] }
   },
 
+  /* The first map: the City of Monks and the forest around it.
+     type: normal | boss | micro. lv: [min, max]. boss: chance an encounter is a boss here.
+     moves: [name, power]. school picks the fight effect (see schools above). */
+  region: {
+    name: 'The City of Monks',
+    king: { name: 'Azarius', title: 'dragon monk · king' },
+    zones: [
+      { id: 'city', name: 'The City of Monks', safe: true },
+      { id: 'edge', name: 'Forest Edge', lv: [1, 14], boss: .08, monsters: [
+        { name: 'Raptorling', type: 'normal', g: '🦖', c: '#a8d48a', school: 'Kinetic', moves: [['Snap', 14], ['Pounce', 24]] },
+        { name: 'Stinging Vine', type: 'normal', g: '🌿', c: '#8bea5a', school: 'Chemistry', moves: [['Lash', 12], ['Sting', 22]] },
+        { name: 'Gnat Swarm', type: 'micro', g: '·', c: '#d8e6c8', school: 'Kinetic', moves: [['Bite', 4]] },
+        { name: 'Sapling Ent', type: 'boss', g: '🌳', c: '#7fbf6a', school: 'Healing', moves: [['Root Slam', 22], ['Bark Crush', 34]] } ] },
+      { id: 'hollows', name: 'Wolf Hollows', lv: [10, 32], boss: .1, monsters: [
+        { name: 'Giant Wolf', type: 'normal', g: '🐺', c: '#b9c4d6', school: 'Kinetic', moves: [['Maul', 18], ['Rend', 28]] },
+        { name: 'Shade Wolf', type: 'normal', g: '🐺', c: '#8a90b8', school: 'Electromagnetic', moves: [['Shadow Bite', 16], ['Vanish Strike', 30]] },
+        { name: 'Bloodfly', type: 'micro', g: '·', c: '#e0a0a0', school: 'Chemistry', moves: [['Prick', 4]] },
+        { name: 'Hollow Alpha', type: 'boss', g: '🐺', c: '#e9e4ff', school: 'Kinetic', moves: [['Alpha Howl', 24], ['Pack Fury', 38]] } ] },
+      { id: 'jungle', name: 'Strangler Jungle', lv: [25, 58], boss: .1, monsters: [
+        { name: 'Strangler Vine', type: 'normal', g: '🌿', c: '#5fd068', school: 'Chemistry', moves: [['Constrict', 18], ['Acid Sap', 28]] },
+        { name: 'Jungle Raptor', type: 'normal', g: '🦖', c: '#6fbf8a', school: 'Kinetic', moves: [['Rake', 20], ['Leap', 30]] },
+        { name: 'Mire Serpent', type: 'normal', g: '🐍', c: '#7fc9b0', school: 'Chemistry', moves: [['Venom', 18], ['Coil', 26]] },
+        { name: 'Spore Mite', type: 'micro', g: '·', c: '#c8e6a0', school: 'Chemistry', moves: [['Spore', 4]] },
+        { name: 'Jungle Wyvern', type: 'boss', g: '🐉', c: '#7fe0b0', school: 'Thermal', moves: [['Searing Breath', 26], ['Tail Barb', 40]] } ] },
+      { id: 'grove', name: 'Ent Grove', lv: [45, 96], boss: .14, monsters: [
+        { name: 'Ent Beast', type: 'normal', g: '🌳', c: '#6fa56a', school: 'Healing', moves: [['Trunk Swing', 22], ['Thorn Volley', 30]] },
+        { name: 'Bark Wolf', type: 'normal', g: '🐺', c: '#a3b58a', school: 'Kinetic', moves: [['Splinter Bite', 22], ['Charge', 30]] },
+        { name: 'Elder Ent', type: 'boss', g: '🌳', c: '#c9e7a8', school: 'Healing', moves: [['Earthen Grip', 30], ['Ancient Wrath', 46]] } ] },
+      { id: 'heart', name: 'The Heart', lv: [90, 160], boss: .65, monsters: [
+        { name: 'Elder Raptor', type: 'normal', g: '🦖', c: '#9fd6a8', school: 'Kinetic', moves: [['Rend', 26], ['Frenzy', 36]] },
+        { name: 'Ancient Ent', type: 'boss', g: '🌳', c: '#e6f5c8', school: 'Healing', moves: [['Worldroot', 34], ['Canopy Fall', 52]] },
+        { name: 'Heart Wyvern', type: 'boss', g: '🐉', c: '#a8f0d8', school: 'Thermal', moves: [['Verdant Flame', 32], ['Skyfall', 50]] } ] }
+    ]
+  },
+
   /* Codex: the truer account, from the world bible. unlock = level needed to read it. */
   codex: [
     { title: 'Souls', unlock: 1,
