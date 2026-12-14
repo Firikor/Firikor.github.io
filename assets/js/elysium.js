@@ -476,7 +476,7 @@
           h('span', null, '+' + v), h('button', { class: 'mini', disabled: SYS.pointsFree(me) <= 0 || v >= SYS.statCeiling(me), onclick: function () { if (SYS.alloc(me, x, 1)) saveKit().then(function () { show('sheet'); }); } }, '+')));
     });
     var mats = Object.keys(k.mats).filter(function (m) { return k.mats[m] > 0; });
-    return h('div', { class: 'stack' }, head, stormCard(), gatePanel(), bountyCard(),
+    return h('div', { class: 'stack' }, head, stormCard(), gatePanel(), firstSteps(), bountyCard(),
       h('div', { class: 'cols' },
         h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Body'), chip(sp.free + ' SP free', sp.free > 0 ? 'ok' : '')),
           h('p', { class: 'note' }, 'One SP into your body becomes 5 points to spread. Ceiling per stat at your level: ' + SYS.statCeiling(me) + '.'),
@@ -496,6 +496,21 @@
         canSecond() ? h('section', { class: 'card' }, h('h3', null, 'Second magic type'), h('p', { class: 'note' }, 'A storm has passed. Your soul can take a second type, but no more.'),
           h('div', { class: 'affs' }, Object.keys(SCH).filter(function (k2) { return k2 !== me.affinity; }).map(function (k2) {
             return h('button', { type: 'button', class: 'aff', style: { '--c': SCH[k2].c }, onclick: function () { learnSecond(k2); } }, h('span', { class: 'g' }, SCH[k2].g), k2); }))) : null));
+  }
+  function firstSteps() {
+    if (isOwner(me.alias)) return null;
+    var k = SYS.kit(me), killed = Object.keys(k.kills).length > 0, styled = JSON.stringify(k.habits) !== JSON.stringify(D.defaultStyle);
+    var steps = [
+      ['Put an SP into your body and place the points', k.bodySP > 0, function () { sub.sheet = 'overview'; show('sheet'); }],
+      ['Learn a second node in a magic tree', Object.keys(k.nodes).some(function (t) { return k.nodes[t] >= 2; }), function () { sub.magic = 'trees'; show('magic'); }],
+      ['Change your fighting style, then test it in the lab', styled, function () { show('style'); }],
+      ['Hunt in the Forest Edge', killed, function () { show('map', 'edge'); }],
+      ['Drill a skill at the training ground', k.trained > 0, function () { show('map', 'city'); }],
+      ['Forge a spell of your own', k.forged.length > 0, function () { sub.magic = 'forge'; show('magic'); }]
+    ];
+    if (steps.every(function (x) { return x[1]; }) || k.hideSteps) return null;
+    return h('section', { class: 'card steps' }, h('div', { class: 'cardhead' }, h('h3', null, 'First steps'), h('button', { class: 'linkish', onclick: async function () { k.hideSteps = true; await saveKit(); show('sheet'); } }, 'hide')),
+      h('ol', { class: 'blist' }, steps.map(function (x) { return h('li', { class: x[1] ? 'claimed' : '' }, h('span', { class: 'tick' }, x[1] ? '✓' : ''), h('span', null, x[0]), h('span'), x[1] ? null : h('button', { class: 'mini', onclick: x[2] }, 'go')); })));
   }
   function bountyCard() {
     if (isOwner(me.alias)) return null;
