@@ -414,3 +414,5 @@ html.landed .ely { animation: descend 2.2s cubic-bezier(.2, .8, .2, 1) both .8s;
 .landing[hidden] { display: none; }
 .roomsvg :is(path, rect, ellipse, circle):not([fill^="url"]):not([stroke]):not([opacity]) { stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
 .roomsvg > rect:first-of-type, .roomsvg > path[d^="M0 300H1000"] { stroke: none; }
+.talk { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 4px 0 10px; }
+.azline { grid-column: 1 / -1; font-style: italic; min-height: 1.2em; border-left: 6px solid var(--sun); padding-left: 10px; }

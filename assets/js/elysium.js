@@ -966,7 +966,19 @@
     return (MAP_SVG = o.join(''));
   }
 
-  var here = 'city';
+  var here = 'city', lastTalk = 0;
+  function talk() { // Azarius speaks through the same grounded function; he cannot grant anything
+    var inp = h('input', { maxlength: 300, placeholder: 'speak to Azarius' }), out = h('p', { class: 'azline' });
+    return h('form', { class: 'talk', onsubmit: async function (e) {
+      e.preventDefault(); if (!inp.value.trim() || Date.now() - lastTalk < 5000) return; lastTalk = Date.now();
+      out.textContent = '…';
+      try {
+        var tok = realm.token ? await realm.token() : null;
+        var r = await fetch(CFG.judge, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}), body: JSON.stringify({ mode: 'npc', npc: 'azarius', text: inp.value.trim() }) });
+        var j = await r.json(); out.textContent = j.line || 'Azarius is silent.'; inp.value = '';
+      } catch (x) { out.textContent = 'Azarius is in meditation.'; }
+    } }, inp, h('button', { class: 'btn ghost', type: 'submit' }, 'Speak'), out);
+  }
   function mapView(zid) {
     if (zid) here = zid;
     var Z = {}; D.region.zones.forEach(function (z) { Z[z.id] = z; });
@@ -992,6 +1004,7 @@
         if (wait > 0) setTimeout(function () { tb.disabled = false; }, wait);
         side.append(h('h2', null, z.name), chip(D.terrain.city.name, 'terr'),
           h('div', { class: 'king' }, h('span', { class: 'kg' }, '🐉'), h('div', null, h('b', null, k.name), h('span', null, k.title))),
+          CFG.judge ? talk() : null,
           owner ? null : h('div', { class: 'train' }, h('h3', null, 'Training ground'), h('p', { class: 'note' }, 'Drill a skill to raise its level. ' + me.kit.trained + ' sessions so far.'),
             sks.length ? sel(sks.map(function (s) { return { v: s.id, t: s.name + ' · LV ' + s.lv }; }), pickS, function (v) { pickS = v; }) : null, tb),
           owner ? null : h('button', { class: 'btn ghost', onclick: function () { sub.sheet = 'wardrobe'; show('sheet'); } }, 'Wardrobe'));

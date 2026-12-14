@@ -58,3 +58,18 @@ Until it's connected, Elysium runs in **offline mode**: each visitor's character
 5. As soon as it's live, open /elysium/ and sign up as **i de beZ**. That alias is the sovereign account (level 999, sovereign skills, can delete any guild post). Whoever registers it first owns it, so do it straight away.
 
 Levels, stats and the sovereign skills are enforced by the database, so nobody can give themselves a higher level from their browser. Guild posts can also be deleted from Supabase → Table Editor → posts.
+
+### Updating Elysium to v3 (the draft on the `elysium-v2` branch)
+
+1. In Supabase **SQL Editor**, run `supabase/migration-002.sql`, then `supabase/migration-003.sql` (in that order; each is safe to run twice).
+2. Merge the `elysium-v2` branch into `main`.
+
+### The AI spell judge and Azarius (optional)
+
+Without this, the spell forge uses a built-in rules judge and Azarius stays silent. To use a real model:
+
+1. In Supabase, go to **Edge Functions → Deploy a new function → Via editor**, name it `elysium-judge`, paste `supabase/functions/elysium-judge/index.ts`, and deploy.
+2. Go to **Edge Functions → Secrets** and add `ANTHROPIC_API_KEY` (from console.anthropic.com). Optional: `ELYSIUM_MODEL` to choose the model, `ALLOWED_ORIGIN` if the site moves.
+3. Put the function's URL (`https://<project>.supabase.co/functions/v1/elysium-judge`) in `elysium_judge` in `_config.yml`.
+
+The model only fills a fixed form (magic type, effect, target, shape, complexity). The function checks it against the player's real row, caps complexity by their mastery, and limits each player to 30 calls an hour; the game sets every number itself.
