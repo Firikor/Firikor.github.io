@@ -1,0 +1,10 @@
+<header class="nav">
+  <a class="wordmark" href="{{ '/' | relative_url }}">zebedi<span>✦</span></a>
+  <nav>
+    <a href="{{ '/blog/' | relative_url }}" {% if page.url contains '/blog/' %}class="on"{% endif %}>writing</a>
+    <a href="{{ '/ai/' | relative_url }}" class="nav-ai">ai/</a>
+    <a href="{{ '/cambridge/' | relative_url }}" {% if page.url contains '/cambridge/' %}class="on"{% endif %}>cambridge</a>
+    <a href="{{ '/contact/' | relative_url }}" {% if page.url contains '/contact/' %}class="on"{% endif %}>contact</a>
+    <button class="theme" id="theme" aria-label="Toggle dark mode">◐</button>
+  </nav>
+</header>

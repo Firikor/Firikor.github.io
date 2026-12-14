@@ -1,0 +1,32 @@
+---
+layout: default
+title: Writing
+description: Essays, notes and half-formed thoughts by Zebedi.
+---
+<section class="index">
+  <h1>Writing</h1>
+  <p class="dek">Essays, notes and half-formed thoughts. AI pieces live in <a href="{{ '/ai/' | relative_url }}">ai/</a>.</p>
+
+  {% assign shown = 0 %}
+  {% assign year = '' %}
+  {% for p in site.posts %}
+    {% unless p.categories contains 'ai' %}
+      {% assign y = p.date | date: '%Y' %}
+      {% if y != year %}
+        {% if year != '' %}</ul>{% endif %}
+        <h2 class="year">{{ y }}</h2>
+        <ul class="list big">
+        {% assign year = y %}
+      {% endif %}
+      <li>
+        <a href="{{ p.url | relative_url }}">
+          <time>{{ p.date | date: "%d %b" }}</time>
+          <span>{{ p.title }}{% if p.description %}<small>{{ p.description }}</small>{% endif %}</span>
+        </a>
+      </li>
+      {% assign shown = shown | plus: 1 %}
+    {% endunless %}
+  {% endfor %}
+  {% if year != '' %}</ul>{% endif %}
+  {% if shown == 0 %}<p class="meta">Nothing here yet.</p>{% endif %}
+</section>

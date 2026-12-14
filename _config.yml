@@ -1,0 +1,43 @@
+# ─────────────────────────────────────────────
+#  Site settings — edit these freely
+# ─────────────────────────────────────────────
+title: Zebedi
+author: Zebedi
+description: Writing, a degree at Cambridge, and notes from the AI future.
+url: https://zebedi.co.uk
+lang: en_GB
+
+# Your email (messages fall back to this if the form key below is empty)
+email: ""
+
+# Web3Forms access key — get one free at https://web3forms.com
+# (enter your email there, the key is emailed to you, paste it here)
+web3forms_key: ""
+
+# ─────────────────────────────────────────────
+#  Don't need to touch anything below
+# ─────────────────────────────────────────────
+markdown: kramdown
+timezone: Europe/London
+plugins:
+  - jekyll-feed
+  - jekyll-seo-tag
+  - jekyll-sitemap
+
+exclude:
+  - README.md
+  - POSTING.md
+
+defaults:
+  - scope:
+      path: ""
+      type: posts
+    values:
+      layout: post
+      permalink: /blog/:year/:title/
+  - scope:
+      path: "ai"
+      type: posts
+    values:
+      layout: ai-post
+      permalink: /ai/:year/:title/

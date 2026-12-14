@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  {% include head.html %}
+  <link rel="stylesheet" href="{{ '/assets/css/terminal.css' | relative_url }}">
+</head>
+<body class="crt">
+  <canvas id="rain" aria-hidden="true"></canvas>
+  <div class="scan" aria-hidden="true"></div>
+  <div class="screen">
+    <header class="bar">
+      <a href="{{ '/' | relative_url }}">← zebedi.co.uk</a>
+      <span class="bar-mid">ZEBEDI-OS // AI_FUTURE</span>
+      <span id="clock">--:--:--</span>
+    </header>
+    {{ content }}
+  </div>
+  <script>
+    window.ESSAYS = [{% for p in site.categories.ai %}{"title": {{ p.title | jsonify }}, "url": {{ p.url | relative_url | jsonify }}, "date": {{ p.date | date: "%Y-%m-%d" | jsonify }}, "slug": {{ p.slug | jsonify }}, "desc": {{ p.description | default: "" | jsonify }}}{% unless forloop.last %},{% endunless %}{% endfor %}];
+    window.HOME = {{ '/' | relative_url | jsonify }};
+    window.AIROOT = {{ '/ai/' | relative_url | jsonify }};
+    window.CONTACT = {{ '/contact/' | relative_url | jsonify }};
+  </script>
+  <script src="{{ '/assets/js/terminal.js' | relative_url }}" defer></script>
+</body>
+</html>

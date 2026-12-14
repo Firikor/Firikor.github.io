@@ -1,0 +1,13 @@
+---
+layout: terminal
+---
+<article class="tx">
+  <p class="cmd"><span class="ps">guest@zebedi:~/ai$</span> cat {{ page.slug }}.md</p>
+  <p class="tx-meta">// {{ page.date | date: "%Y-%m-%d" }} · {{ content | number_of_words }} words · {{ content | number_of_words | divided_by: 220 | plus: 1 }} min</p>
+  <h1 class="glitch" data-text="{{ page.title }}">{{ page.title }}</h1>
+  {% if page.description %}<p class="tx-dek">&gt; {{ page.description }}</p>{% endif %}
+  <div class="tx-body">
+    {{ content }}
+  </div>
+  <p class="cmd end"><span class="ps">guest@zebedi:~/ai$</span> <a href="{{ '/ai/' | relative_url }}">cd ..</a> <span class="hint">[esc]</span><span class="cursor">█</span></p>
+</article>

@@ -1,0 +1,25 @@
+<footer class="foot">
+  <span>© {{ 'now' | date: '%Y' }} {{ site.author }}</span>
+  <span><a href="{{ '/feed.xml' | relative_url }}">rss</a> · <a href="{{ '/contact/' | relative_url }}">say hi</a></span>
+</footer>
+
+<!-- Feedback widget: sends a note about the site to your inbox -->
+<button class="fb-open" id="fb-open" aria-expanded="false">feedback ✦</button>
+<form class="fb" id="fb" hidden data-form>
+  <p class="fb-title">Thoughts on the site?</p>
+  <input type="hidden" name="subject" value="Site feedback: {{ page.title | default: site.title }}">
+  <input type="hidden" name="page" value="{{ page.url }}">
+  <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off">
+  <textarea name="message" required placeholder="Love it / hate it / found a bug…" rows="4"></textarea>
+  <input type="email" name="email" placeholder="Your email (optional)">
+  <div class="fb-row">
+    <button type="button" class="fb-x" id="fb-x">close</button>
+    <button type="submit">send</button>
+  </div>
+  <p class="form-status" role="status"></p>
+</form>
+
+<script>
+  window.SITE = { key: {{ site.web3forms_key | jsonify }}, email: {{ site.email | jsonify }} };
+</script>
+<script src="{{ '/assets/js/site.js' | relative_url }}" defer></script>

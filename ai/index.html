@@ -1,0 +1,33 @@
+---
+layout: terminal
+title: AI Future
+description: Transmissions from the near future of artificial intelligence.
+---
+<section class="term" id="term" aria-live="polite">
+  <div id="out"></div>
+  <form id="prompt" class="line" autocomplete="off">
+    <label for="cmd" class="ps">guest@zebedi:~/ai$</label>
+    <input id="cmd" spellcheck="false" autocapitalize="off" aria-label="Terminal command">
+  </form>
+</section>
+
+<section class="files">
+  <h2>/ai/transmissions</h2>
+  {% assign ai = site.categories.ai %}
+  {% if ai and ai.size > 0 %}
+  <ol>
+    {% for p in ai %}
+    <li>
+      <a href="{{ p.url | relative_url }}">
+        <span class="n">[{{ forloop.index | prepend: '0' | slice: -2, 2 }}]</span>
+        <span class="d">{{ p.date | date: "%Y-%m-%d" }}</span>
+        <span class="t">{{ p.title }}</span>
+        {% if p.description %}<span class="s">{{ p.description }}</span>{% endif %}
+      </a>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="dim">no transmissions yet.</p>
+  {% endif %}
+</section>
