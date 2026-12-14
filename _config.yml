@@ -3,7 +3,10 @@
 # ─────────────────────────────────────────────
 title: Zebedi
 author: Zebedi
-description: Writing, a degree at Cambridge, and notes from the AI future.
+description: ""
+
+# Optional one-line intro under your name on the home page
+intro: ""
 url: https://zebedi.co.uk
 lang: en_GB
 

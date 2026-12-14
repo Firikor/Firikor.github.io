@@ -3,46 +3,46 @@ layout: default
 body_class: home
 ---
 <section class="hero">
-  <p class="meta">hello, I'm</p>
-  <h1 class="name" id="name" aria-label="Zebedi">Zebedi</h1>
-  <p class="intro">Student at Cambridge, co-founder of <em>Kaleidsoul</em>. I write about what I'm learning, what I'm building, and where AI is taking all of us.</p>
+  <h1 class="name" id="name" aria-label="{{ site.author }}">{{ site.author }}</h1>
+  {% if site.intro and site.intro != "" %}<p class="intro">{{ site.intro }}</p>{% endif %}
 </section>
 
 <section class="doors">
   <a class="door d-write" href="{{ '/blog/' | relative_url }}">
-    <span class="k">01 — writing</span>
-    <strong>The blog</strong>
-    <span class="s">Essays, notes and half-formed thoughts.</span>
+    <span class="k">01</span>
+    <strong>writing</strong>
     <span class="arr">→</span>
   </a>
   <a class="door d-ai" href="{{ '/ai/' | relative_url }}">
-    <span class="k">02 — ai/</span>
-    <strong>&gt; the_future<span class="blink">_</span></strong>
-    <span class="s">Transmissions on where AI is heading.</span>
+    <span class="k">02</span>
+    <strong>&gt; ai_future<span class="blink">_</span></strong>
     <span class="arr">→</span>
   </a>
   <a class="door d-cam" href="{{ '/cambridge/' | relative_url }}">
-    <span class="k">03 — cambridge</span>
-    <strong>The degree</strong>
-    <span class="s">What I study and what it's really like.</span>
+    <span class="k">03</span>
+    <strong>cambridge</strong>
     <span class="arr">→</span>
   </a>
   <a class="door d-hi" href="{{ '/contact/' | relative_url }}">
-    <span class="k">04 — contact</span>
-    <strong>Say hi</strong>
-    <span class="s">Messages land straight in my inbox.</span>
+    <span class="k">04</span>
+    <strong>contact</strong>
     <span class="arr">→</span>
   </a>
 </section>
 
+{% assign now_items = site.data.now.items | default: empty %}
+{% if now_items.size > 0 or site.posts.size > 0 %}
 <section class="split">
+  {% if now_items.size > 0 %}
   <div class="now">
     <h2>Now</h2>
     <ul>
-      {% for i in site.data.now.items %}<li>{{ i }}</li>{% endfor %}
+      {% for i in now_items %}<li>{{ i }}</li>{% endfor %}
     </ul>
-    <p class="meta">updated {{ site.data.now.updated }}</p>
+    {% if site.data.now.updated and site.data.now.updated != "" %}<p class="meta">{{ site.data.now.updated }}</p>{% endif %}
   </div>
+  {% endif %}
+  {% if site.posts.size > 0 %}
   <div class="latest">
     <h2>Latest</h2>
     <ul class="list">
@@ -57,4 +57,6 @@ body_class: home
       {% endfor %}
     </ul>
   </div>
+  {% endif %}
 </section>
+{% endif %}

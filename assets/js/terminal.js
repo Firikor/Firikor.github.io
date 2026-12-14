@@ -35,7 +35,8 @@
   /* esc → back */
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && location.pathname.replace(/\/$/, '') !== (window.AIROOT || '/ai/').replace(/\/$/, '')) {
-      location.href = window.AIROOT;
+      if (window.FX && FX.suck && !reduce) FX.suck(innerWidth / 2, innerHeight / 2, window.AIROOT);
+      else location.href = window.AIROOT;
     }
   });
 
@@ -63,8 +64,14 @@
     })();
   }
 
+  function go(url) {
+    if (window.FX && FX.suck && !reduce) {
+      var r = input.getBoundingClientRect(); FX.suck(r.left + 40, r.top + r.height / 2, url);
+    } else location.href = url;
+  }
+
   function ls() {
-    if (!E.length) return print('no transmissions yet.', 'dim');
+    if (!E.length) return print('0 files', 'dim');
     E.forEach(function (e, i) {
       print('<span class="amb">[' + pad(i + 1) + ']</span> <span class="dim">' + esc(e.date) + '</span>  <a href="' + esc(e.url) + '">' + esc(e.slug) + '.md</a>' +
         (e.desc ? '\n     <span class="dim">' + esc(e.desc) + '</span>' : ''));
@@ -91,18 +98,18 @@
     read: function (a) {
       var n = parseInt(a, 10), e = E[n - 1] || E.find(function (x) { return x.slug === a || x.slug + '.md' === a; });
       if (!e) return print('read: ' + esc(a || '') + ': no such transmission. try <span class="amb">ls</span>', 'err');
-      print('decrypting ' + esc(e.slug) + '.md …', 'dim'); setTimeout(function () { location.href = e.url; }, reduce ? 0 : 500);
+      print('opening ' + esc(e.slug) + '.md …', 'dim'); go(e.url);
     },
     cat: function (a) { cmds.read(a); }, open: function (a) { cmds.read(a); },
-    latest: function () { E.length ? cmds.read('1') : print('no transmissions yet.', 'dim'); },
-    whoami: function () { print('guest. the operator is <span class="amb">zebedi</span> — student, founder, writing about the machines.'); },
-    msg: function () { print('opening secure channel …', 'dim'); setTimeout(function () { location.href = window.CONTACT; }, reduce ? 0 : 400); },
+    latest: function () { E.length ? cmds.read('1') : print('0 files', 'dim'); },
+    whoami: function () { print('guest'); },
+    msg: function () { go(window.CONTACT); },
     contact: function () { cmds.msg(); },
     rain: function () { rainOn = !rainOn; if (!rainOn) cx.clearRect(0, 0, W, H); print('rain ' + (rainOn ? 'on' : 'off'), 'dim'); },
     clear: function () { out.innerHTML = ''; },
     date: function () { print(new Date().toString()); },
-    sudo: function () { print('nice try. this incident will be reported.', 'err'); },
-    exit: function () { location.href = window.HOME; }, home: function () { cmds.exit(); }, cd: function (a) { if (a === '..' || a === '~') cmds.exit(); else print('cd: ' + esc(a || '') + ': permission denied', 'err'); }
+    sudo: function () { print('permission denied', 'err'); },
+    exit: function () { go(window.HOME); }, home: function () { cmds.exit(); }, cd: function (a) { if (a === '..' || a === '~') cmds.exit(); else print('cd: ' + esc(a || '') + ': permission denied', 'err'); }
   };
 
   form.addEventListener('submit', function (e) {
@@ -126,12 +133,17 @@
   });
 
   form.classList.add('hidden');
-  typeLines([
-    ['ZEBEDI-OS v2.6.12 // neural link established', 'dim'],
-    ['mounting /ai/transmissions ........ ok', 'dim'],
-    ['decrypting signal ................. ok', 'dim'],
-    ['<span class="big">THE FUTURE_</span>', ''],
-    ['Notes from the near future of artificial intelligence.', ''],
-    [E.length + ' transmission' + (E.length === 1 ? '' : 's') + ' found. type <span class="amb">help</span>, <span class="amb">ls</span>, or scroll down.', '']
-  ], function () { form.classList.remove('hidden'); if (matchMedia('(pointer:fine)').matches) input.focus({ preventScroll: true }); });
+  function boot() {
+    typeLines([
+      ['ZEBEDI-OS v2.6.12', 'dim'],
+      ['mounting ~/ai ..................... ok', 'dim'],
+      ['<span class="big">AI_FUTURE</span>', ''],
+      [E.length + ' file' + (E.length === 1 ? '' : 's') + ' · <span class="amb">help</span>', '']
+    ], function () { form.classList.remove('hidden'); if (matchMedia('(pointer:fine)').matches) input.focus({ preventScroll: true }); });
+  }
+  // wait until the entry void has finished
+  (function wait() {
+    if (document.documentElement.classList.contains('voiding')) return setTimeout(wait, 150);
+    setTimeout(boot, document.documentElement.classList.contains('emerge') ? 700 : 0);
+  })();
 })();

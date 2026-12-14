@@ -1,30 +1,19 @@
 ---
 layout: default
 title: Contact
-description: Send Zebedi a message.
 ---
 <section class="contact">
-  <h1>Say hi.</h1>
-  <p class="dek">A message, a question, feedback on the site — it all lands in my inbox.</p>
+  <h1>Contact</h1>
 
   <form class="cform" data-form>
     <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off">
+    <input type="hidden" name="subject" id="subject" value="Message from zebedi.co.uk">
     <div class="row2">
       <label>Name<input name="name" required autocomplete="name"></label>
       <label>Email<input type="email" name="email" required autocomplete="email"></label>
     </div>
-    <label>About
-      <select name="subject" id="subject">
-        <option>Just saying hi</option>
-        <option>About a post</option>
-        <option>Feedback on the website</option>
-        <option>Kaleidsoul</option>
-        <option>Cambridge / applying</option>
-        <option>Something else</option>
-      </select>
-    </label>
     <label>Message<textarea name="message" rows="7" required></textarea></label>
-    <button type="submit" class="btn">Send message →</button>
+    <button type="submit" class="btn">Send →</button>
     <p class="form-status" role="status"></p>
   </form>
 </section>

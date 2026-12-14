@@ -50,9 +50,7 @@
   /* contact: prefill from ?re=Post title */
   var re = new URLSearchParams(location.search).get('re');
   var sub = document.getElementById('subject');
-  if (re && sub) {
-    var o = document.createElement('option'); o.textContent = 'Re: ' + re; o.selected = true; sub.prepend(o);
-  }
+  if (re && sub) sub.value = 'Re: ' + re;
 
   /* all forms → Web3Forms (or email fallback) */
   var S = window.SITE || {};
@@ -70,7 +68,7 @@
           location.href = 'mailto:' + S.email + '?subject=' + encodeURIComponent(data.get('subject') || 'Hello') + '&body=' + encodeURIComponent(body);
         } else {
           status.className = 'form-status err';
-          status.textContent = 'Messages aren\'t switched on yet — check back soon.';
+          status.textContent = 'form not set up yet';
         }
         return;
       }
@@ -85,10 +83,11 @@
         .then(function (j) {
           if (!j.success) throw new Error(j.message || 'failed');
           form.reset();
-          status.className = 'form-status ok'; status.textContent = 'Sent ✦ thank you!';
+          status.className = 'form-status ok'; status.textContent = 'sent ✦';
+          if (window.FX) { var r = submit.getBoundingClientRect(); FX.burst(r.left + r.width / 2, r.top + r.height / 2); }
         })
         .catch(function () {
-          status.className = 'form-status err'; status.textContent = 'Something went wrong. Try again in a moment.';
+          status.className = 'form-status err'; status.textContent = 'failed, try again';
         })
         .finally(function () { submit.disabled = false; });
     });

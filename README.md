@@ -27,7 +27,7 @@ Same steps, but create the file in the `ai/_posts` folder instead. It appears on
 |---|---|
 | Cambridge / degree page | `cambridge/index.md` |
 | "Now" box on the home page | `_data/now.yml` |
-| Home page intro | `index.html` (the `intro` paragraph) |
+| Line under your name on the home page | `intro` in `_config.yml` |
 | Email + message form key | `_config.yml` |
 
 ## Images

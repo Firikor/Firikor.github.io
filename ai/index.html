@@ -1,7 +1,6 @@
 ---
 layout: terminal
 title: AI Future
-description: Transmissions from the near future of artificial intelligence.
 ---
 <section class="term" id="term" aria-live="polite">
   <div id="out"></div>
@@ -12,7 +11,7 @@ description: Transmissions from the near future of artificial intelligence.
 </section>
 
 <section class="files">
-  <h2>/ai/transmissions</h2>
+  <h2>~/ai</h2>
   {% assign ai = site.categories.ai %}
   {% if ai and ai.size > 0 %}
   <ol>
@@ -28,6 +27,6 @@ description: Transmissions from the near future of artificial intelligence.
     {% endfor %}
   </ol>
   {% else %}
-  <p class="dim">no transmissions yet.</p>
+  <p class="dim">0 files</p>
   {% endif %}
 </section>

@@ -1,6 +1,8 @@
-# The "Now" box on the home page. Edit, add or remove lines.
-updated: December 2026
-items:
-  - Studying at Cambridge
-  - Building Kaleidsoul
-  - Writing about where AI is taking us
+# The "Now" box on the home page. It stays hidden while the list is empty.
+# Example:
+#   updated: December 2026
+#   items:
+#     - first thing
+#     - second thing
+updated: ""
+items: []

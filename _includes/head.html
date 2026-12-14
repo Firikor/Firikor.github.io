@@ -6,6 +6,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200..800&family=JetBrains+Mono:ital,wght@0,300..700;1,400&family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ '/assets/css/fx.css' | relative_url }}">
 <script>
-  try { var t = localStorage.getItem('theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+  (function () {
+    var d = document.documentElement;
+    try { var t = localStorage.getItem('theme'); if (t) d.setAttribute('data-theme', t); } catch (e) {}
+    try {
+      var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!calm && !sessionStorage.getItem('voided')) d.classList.add('voiding');
+      else if (!calm && sessionStorage.getItem('spit')) d.classList.add('spit');
+      sessionStorage.removeItem('spit');
+    } catch (e) {}
+    setTimeout(function () { d.classList.remove('voiding'); }, 9000); // failsafe
+  })();
 </script>
