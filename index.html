@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zebedi</title>
+<meta name="description" content="Zebedi — co-founder of Kaleidsoul. Consume less, create more.">
+<meta property="og:title" content="Zebedi">
+<meta property="og:description" content="Co-founder of Kaleidsoul. Consume less, create more.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,700;0,9..144,900;1,9..144,300&family=DM+Mono:wght@300;400&family=Unbounded:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0b0120;--mag:#e8197d;--teal:#00e5d4;--gold:#ffcc44;--lav:#c084fc;--txt:#f0e8ff;--txt2:#c4b5e8}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--ink);color:var(--txt);font-family:'Fraunces',serif;overflow-x:hidden}
+nav{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:20px 5vw;background:linear-gradient(to bottom,rgba(11,1,32,.9),transparent)}
+.logo{font-family:'Unbounded',sans-serif;font-weight:700;font-size:13px;letter-spacing:.15em;color:#fff;text-decoration:none}
+nav .links{display:flex;gap:24px}
+nav a.l{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.35em;text-transform:uppercase;color:rgba(192,132,252,.7);text-decoration:none;transition:color .3s}
+nav a.l:hover{color:#fff}
+.hero{position:relative;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden}
+#kc{position:absolute;inset:0;width:100%;height:100%}
+.hero .in{position:relative;z-index:2;padding:0 20px}
+.big{font-family:'Unbounded',sans-serif;font-weight:900;font-size:clamp(48px,13vw,170px);line-height:1;background:linear-gradient(135deg,#ff4da6,#c084fc 35%,#00e5d4 65%,#ffcc44);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.tag{font-family:'DM Mono',monospace;font-size:clamp(10px,1.3vw,14px);letter-spacing:.4em;text-transform:uppercase;color:rgba(255,255,255,.75);margin-top:20px;text-shadow:0 0 24px rgba(232,25,125,.8)}
+.scroll{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);z-index:2;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.4em;color:rgba(255,255,255,.55);animation:br 3s ease-in-out infinite}
+@keyframes br{50%{opacity:.3}}
+section{padding:clamp(80px,12vw,150px) 6vw;position:relative}
+.eye{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.5em;text-transform:uppercase;color:var(--teal);margin-bottom:18px}
+h2{font-family:'Unbounded',sans-serif;font-weight:700;font-size:clamp(26px,5vw,60px);line-height:1.15;margin-bottom:30px}
+.grad{background:linear-gradient(120deg,#ff4da6,#c084fc,#00e5d4);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+p.body{font-style:italic;font-weight:300;font-size:clamp(17px,2vw,23px);line-height:1.85;color:var(--txt2);max-width:720px;margin-bottom:18px}
+p.body strong{color:#fff;font-style:normal;font-weight:700}
+.about{background:radial-gradient(ellipse at 20% 30%,#1e0a4a 0%,var(--ink) 65%)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px;margin-top:40px;max-width:1000px}
+.card{border:1px solid rgba(192,132,252,.25);background:rgba(30,10,74,.45);border-radius:12px;padding:28px;transition:transform .3s,border-color .3s}
+.card:hover{transform:translateY(-6px);border-color:var(--lav)}
+.card .n{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.4em;color:var(--gold);margin-bottom:12px}
+.card h3{font-family:'Unbounded',sans-serif;font-size:17px;margin-bottom:10px}
+.card p{font-style:italic;font-weight:300;font-size:15px;line-height:1.7;color:var(--txt2)}
+.clownsec{background:radial-gradient(ellipse at 80% 50%,#2a0a4a 0%,var(--ink) 65%)}
+.stage{display:flex;gap:50px;flex-wrap:wrap;align-items:center;margin-top:30px}
+#csvg svg{width:clamp(170px,22vw,230px);height:auto}
+.ctl{display:flex;flex-direction:column;gap:14px}
+.lbl{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:.35em;text-transform:uppercase;color:var(--txt2);margin-bottom:6px}
+.sws{display:flex;gap:8px;flex-wrap:wrap}
+.sw{width:28px;height:28px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:transform .2s}
+.sw:hover{transform:scale(1.2)}.sw.act{border-color:#fff}
+.btn{display:inline-block;padding:14px 34px;margin-top:10px;background:linear-gradient(135deg,var(--mag),var(--lav));border:0;color:#fff;font-family:'Unbounded',sans-serif;font-weight:700;font-size:12px;letter-spacing:.12em;border-radius:4px;cursor:pointer;text-decoration:none;transition:transform .3s,box-shadow .3s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 0 40px rgba(232,25,125,.5)}
+.btn.o{background:transparent;border:1.5px solid var(--gold);color:var(--gold)}
+.contact{text-align:center;display:flex;flex-direction:column;align-items:center;background:radial-gradient(ellipse at 50% 110%,#0d1f3c 0%,var(--ink) 60%)}
+.contact p.body{text-align:center}
+footer{text-align:center;padding:40px 20px;font-family:'DM Mono',monospace;font-size:9px;letter-spacing:.4em;text-transform:uppercase;color:rgba(255,255,255,.3)}
+@media(max-width:600px){nav .links{gap:14px}nav a.l{letter-spacing:.2em}}
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="logo" href="#top">ZEBEDI</a>
+  <div class="links">
+    <a class="l" href="#about">About</a>
+    <a class="l" href="#clown">Clown</a>
+    <a class="l" href="#contact">Contact</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <canvas id="kc"></canvas>
+  <div class="in">
+    <div class="big">Zebedi</div>
+    <div class="tag">consume less · create more</div>
+  </div>
+  <div class="scroll">↓ SCROLL</div>
+</header>
+
+<section class="about" id="about">
+  <div class="eye">✦ Hello ✦</div>
+  <h2>Philosophy, absurdity,<br><span class="grad">and a lot of colour.</span></h2>
+  <p class="body">I'm Zebedi — co-founder of <strong>Kaleidsoul</strong>, where we build events and experiences that pull people away from passive scrolling and into <strong>making something</strong>.</p>
+  <p class="body">I like things that are wacky, deep, irreverent and sincere all at once. Infinite libraries, 2am conversations with strangers, retro computers, and clowns who take themselves seriously.</p>
+  <div class="cards">
+    <div class="card"><div class="n">01</div><h3>Kaleidsoul</h3><p>Events and a growing community built on one idea: every soul holds infinite patterns waiting to emerge.</p></div>
+    <div class="card"><div class="n">02</div><h3>Experiences</h3><p>Intimate, strange, memorable. Spaces where strangers become collaborators.</p></div>
+    <div class="card"><div class="n">03</div><h3>Weird Web</h3><p>Guestbooks, floating objects, avatars — the internet when it was still fun.</p></div>
+  </div>
+</section>
+
+<section class="clownsec" id="clown">
+  <div class="eye">✦ Interactive ✦</div>
+  <h2>Build your <span class="grad">clown.</span></h2>
+  <p class="body">Every visitor deserves an avatar. Dress yours.</p>
+  <div class="stage">
+    <div id="csvg"></div>
+    <div class="ctl">
+      <div><div class="lbl">Hat</div><div class="sws" id="s-hat"></div></div>
+      <div><div class="lbl">Suit</div><div class="sws" id="s-suit"></div></div>
+      <div><div class="lbl">Collar</div><div class="sws" id="s-collar"></div></div>
+      <div><div class="lbl">Nose</div><div class="sws" id="s-nose"></div></div>
+      <button class="btn o" onclick="rnd()">🎲 Randomise</button>
+    </div>
+  </div>
+</section>
+
+<section class="contact" id="contact">
+  <div class="eye">✦ Say hi ✦</div>
+  <h2>Let's make <span class="grad">something.</span></h2>
+  <p class="body">Interested in Kaleidsoul, our events, or just want to talk about weird ideas? Come find us.</p>
+  <a class="btn" href="https://kaleidsoul.com" target="_blank" rel="noopener">Visit Kaleidsoul ✦</a>
+</section>
+
+<footer>© 2026 Zebedi · consume less, create more</footer>
+
+<script>
+// Kaleidoscope hero
+const kc=document.getElementById('kc'),kx=kc.getContext('2d');let W,H,f=0;
+function rs(){W=kc.width=innerWidth;H=kc.height=kc.parentElement.offsetHeight}
+rs();addEventListener('resize',rs);
+(function loop(){
+  const cx=W/2,cy=H/2,R=Math.min(W,H)*.5,t=f*.012,S=16;
+  kx.fillStyle='#080115';kx.fillRect(0,0,W,H);
+  for(let s=0;s<S;s++){
+    const a1=s/S*Math.PI*2,a2=(s+1)/S*Math.PI*2;
+    for(let l=5;l>=0;l--){
+      const r=R*(.18+l*.15),h=(s*22.5+l*22+t*32)%360;
+      kx.beginPath();kx.moveTo(cx,cy);kx.arc(cx,cy,r,a1,a2);kx.closePath();
+      const g=kx.createLinearGradient(cx,cy,cx+Math.cos((a1+a2)/2)*r,cy+Math.sin((a1+a2)/2)*r);
+      g.addColorStop(0,`hsla(${h},80%,${28+l*5}%,.72)`);g.addColorStop(1,`hsla(${(h+50)%360},80%,${50+l*5}%,.42)`);
+      kx.fillStyle=g;kx.fill();
+    }
+  }
+  for(let r=6;r>=0;r--){
+    kx.beginPath();kx.arc(cx,cy,R*(.08+r*.065)*(1+Math.sin(t+r*.8)*.1),0,Math.PI*2);
+    kx.strokeStyle=`hsla(${(r*44+t*32)%360},90%,72%,${.45-r*.04})`;kx.lineWidth=1.4+r*.28;kx.stroke();
+  }
+  const v=kx.createRadialGradient(cx,cy,R*.4,cx,cy,Math.max(W,H)*.75);
+  v.addColorStop(0,'rgba(11,1,32,.15)');v.addColorStop(1,'rgba(11,1,32,.92)');
+  kx.fillStyle=v;kx.fillRect(0,0,W,H);
+  f++;requestAnimationFrame(loop);
+})();
+
+// Clown builder
+const st={hat:'#ffcc44',suit:'#c084fc',collar:'#ff4da6',nose:'#ff4444'};
+const opts={hat:['#ffcc44','#e8197d','#00e5d4','#c084fc','#ff6b47','#4ade80'],suit:['#c084fc','#3b82f6','#ef4444','#10b981','#f97316','#06b6d4'],collar:['#ff4da6','#ffcc44','#00e5d4','#ffffff','#ff6b47','#a3e635'],nose:['#ff4444','#ff6b47','#ffcc44','#c084fc','#00e5d4','#4ade80']};
+function sw(){for(const k in opts){const c=document.getElementById('s-'+k);c.innerHTML='';opts[k].forEach(col=>{const d=document.createElement('div');d.className='sw'+(st[k]===col?' act':'');d.style.background=col;d.onclick=()=>{st[k]=col;draw()};c.appendChild(d)})}}
+function rnd(){for(const k in opts)st[k]=opts[k][Math.floor(Math.random()*opts[k].length)];draw()}
+function draw(){
+  sw();
+  document.getElementById('csvg').innerHTML=`<svg viewBox="0 0 220 300" xmlns="http://www.w3.org/2000/svg">
+<ellipse cx="110" cy="292" rx="50" ry="9" fill="rgba(0,0,0,.32)"/>
+<ellipse cx="92" cy="256" rx="15" ry="26" fill="${st.suit}"/><ellipse cx="128" cy="256" rx="15" ry="26" fill="${st.suit}"/>
+<ellipse cx="82" cy="279" rx="27" ry="11" fill="#2a1060"/><ellipse cx="138" cy="279" rx="27" ry="11" fill="#2a1060"/>
+<ellipse cx="110" cy="196" rx="40" ry="47" fill="${st.suit}"/>
+<circle cx="92" cy="156" r="18" fill="${st.collar}"/><circle cx="110" cy="151" r="18" fill="${st.collar}"/><circle cx="128" cy="156" r="18" fill="${st.collar}"/>
+<circle cx="101" cy="163" r="13" fill="${st.collar}" opacity=".75"/><circle cx="119" cy="163" r="13" fill="${st.collar}" opacity=".75"/>
+<circle cx="110" cy="182" r="4.5" fill="rgba(255,255,255,.6)"/><circle cx="110" cy="200" r="4.5" fill="rgba(255,255,255,.6)"/><circle cx="110" cy="218" r="4.5" fill="rgba(255,255,255,.6)"/>
+<ellipse cx="63" cy="200" rx="13" ry="34" fill="${st.suit}" transform="rotate(-17,63,200)"/><ellipse cx="157" cy="200" rx="13" ry="34" fill="${st.suit}" transform="rotate(17,157,200)"/>
+<circle cx="50" cy="228" r="17" fill="#fff"/><circle cx="170" cy="228" r="17" fill="#fff"/>
+<ellipse cx="62" cy="126" rx="14" ry="18" fill="#ff4da6"/><ellipse cx="158" cy="126" rx="14" ry="18" fill="#ff4da6"/>
+<ellipse cx="110" cy="108" rx="50" ry="56" fill="#f5deb3"/>
+<circle cx="80" cy="118" r="14" fill="${st.nose}" opacity=".32"/><circle cx="140" cy="118" r="14" fill="${st.nose}" opacity=".32"/>
+<ellipse cx="94" cy="97" rx="12" ry="13" fill="#fff"/><ellipse cx="126" cy="97" rx="12" ry="13" fill="#fff"/>
+<circle cx="96" cy="99" r="7" fill="#1a0840"/><circle cx="128" cy="99" r="7" fill="#1a0840"/>
+<circle cx="98" cy="96" r="2.5" fill="#fff"/><circle cx="130" cy="96" r="2.5" fill="#fff"/>
+<circle cx="110" cy="114" r="11" fill="${st.nose}"/><circle cx="107" cy="111" r="3" fill="rgba(255,255,255,.5)"/>
+<path d="M86,130 Q110,158 134,130 Q128,145 110,147 Q92,145 86,130Z" fill="#d23737" stroke="#1a0840" stroke-width="2.5" stroke-linejoin="round"/>
+<rect x="99" y="138" width="9" height="7" rx="2" fill="#fff"/><rect x="110" y="138" width="9" height="7" rx="2" fill="#fff"/>
+<ellipse cx="110" cy="56" rx="60" ry="11" fill="${st.hat}"/><rect x="76" y="6" width="68" height="54" rx="5" fill="${st.hat}"/>
+<rect x="76" y="46" width="68" height="11" fill="rgba(0,0,0,.22)"/>
+<polygon points="110,14 113,24 123,24 115,30 118,40 110,34 102,40 105,30 97,24 107,24" fill="rgba(255,255,255,.55)"/></svg>`;
+}
+draw();
+</script>
+</body>
+</html>
