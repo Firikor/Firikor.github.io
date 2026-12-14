@@ -1,0 +1,47 @@
+<svg class="world w-hobbies" viewBox="0 0 200 200" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="ho-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc8ff"/><stop offset=".7" stop-color="#ffe7b8"/></linearGradient>
+    <linearGradient id="ho-h1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9ad46a"/><stop offset="1" stop-color="#5fa548"/></linearGradient>
+    <linearGradient id="ho-h2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6cbf4f"/><stop offset="1" stop-color="#3e8a3a"/></linearGradient>
+    <radialGradient id="ho-sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fffbe0"/><stop offset=".5" stop-color="#ffd23f"/><stop offset="1" stop-color="#ffb627"/></radialGradient>
+    <linearGradient id="ho-gtr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4a259"/><stop offset="1" stop-color="#bc6c25"/></linearGradient>
+  </defs>
+  <rect width="200" height="200" fill="url(#ho-sky)"/>
+  <g class="ho-rays" stroke="#ffd23f" stroke-width="3" stroke-linecap="round" opacity=".7">
+    <path d="M160 14v-8M160 54v8M180 34h8M140 34h-8M174 20l6-6M146 48l-6 6M174 48l6 6M146 20l-6-6"/>
+  </g>
+  <circle cx="160" cy="34" r="14" fill="url(#ho-sun)"/>
+  <g class="ho-cloud c1" fill="#fff"><path d="M0 0q2-8 10-6q4-8 13-3q9-2 9 7z"/></g>
+  <g class="ho-cloud c2" fill="#fff" opacity=".85"><path d="M0 0q2-6 8-5q3-6 10-2q7-1 7 5z"/></g>
+  <!-- kite -->
+  <g class="ho-kite">
+    <path d="M60 24l12 12l-12 18l-12-18z" fill="#ef476f"/><path d="M60 24v30M48 36h24" stroke="#fff" stroke-width="1"/><path d="M60 24l12 12h-12z" fill="#ffd166"/><path d="M48 36l12 18v-18z" fill="#118ab2"/>
+    <path d="M60 54c-4 6 4 8 0 14c-3 4 3 6 0 10" stroke="#073b4c" stroke-width="1" fill="none"/>
+    <path d="M58 60l4 2M58 68l4 1" stroke="#ef476f" stroke-width="2"/>
+  </g>
+  <path d="M60 54Q90 120 120 150" stroke="#555" stroke-width=".6" fill="none" class="ho-string"/>
+  <!-- hills -->
+  <path d="M0 128q50-26 110-6t90-6V200H0z" fill="url(#ho-h1)"/>
+  <path d="M0 152q60-20 120 0t80-4V200H0z" fill="url(#ho-h2)"/>
+  <!-- easel -->
+  <g><path d="M30 178L44 118M58 178L44 118M44 118V182" stroke="#8d5524" stroke-width="3" stroke-linecap="round"/>
+    <rect x="26" y="122" width="36" height="30" rx="1" fill="#fffdf6" stroke="#8d5524" stroke-width="2"/>
+    <path d="M30 146q6-14 14-6t14-10" stroke="#06d6a0" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <circle cx="50" cy="131" r="4" fill="#ffd166"/><path d="M30 134q4-4 8 0" stroke="#ef476f" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <rect x="28" y="152" width="32" height="3" fill="#8d5524"/></g>
+  <!-- guitar -->
+  <g transform="rotate(-18 150 160)">
+    <rect x="146" y="98" width="7" height="44" rx="1" fill="#5c3c1e"/><rect x="145" y="92" width="9" height="9" rx="2" fill="#3b2412"/>
+    <path d="M149.5 104v38" stroke="#e8e8e8" stroke-width=".5"/><path d="M151 104v38" stroke="#e8e8e8" stroke-width=".5"/>
+    <path d="M150 136c-14 0-16 10-12 16c-8 6-6 22 12 22s20-16 12-22c4-6 2-16-12-16z" fill="url(#ho-gtr)"/>
+    <circle cx="150" cy="152" r="5" fill="#3b2412"/><rect x="144" y="164" width="12" height="3" rx="1" fill="#3b2412"/>
+  </g>
+  <!-- flowers -->
+  <g><path d="M84 186v-14M96 190v-18M108 186v-12" stroke="#2d6a4f" stroke-width="1.6"/>
+    <g fill="#ff70a6"><circle cx="84" cy="168" r="3"/><circle cx="80" cy="172" r="3"/><circle cx="88" cy="172" r="3"/></g><circle cx="84" cy="171" r="2" fill="#ffd166"/>
+    <g fill="#9b5de5"><circle cx="96" cy="168" r="3"/><circle cx="92" cy="172" r="3"/><circle cx="100" cy="172" r="3"/></g><circle cx="96" cy="171" r="2" fill="#fff"/>
+    <g fill="#ffd166"><circle cx="108" cy="170" r="3"/><circle cx="104" cy="174" r="3"/><circle cx="112" cy="174" r="3"/></g><circle cx="108" cy="173" r="2" fill="#f15bb5"/></g>
+  <!-- butterflies -->
+  <g class="ho-fly b1"><g class="ho-wing"><path d="M0 0c-6-6-10 0-6 4c-4 4 2 8 6 0z" fill="#f15bb5"/><path d="M0 0c6-6 10 0 6 4c4 4-2 8-6 0z" fill="#f15bb5"/></g><path d="M0-3v7" stroke="#222" stroke-width="1"/></g>
+  <g class="ho-fly b2"><g class="ho-wing"><path d="M0 0c-5-5-8 0-5 3c-3 3 2 6 5 0z" fill="#00bbf9"/><path d="M0 0c5-5 8 0 5 3c3 3-2 6-5 0z" fill="#00bbf9"/></g><path d="M0-2v5" stroke="#222" stroke-width="1"/></g>
+</svg>

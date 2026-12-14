@@ -39,6 +39,12 @@ defaults:
       layout: post
       permalink: /blog/:year/:title/
   - scope:
+      path: "stories"
+      type: posts
+    values:
+      layout: post
+      permalink: /stories/:year/:title/
+  - scope:
       path: "ai"
       type: posts
     values:

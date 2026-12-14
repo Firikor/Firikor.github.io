@@ -1,0 +1,31 @@
+<svg class="world w-agents" viewBox="0 0 200 200" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="ag-bg" cx=".5" cy=".5" r=".7"><stop offset="0" stop-color="#03332a"/><stop offset=".5" stop-color="#011510"/><stop offset="1" stop-color="#000"/></radialGradient>
+    <radialGradient id="ag-core" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#eafff7"/><stop offset=".3" stop-color="#3dffb8"/><stop offset="1" stop-color="#3dffb8" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="200" height="200" fill="url(#ag-bg)"/>
+  <g stroke="#1fd39a" stroke-opacity=".25" stroke-width=".8">
+    <path d="M100 100L0 0M100 100L200 0M100 100L0 200M100 100L200 200M100 100L100 0M100 100L100 200M100 100L0 100M100 100L200 100"/>
+  </g>
+  <g fill="none" stroke="#3dffb8" stroke-width="1.4">
+    <path class="ag-ring r1" d="M100 10L178 55V145L100 190L22 145V55z"/>
+    <path class="ag-ring r2" d="M100 10L178 55V145L100 190L22 145V55z"/>
+    <path class="ag-ring r3" d="M100 10L178 55V145L100 190L22 145V55z"/>
+    <path class="ag-ring r4" d="M100 10L178 55V145L100 190L22 145V55z"/>
+    <path class="ag-ring r5" d="M100 10L178 55V145L100 190L22 145V55z"/>
+    <path class="ag-ring r6" d="M100 10L178 55V145L100 190L22 145V55z"/>
+  </g>
+  <g fill="#7dfff0">
+    <g transform="rotate(-30 100 100)"><rect class="ag-pkt p1" x="100" y="99" width="5" height="2"/></g>
+    <g transform="rotate(30 100 100)"><rect class="ag-pkt p2" x="100" y="99" width="5" height="2"/></g>
+    <g transform="rotate(90 100 100)"><rect class="ag-pkt p3" x="100" y="99" width="5" height="2"/></g>
+    <g transform="rotate(150 100 100)"><rect class="ag-pkt p4" x="100" y="99" width="5" height="2"/></g>
+    <g transform="rotate(210 100 100)"><rect class="ag-pkt p5" x="100" y="99" width="5" height="2"/></g>
+    <g transform="rotate(270 100 100)"><rect class="ag-pkt p6" x="100" y="99" width="5" height="2"/></g>
+  </g>
+  <g font-family="monospace" font-size="7" fill="#3dffb8" opacity=".55" class="ag-bits">
+    <text x="16" y="30">0110</text><text x="150" y="40">1001</text><text x="24" y="176">{ }</text><text x="152" y="170">&lt;/&gt;</text><text x="160" y="104">01</text><text x="18" y="108">10</text>
+  </g>
+  <circle cx="100" cy="100" r="22" fill="url(#ag-core)" class="ag-core"/>
+  <circle cx="100" cy="100" r="5" fill="#eafff7"/>
+</svg>

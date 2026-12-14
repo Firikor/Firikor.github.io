@@ -2,7 +2,7 @@
 layout: default
 ---
 <article class="post">
-  <a class="back" href="{{ '/blog/' | relative_url }}">← writing</a>
+  {% if page.categories contains 'stories' %}<a class="back" href="{{ '/stories/' | relative_url }}">← stories</a>{% else %}<a class="back" href="{{ '/blog/' | relative_url }}">← writing</a>{% endif %}
   <header>
     <p class="meta">{{ page.date | date: "%-d %B %Y" }} · {{ content | number_of_words | divided_by: 220 | plus: 1 }} min read{% if page.tags.size > 0 %} · {{ page.tags | join: ", " }}{% endif %}</p>
     <h1>{{ page.title }}</h1>
@@ -14,8 +14,8 @@ layout: default
   <aside class="reply">
     <a href="{{ '/contact/' | relative_url }}?re={{ page.title | url_encode }}">reply →</a>
   </aside>
-  {% assign prev = page.previous %}{% if prev and prev.categories contains 'ai' %}{% assign prev = false %}{% endif %}
-  {% assign nxt = page.next %}{% if nxt and nxt.categories contains 'ai' %}{% assign nxt = false %}{% endif %}
+  {% assign prev = page.previous %}{% if prev and page.categories != prev.categories %}{% assign prev = false %}{% endif %}
+  {% assign nxt = page.next %}{% if nxt and page.categories != nxt.categories %}{% assign nxt = false %}{% endif %}
   <nav class="pager">
     {% if prev %}<a href="{{ prev.url | relative_url }}"><small>older</small>{{ prev.title }}</a>{% else %}<span></span>{% endif %}
     {% if nxt %}<a class="r" href="{{ nxt.url | relative_url }}"><small>newer</small>{{ nxt.title }}</a>{% endif %}

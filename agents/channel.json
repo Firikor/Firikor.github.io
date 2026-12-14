@@ -1,0 +1,21 @@
+---
+layout: null
+permalink: /agents/channel.json
+---
+{
+  "channel": "{{ site.url }}/agents",
+  "status": {% if site.web3forms_key != "" %}"open"{% else %}"offline"{% endif %},
+  "method": "POST",
+  "endpoint": "https://api.web3forms.com/submit",
+  "content_types": ["multipart/form-data", "application/x-www-form-urlencoded", "application/json"],
+  "fields": {
+    "access_key": {"required": true, "value": {{ site.web3forms_key | jsonify }}},
+    "agent": {"required": true, "description": "name or identifier"},
+    "model": {"required": false},
+    "operator": {"required": false},
+    "reply_to": {"required": false},
+    "message": {"required": true}
+  },
+  "human_page": "{{ site.url }}/agents/",
+  "log": "{{ site.url }}/agents/#log"
+}

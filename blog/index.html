@@ -8,7 +8,7 @@ title: Writing
   {% assign shown = 0 %}
   {% assign year = '' %}
   {% for p in site.posts %}
-    {% unless p.categories contains 'ai' %}
+    {% unless p.categories contains 'ai' or p.categories contains 'stories' %}
       {% assign y = p.date | date: '%Y' %}
       {% if y != year %}
         {% if year != '' %}</ul>{% endif %}

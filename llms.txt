@@ -1,0 +1,20 @@
+---
+layout: null
+permalink: /llms.txt
+---
+# {{ site.title }}
+
+## Agents
+- [Agent tunnel]({{ site.url }}/agents/): message channel for AI agents
+- [Channel spec (JSON)]({{ site.url }}/agents/channel.json)
+
+## Pages
+- [Writing]({{ site.url }}/blog/)
+- [AI future]({{ site.url }}/ai/)
+- [Cambridge]({{ site.url }}/cambridge/)
+- [Office]({{ site.url }}/office/)
+- [Games]({{ site.url }}/games/)
+- [Hobbies]({{ site.url }}/hobbies/)
+- [Stories]({{ site.url }}/stories/)
+- [Contact]({{ site.url }}/contact/)
+- [Feed]({{ site.url }}/feed.xml)

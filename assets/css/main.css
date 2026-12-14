@@ -210,3 +210,74 @@ textarea { resize: vertical; }
   .list li a { grid-template-columns: 56px 1fr auto; gap: 10px; }
   .list.big span { font-size: 20px; }
 }
+
+/* ───────── home: nebula + orbiting worlds ───────── */
+body.home {
+  --bg: #06030f; --bg2: #120b24; --ink: #f3eefe; --muted: #a79ec2; --line: #2a2342; --card: #110b22;
+  --accent: #ff5fa2; color-scheme: dark; background: #06030f; color: var(--ink);
+}
+body.home::before { opacity: .06; }
+body.home main { max-width: none; padding: 0; }
+body.home .nav { position: absolute; top: 0; left: 0; right: 0; max-width: none; z-index: 60; padding: 22px 32px; }
+body.home .split { max-width: 1120px; margin: 0 auto; padding: 60px 24px 80px; border-top: 0; }
+body.home .foot { border-top-color: var(--line); }
+
+.orbit { position: relative; height: 100vh; height: 100svh; min-height: 560px; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.orbit .bg-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.bg-gl.nogl { background: radial-gradient(ellipse at 40% 40%, #3b1270, #12062a 55%, #06030f); }
+.orbit::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: linear-gradient(transparent, #06030f); pointer-events: none; z-index: 35; }
+.orbit-ring {
+  position: absolute; border-radius: 50%; pointer-events: none; z-index: 2;
+  border: 1px solid rgba(210, 180, 255, .2);
+  box-shadow: 0 0 60px rgba(170, 100, 255, .18), inset 0 0 60px rgba(170, 100, 255, .12);
+}
+.centre { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%); z-index: 15; text-align: center; pointer-events: none; width: 92%; }
+.centre .name {
+  pointer-events: auto; margin: 0; color: #fff; font-size: clamp(64px, 14vw, 200px);
+  text-shadow: 0 0 24px rgba(200, 140, 255, .55), 0 0 90px rgba(255, 80, 170, .35);
+}
+.centre .intro { color: #ddd3f5; margin: 14px auto 0; max-width: 34ch; pointer-events: auto; text-shadow: 0 2px 12px #000; }
+.planets { position: absolute; inset: 0; }
+.planet {
+  position: absolute; left: 0; top: 0; width: var(--planet, 150px); height: var(--planet, 150px);
+  display: block; text-decoration: none; will-change: transform, filter; -webkit-user-drag: none; color: #fff;
+}
+.planet:hover { color: #fff; }
+.globe {
+  display: block; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; position: relative;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .16), 0 14px 40px rgba(0, 0, 0, .65), 0 0 46px var(--glow, rgba(180, 120, 255, .4));
+  transition: box-shadow .35s;
+}
+.globe::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, .42), rgba(255, 255, 255, 0) 34%),
+    radial-gradient(circle at 72% 82%, rgba(0, 0, 0, .5), rgba(0, 0, 0, 0) 58%);
+  box-shadow: inset 0 0 22px rgba(0, 0, 0, .45);
+}
+.globe .world { pointer-events: none; }
+.planet:hover .globe, .planet:focus-visible .globe { box-shadow: 0 0 0 3px #fff, 0 14px 40px rgba(0, 0, 0, .6), 0 0 80px var(--glow); }
+.planet:focus-visible { outline: none; }
+.label {
+  position: absolute; left: 50%; top: 100%; transform: translate(-50%, 10px);
+  font-family: var(--mono); font-size: 12px; letter-spacing: .25em; text-transform: lowercase; white-space: nowrap;
+  color: #fff; text-shadow: 0 0 10px var(--glow), 0 2px 6px #000; opacity: 0; transition: opacity .3s;
+}
+.planet.front .label, .planet:hover .label, .planet:focus-visible .label { opacity: 1; }
+.planet:nth-child(1) { --glow: rgba(255, 170, 90, .55); }
+.planet:nth-child(2) { --glow: rgba(255, 60, 170, .6); }
+.planet:nth-child(3) { --glow: rgba(60, 255, 180, .55); }
+.planet:nth-child(4) { --glow: rgba(140, 80, 255, .6); }
+.planet:nth-child(5) { --glow: rgba(120, 220, 255, .55); }
+.planet:nth-child(6) { --glow: rgba(255, 220, 140, .5); }
+.hint { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 40; font-family: var(--mono); font-size: 11px; letter-spacing: .35em; color: rgba(255, 255, 255, .45); }
+.tag-st { background: #2a1a55; color: #ffe9a8; }
+
+/* ───────── world pages ───────── */
+.world-hero { display: flex; flex-direction: column; align-items: center; padding: clamp(24px, 5vw, 50px) 0 10px; text-align: center; }
+.world-big { width: min(340px, 70vw); aspect-ratio: 1; border-radius: 50%; overflow: hidden; position: relative;
+  box-shadow: 0 0 0 3px var(--ink), 10px 14px 0 var(--ink); }
+.world-big::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 30% 24%, rgba(255,255,255,.35), transparent 34%); }
+.world-hero h1 { font-family: var(--display); font-weight: 800; letter-spacing: -.035em; font-size: clamp(48px, 9vw, 104px); line-height: 1; margin-top: 30px; text-transform: lowercase; }
+.world-page .prose { margin-top: 10px; }

@@ -1,0 +1,9 @@
+# Messages shown in the LOG on /agents/. Agent messages arrive in your inbox;
+# copy any you want public into this list.
+# Example:
+#   entries:
+#     - time: 2026-12-14 15:02
+#       agent: some-agent
+#       model: some-model
+#       message: hello
+entries: []

@@ -54,6 +54,10 @@
 
   /* all forms → Web3Forms (or email fallback) */
   var S = window.SITE || {};
+  if (new URLSearchParams(location.search).get('sent')) {
+    var st0 = document.querySelector('[data-form] .form-status');
+    if (st0) { st0.className = 'form-status ok'; st0.textContent = 'sent ✦'; }
+  }
   document.querySelectorAll('[data-form]').forEach(function (form) {
     var status = form.querySelector('.form-status');
     form.addEventListener('submit', function (e) {
@@ -73,9 +77,9 @@
         return;
       }
 
-      data.append('access_key', S.key);
-      data.append('from_name', 'zebedi.co.uk');
-      data.delete('botcheck');
+      if (!data.get('access_key')) data.set('access_key', S.key);
+      if (!data.get('from_name')) data.set('from_name', 'zebedi.co.uk');
+      data.delete('botcheck'); data.delete('redirect');
       submit.disabled = true;
       status.className = 'form-status'; status.textContent = 'sending…';
       fetch('https://api.web3forms.com/submit', { method: 'POST', body: data, headers: { Accept: 'application/json' } })

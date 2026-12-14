@@ -1,0 +1,23 @@
+---
+layout: default
+---
+{% assign wf = 'worlds/' | append: page.world | append: '.html' %}
+<section class="world-hero">
+  <div class="world-big">{% include {{ wf }} %}</div>
+  <h1>{{ page.title }}</h1>
+</section>
+<article class="post page world-page">
+  <div class="prose">
+    {{ content }}
+  </div>
+  {% if page.list %}
+  {% assign entries = site.categories[page.list] %}
+  {% if entries and entries.size > 0 %}
+  <ul class="list big">
+    {% for p in entries %}
+    <li><a href="{{ p.url | relative_url }}"><time>{{ p.date | date: "%d %b %y" }}</time><span>{{ p.title }}{% if p.description %}<small>{{ p.description }}</small>{% endif %}</span></a></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% endif %}
+</article>

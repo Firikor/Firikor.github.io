@@ -1,0 +1,107 @@
+/* ── little worlds: animations for the SVG scenes ── */
+.world { display: block; width: 100%; height: 100%; }
+.world * { transform-box: fill-box; }
+
+/* office */
+.of-cloud { animation: of-drift 18s linear infinite; }
+@keyframes of-drift { from { transform: translateX(-30px); } to { transform: translateX(70px); } }
+.of-twinkle { animation: tw 3s ease-in-out infinite; }
+.of-glow { animation: of-flick 5s infinite; }
+@keyframes of-flick { 0%, 100% { opacity: .9; } 45% { opacity: .75; } 47% { opacity: .95; } 70% { opacity: .82; } }
+.of-steam path { animation: of-steam 2.6s ease-in infinite; transform-origin: center bottom; }
+.of-steam path:nth-child(2) { animation-delay: 1.2s; }
+@keyframes of-steam { 0% { transform: translateY(4px) scaleY(.6); opacity: 0; } 30% { opacity: .9; } 100% { transform: translateY(-10px) scaleY(1.2); opacity: 0; } }
+.of-sway { transform-origin: center bottom; animation: sway 4s ease-in-out infinite; }
+.of-cat { transform-origin: center bottom; animation: breathe 3.2s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scaleY(1.06); } }
+.of-code rect { animation: blink 1.6s steps(2) infinite; }
+.of-code rect:nth-child(odd) { animation-delay: .4s; }
+.of-bulb { animation: tw 4s ease-in-out infinite; }
+
+/* future */
+.fu-grid path { transform-box: view-box; animation: fu-grid 2.4s cubic-bezier(.5, 0, 1, 1) infinite; }
+.fu-grid .g2 { animation-delay: -.48s; } .fu-grid .g3 { animation-delay: -.96s; }
+.fu-grid .g4 { animation-delay: -1.44s; } .fu-grid .g5 { animation-delay: -1.92s; }
+@keyframes fu-grid { from { transform: translateY(126px); opacity: .2; } to { transform: translateY(204px); opacity: 1; } }
+.fu-car { transform-box: view-box; }
+.fu-car.c1 { animation: fu-c1 4.5s linear infinite; }
+.fu-car.c2 { animation: fu-c2 6s linear infinite 1s; }
+.fu-car.c3 { animation: fu-c3 3.4s linear infinite 2s; }
+@keyframes fu-c1 { from { transform: translate(-40px, 72px); } to { transform: translate(240px, 64px); } }
+@keyframes fu-c2 { from { transform: translate(240px, 86px); } to { transform: translate(-40px, 92px); } }
+@keyframes fu-c3 { from { transform: translate(-30px, 44px) scale(.8); } to { transform: translate(240px, 40px) scale(.8); } }
+.fu-win rect { animation: blink 2.8s steps(2) infinite; }
+.fu-win rect:nth-child(3n) { animation-delay: .7s; } .fu-win rect:nth-child(3n+1) { animation-delay: 1.9s; }
+.fu-win2 rect { animation: blink 3.6s steps(2) infinite .5s; }
+.fu-beacon { animation: blink 1.2s steps(2) infinite; }
+.fu-ring { transform-origin: center; animation: fu-ring 3s ease-in-out infinite; }
+@keyframes fu-ring { 50% { transform: scale(1.3) translateY(-3px); opacity: .3; } }
+.fu-stars { animation: tw 4s ease-in-out infinite; }
+
+/* agents */
+.ag-ring { transform-box: view-box; transform-origin: 100px 100px; animation: ag-ring 3.6s linear infinite; opacity: 0; }
+.ag-ring.r2 { animation-delay: -.6s; } .ag-ring.r3 { animation-delay: -1.2s; } .ag-ring.r4 { animation-delay: -1.8s; }
+.ag-ring.r5 { animation-delay: -2.4s; } .ag-ring.r6 { animation-delay: -3s; }
+@keyframes ag-ring { 0% { transform: scale(.04) rotate(0deg); opacity: 0; } 20% { opacity: .9; } 100% { transform: scale(1.7) rotate(30deg); opacity: 0; } }
+.ag-pkt { transform-box: view-box; transform-origin: 100px 100px; animation: ag-pkt 1.8s cubic-bezier(.5, 0, 1, 1) infinite; }
+.ag-pkt.p2 { animation-delay: -.3s; } .ag-pkt.p3 { animation-delay: -.6s; } .ag-pkt.p4 { animation-delay: -.9s; } .ag-pkt.p5 { animation-delay: -1.2s; } .ag-pkt.p6 { animation-delay: -1.5s; }
+@keyframes ag-pkt { from { transform: translateX(0) scale(.3); opacity: 0; } 30% { opacity: 1; } to { transform: translateX(110px) scale(2); opacity: 0; } }
+.ag-core { transform-origin: center; animation: pulse 1.8s ease-in-out infinite; }
+.ag-bits text { animation: blink 1.4s steps(2) infinite; }
+.ag-bits text:nth-child(2n) { animation-delay: .5s; } .ag-bits text:nth-child(3n) { animation-delay: .9s; }
+
+/* games */
+.ga-fall { transform-box: view-box; animation: ga-fall 4.2s steps(16) infinite; }
+.ga-fall.f2 { animation-delay: -1.4s; animation-duration: 5s; } .ga-fall.f3 { animation-delay: -2.8s; animation-duration: 3.6s; }
+@keyframes ga-fall { 0% { transform: translateY(-34px); } 85%, 100% { transform: translateY(124px); } }
+.ga-ship { transform-box: view-box; animation: ga-ship 3.2s steps(24) infinite alternate; }
+@keyframes ga-ship { from { transform: translateX(-56px); } to { transform: translateX(56px); } }
+.ga-shot { transform-box: view-box; animation: ga-shot .8s linear infinite; }
+@keyframes ga-shot { from { transform: translateY(120px); } to { transform: translateY(-10px); } }
+.ga-coin { transform-box: view-box; }
+.ga-coin.k1 { animation: ga-coin1 1s steps(4) infinite; } .ga-coin.k2 { animation: ga-coin2 1s steps(4) infinite .3s; }
+@keyframes ga-coin1 { 0%, 100% { transform: translate(64px, 96px) scaleX(1); } 50% { transform: translate(64px, 92px) scaleX(.2); } }
+@keyframes ga-coin2 { 0%, 100% { transform: translate(160px, 120px) scaleX(1); } 50% { transform: translate(160px, 116px) scaleX(.2); } }
+.ga-flame { animation: blink .2s steps(2) infinite; }
+.ga-stars rect { animation: blink 2s steps(2) infinite; }
+.ga-stars rect:nth-child(2n) { animation-delay: .9s; }
+
+/* hobbies */
+.ho-rays { transform-box: view-box; transform-origin: 160px 34px; animation: spin360 24s linear infinite; }
+.ho-cloud { transform-box: view-box; }
+.ho-cloud.c1 { animation: ho-c1 22s linear infinite; } .ho-cloud.c2 { animation: ho-c2 30s linear infinite -10s; }
+@keyframes ho-c1 { from { transform: translate(-40px, 70px); } to { transform: translate(220px, 70px); } }
+@keyframes ho-c2 { from { transform: translate(-30px, 92px); } to { transform: translate(220px, 92px); } }
+.ho-kite { transform-box: view-box; transform-origin: 60px 54px; animation: ho-kite 3.6s ease-in-out infinite; }
+@keyframes ho-kite { 0%, 100% { transform: rotate(-8deg) translate(-2px, 0); } 50% { transform: rotate(9deg) translate(3px, -4px); } }
+.ho-fly { transform-box: view-box; }
+.ho-fly.b1 { animation: ho-b1 9s ease-in-out infinite; } .ho-fly.b2 { animation: ho-b2 11s ease-in-out infinite; }
+@keyframes ho-b1 { 0%, 100% { transform: translate(80px, 110px); } 33% { transform: translate(120px, 96px); } 66% { transform: translate(100px, 130px); } }
+@keyframes ho-b2 { 0%, 100% { transform: translate(130px, 128px); } 40% { transform: translate(96px, 112px); } 70% { transform: translate(124px, 104px); } }
+.ho-wing { transform-origin: center; animation: ho-flap .18s ease-in-out infinite alternate; }
+@keyframes ho-flap { to { transform: scaleX(.25); } }
+
+/* stories */
+.st-tw { animation: tw 2.6s ease-in-out infinite; transform-origin: center; }
+.st-tw.t2 { animation-delay: -.9s; } .st-tw.t3 { animation-delay: -1.7s; }
+.st-dragon { transform-box: view-box; animation: st-drag 12s linear infinite; }
+@keyframes st-drag { 0% { transform: translate(-30px, 70px) scale(1.4); } 50% { transform: translate(100px, 50px) scale(1.4); } 100% { transform: translate(230px, 64px) scale(1.4); } }
+.st-flap { animation: st-bob 1s ease-in-out infinite; }
+@keyframes st-bob { 50% { transform: translateY(-2px); } }
+.st-wing { transform-origin: left bottom; animation: st-wing .5s ease-in-out infinite alternate; }
+@keyframes st-wing { to { transform: scaleY(-.6); } }
+.st-win rect { animation: of-flick 3s infinite; }
+.st-spark circle { animation: st-rise 3s ease-out infinite; }
+.st-spark .s2 { animation-delay: -.6s; } .st-spark .s3 { animation-delay: -1.2s; } .st-spark .s4 { animation-delay: -1.8s; } .st-spark .s5 { animation-delay: -2.4s; }
+@keyframes st-rise { from { transform: translate(0, 0); opacity: 0; } 20% { opacity: 1; } to { transform: translate(6px, -60px); opacity: 0; } }
+.st-mist { animation: st-mist 10s ease-in-out infinite alternate; }
+@keyframes st-mist { to { transform: translateX(-20px); } }
+
+/* shared */
+@keyframes tw { 50% { opacity: .25; } }
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes pulse { 50% { transform: scale(1.25); opacity: .7; } }
+@keyframes sway { 50% { transform: rotate(4deg); } }
+@keyframes spin360 { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) { .world * { animation: none !important; } }

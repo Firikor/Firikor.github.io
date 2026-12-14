@@ -1,0 +1,35 @@
+<svg class="world w-future" viewBox="0 0 200 200" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="fu-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#090430"/><stop offset=".35" stop-color="#2d0b63"/><stop offset=".62" stop-color="#b3197a"/><stop offset=".72" stop-color="#ff6a5a"/></linearGradient>
+    <linearGradient id="fu-sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff27a"/><stop offset=".5" stop-color="#ff9f43"/><stop offset="1" stop-color="#ff2e88"/></linearGradient>
+    <linearGradient id="fu-floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a0650"/><stop offset="1" stop-color="#07021a"/></linearGradient>
+    <mask id="fu-cut"><rect width="200" height="200" fill="#fff"/><rect x="0" y="96" width="200" height="2" fill="#000"/><rect x="0" y="102" width="200" height="3" fill="#000"/><rect x="0" y="109" width="200" height="4" fill="#000"/><rect x="0" y="117" width="200" height="5" fill="#000"/></mask>
+    <linearGradient id="fu-trail" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#00f0ff" stop-opacity="0"/><stop offset="1" stop-color="#00f0ff"/></linearGradient>
+    <linearGradient id="fu-trail2" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#ff4fd8" stop-opacity="0"/><stop offset="1" stop-color="#ff4fd8"/></linearGradient>
+  </defs>
+  <rect width="200" height="200" fill="url(#fu-sky)"/>
+  <g fill="#fff" class="fu-stars"><circle cx="20" cy="20" r=".8"/><circle cx="60" cy="12" r=".6"/><circle cx="150" cy="18" r=".9"/><circle cx="180" cy="40" r=".6"/><circle cx="110" cy="30" r=".5"/><circle cx="35" cy="50" r=".6"/><circle cx="170" cy="62" r=".5"/></g>
+  <circle cx="100" cy="100" r="44" fill="url(#fu-sun)" mask="url(#fu-cut)"/>
+  <!-- skyline -->
+  <g fill="#14062e">
+    <path d="M0 126V96h10v-8h8v38zM18 126V80h12v46zM30 126V100h8V90h10v36zM48 126V70l7-8l7 8v56zM62 126V92h14v34zM76 126V104h8v22zM116 126V98h10v28zM126 126V58h4v-8h2v8h4v76zM136 126V84h14v42zM150 126V96h8v-6h8v36zM166 126V76h12v50zM178 126V92h22v34z"/>
+  </g>
+  <g fill="#38e8ff" class="fu-win"><rect x="21" y="86" width="2" height="2"/><rect x="25" y="94" width="2" height="2"/><rect x="21" y="102" width="2" height="2"/><rect x="51" y="78" width="2" height="2"/><rect x="57" y="90" width="2" height="2"/><rect x="51" y="104" width="2" height="2"/><rect x="129" y="70" width="2" height="2"/><rect x="129" y="86" width="2" height="2"/><rect x="129" y="104" width="2" height="2"/><rect x="170" y="84" width="2" height="2"/><rect x="174" y="98" width="2" height="2"/></g>
+  <g fill="#ff5bd1" class="fu-win2"><rect x="65" y="98" width="2" height="2"/><rect x="70" y="106" width="2" height="2"/><rect x="140" y="92" width="2" height="2"/><rect x="145" y="104" width="2" height="2"/><rect x="185" y="100" width="2" height="2"/><rect x="40" y="96" width="2" height="2"/></g>
+  <circle cx="130" cy="50" r="1.6" fill="#ff2e2e" class="fu-beacon"/>
+  <!-- floor grid -->
+  <rect y="126" width="200" height="74" fill="url(#fu-floor)"/>
+  <path d="M0 126H200" stroke="#ff4fd8" stroke-width="1.5"/>
+  <g stroke="#ff4fd8" stroke-opacity=".7" stroke-width=".8">
+    <path d="M100 126L-140 200M100 126L-60 200M100 126L20 200M100 126L70 200M100 126L130 200M100 126L180 200M100 126L260 200M100 126L340 200"/>
+  </g>
+  <g stroke="#ff4fd8" stroke-width=".9" class="fu-grid">
+    <path d="M0 0H200" class="g1"/><path d="M0 0H200" class="g2"/><path d="M0 0H200" class="g3"/><path d="M0 0H200" class="g4"/><path d="M0 0H200" class="g5"/>
+  </g>
+  <!-- flying cars -->
+  <g class="fu-car c1"><rect x="-34" y="-1" width="30" height="2" fill="url(#fu-trail)"/><rect x="-6" y="-3" width="12" height="5" rx="2.5" fill="#e8f7ff"/><rect x="-2" y="-2" width="5" height="2" rx="1" fill="#00c2ff"/></g>
+  <g class="fu-car c2"><rect x="4" y="-1" width="30" height="2" fill="url(#fu-trail2)"/><rect x="-6" y="-3" width="11" height="5" rx="2.5" fill="#ffe1f6"/><rect x="-3" y="-2" width="5" height="2" rx="1" fill="#ff2e88"/></g>
+  <g class="fu-car c3"><rect x="-24" y="-.6" width="20" height="1.2" fill="url(#fu-trail)"/><rect x="-4" y="-2" width="8" height="3.5" rx="1.7" fill="#e8f7ff"/></g>
+  <!-- holo ring -->
+  <ellipse cx="56" cy="62" rx="14" ry="4" fill="none" stroke="#38e8ff" stroke-width="1" class="fu-ring" opacity=".8"/>
+</svg>

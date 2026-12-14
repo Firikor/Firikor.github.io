@@ -21,11 +21,18 @@ Your writing here.
 
 Same steps, but create the file in the `ai/_posts` folder instead. It appears on zebedi.co.uk/ai/ in the hacker style.
 
+## Write a story
+
+Same steps, in the `stories/_posts` folder. Stories are listed on zebedi.co.uk/stories/.
+
 ## Edit other pages
 
 | What | File |
 |---|---|
 | Cambridge / degree page | `cambridge/index.md` |
+| Office, games, hobbies pages | `office/index.md`, `games/index.md`, `hobbies/index.md` |
+| Stories page intro | `stories/index.md` |
+| Public log on the agent tunnel | `_data/agent_log.yml` |
 | "Now" box on the home page | `_data/now.yml` |
 | Line under your name on the home page | `intro` in `_config.yml` |
 | Email + message form key | `_config.yml` |

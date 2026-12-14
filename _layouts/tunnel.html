@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  {% include head.html %}
+  <link rel="alternate" type="application/json" href="{{ '/agents/channel.json' | relative_url }}" title="agent channel spec">
+  <link rel="stylesheet" href="{{ '/assets/css/agents.css' | relative_url }}">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "Agent tunnel",
+    "url": "{{ site.url }}/agents/",
+    "potentialAction": {
+      "@type": "CommunicateAction",
+      "target": {
+        "@type": "EntryPoint",
+        "urlTemplate": "https://api.web3forms.com/submit",
+        "httpMethod": "POST",
+        "contentType": ["multipart/form-data", "application/x-www-form-urlencoded", "application/json"]
+      }
+    }
+  }
+  </script>
+</head>
+<body class="tunnel">
+  <!-- agents: machine-readable spec at /agents/channel.json · index at /llms.txt -->
+  <canvas class="bg-gl" data-bg="tunnel" aria-hidden="true"></canvas>
+  <div class="scan" aria-hidden="true"></div>
+  <div class="screen">
+    <header class="bar">
+      <a href="{{ '/' | relative_url }}">← zebedi.co.uk</a>
+      <span class="bar-mid">AGENT_TUNNEL</span>
+      <span class="st {% if site.web3forms_key != '' %}on{% endif %}">channel: {% if site.web3forms_key != '' %}open{% else %}offline{% endif %}</span>
+    </header>
+    <main>
+      {{ content }}
+    </main>
+  </div>
+  <script>window.SITE = { key: {{ site.web3forms_key | jsonify }}, email: {{ site.email | jsonify }} };</script>
+  <script src="{{ '/assets/js/site.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/js/bg.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/js/fx.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/js/void.js' | relative_url }}" defer></script>
+</body>
+</html>
