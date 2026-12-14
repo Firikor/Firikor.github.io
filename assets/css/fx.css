@@ -48,3 +48,12 @@ html.sucking .nav, html.sucking main, html.sucking .foot, html.sucking .screen {
   #void-cv, #fx, #hole { display: none !important; }
   html.emerge *, html.spit *, html.sucking * { animation: none !important; }
 }
+
+/* ── breakthrough ── */
+#cracks { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 905; }
+.bt-flash { position: fixed; inset: 0; z-index: 1003; background: #fff; pointer-events: none; animation: bt-flash .5s ease-out forwards; }
+@keyframes bt-flash { from { opacity: .95; } to { opacity: 0; } }
+html.shattered body { overflow: hidden; }
+html.shattered .nav, html.shattered main, html.shattered .foot, html.shattered .fb-open, html.shattered #cracks { visibility: hidden; }
+.bt-shards { position: fixed; inset: 0; z-index: 1002; perspective: 1000px; pointer-events: none; overflow: hidden; }
+.bt-shard { position: absolute; inset: 0; background-size: 100vw 100vh, 100vw 100vh; background-repeat: no-repeat; will-change: transform, opacity; transition: transform .25s ease-out; }

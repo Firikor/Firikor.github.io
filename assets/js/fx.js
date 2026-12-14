@@ -162,7 +162,7 @@
     else { running = false; cx.clearRect(0, 0, W, H); cx2.clearRect(0, 0, W, H); }
   }
 
-  window.FX = { burst: burst };
+  window.FX = { burst: burst, shake: shake };
   if (reduce) return;
 
   /* ── click anywhere → explosion ── */

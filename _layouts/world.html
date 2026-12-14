@@ -7,6 +7,16 @@ layout: default
   <h1>{{ page.title }}</h1>
 </section>
 <article class="post page world-page">
+  {% if page.academies %}
+  <div class="academies">
+    {% for a in page.academies %}
+    <a class="academy ac-{{ a.style | default: 'stone' }}" href="{{ a.url | relative_url }}">
+      <span class="ac-crest" aria-hidden="true"></span>
+      <strong>{{ a.name }}</strong>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
   <div class="prose">
     {{ content }}
   </div>

@@ -30,7 +30,7 @@ Same steps, in the `stories/_posts` folder. Stories are listed on zebedi.co.uk/s
 | What | File |
 |---|---|
 | Cambridge / degree page | `cambridge/index.md` |
-| Office, games, hobbies pages | `office/index.md`, `games/index.md`, `hobbies/index.md` |
+| Professional, future, games, hobbies, learning pages | `professional/index.md`, `future/index.md`, `games/index.md`, `hobbies/index.md`, `learning/index.md` |
 | Stories page intro | `stories/index.md` |
 | Public log on the agent tunnel | `_data/agent_log.yml` |
 | "Now" box on the home page | `_data/now.yml` |
@@ -44,3 +44,17 @@ Upload images into an `assets/img` folder (Add file → Upload files), then use 
 ## Messages and feedback
 
 The contact page and the "feedback ✦" button send to your inbox through [Web3Forms](https://web3forms.com). Put your access key in `web3forms_key` in `_config.yml`.
+
+## Elysium (the hidden world)
+
+Spam-click the home page until it cracks and shatters, and you fall into zebedi.co.uk/elysium/.
+
+Until it's connected, Elysium runs in **offline mode**: each visitor's characters and guild posts stay in their own browser. To make it shared (real accounts, one roster, one guild):
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor**, paste everything from `supabase/schema.sql`, and click **Run**.
+3. Go to **Authentication → Sign In / Providers → Email** and turn **off** "Confirm email".
+4. Go to **Project Settings → API**. Copy the **Project URL** and the **anon public** key into `supabase_url` and `supabase_anon_key` in `_config.yml`.
+5. As soon as it's live, open /elysium/ and sign up as **i de beZ**. That alias is the sovereign account (level 999, sovereign skills, can delete any guild post). Whoever registers it first owns it, so do it straight away.
+
+Levels, stats and the sovereign skills are enforced by the database, so nobody can give themselves a higher level from their browser. Guild posts can also be deleted from Supabase → Table Editor → posts.

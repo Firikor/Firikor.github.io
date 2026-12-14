@@ -1,7 +1,6 @@
-/* Falling-through-the-void entry sequence. Plays once per browser session. */
+/* Falling through the void. VOID.play({dur, onDone}) is reusable; the entry plays once per session. */
 (function () {
   var root = document.documentElement;
-  if (!root.classList.contains('voiding')) return;
 
   function finish() {
     try { sessionStorage.setItem('voided', '1'); } catch (e) {}
@@ -10,13 +9,15 @@
     setTimeout(function () { root.classList.remove('emerge'); }, 1600);
   }
 
+  function play(opts) {
+  opts = opts || {};
   var cv = document.createElement('canvas');
   cv.id = 'void-cv';
   cv.setAttribute('aria-hidden', 'true');
   document.body.appendChild(cv);
   var gl = cv.getContext('webgl', { antialias: false, premultipliedAlpha: false }) ||
            cv.getContext('experimental-webgl');
-  if (!gl) { cv.remove(); return finish(); }
+  if (!gl) { cv.remove(); return opts.onDone && opts.onDone(null, null); }
 
   var VS = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
   var FS = [
@@ -80,7 +81,7 @@
     gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS));
     gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('link');
-  } catch (e) { cv.remove(); return finish(); }
+  } catch (e) { cv.remove(); return opts.onDone && opts.onDone(null, null); }
   gl.useProgram(pr);
   var buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -97,18 +98,21 @@
     gl.viewport(0, 0, cv.width, cv.height);
   }
   size(); addEventListener('resize', size);
+  if (opts.z) cv.style.zIndex = opts.z;
 
   var mx = 0.5, my = 0.5, tmx = 0.5, tmy = 0.5;
   addEventListener('pointermove', function (e) { tmx = e.clientX / innerWidth; tmy = e.clientY / innerHeight; });
 
-  var DUR = 4.6, el = 0, D = 0, last = performance.now(), done = false;
-  function skip() { if (el < DUR * 0.86) el = DUR * 0.86; }
-  cv.addEventListener('pointerdown', skip);
-  addEventListener('keydown', skip, { once: true });
+  var DUR = opts.dur || 4.6, el = 0, D = 0, last = performance.now(), t0 = last, bonus = 0, done = false;
+  function skip() { if (el < DUR * 0.86) bonus += DUR * 0.86 - el; }
+  if (opts.skippable !== false) {
+    cv.addEventListener('pointerdown', skip);
+    addEventListener('keydown', skip, { once: true });
+  }
 
   (function frame(now) {
-    var dt = Math.min(0.05, (now - last) / 1000); last = now;
-    el += dt;
+    var dt = Math.min(0.1, (now - last) / 1000); last = now;
+    el = (now - t0) / 1000 + bonus;
     var P = Math.min(1, el / DUR);
     D += (0.8 + 17 * P * P * P) * dt;
     mx += (tmx - mx) * 0.05; my += (tmy - my) * 0.05;
@@ -118,12 +122,21 @@
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (P >= 1 && !done) {
       done = true;
-      finish();
-      cv.classList.add('gone');
-      if (window.FX) setTimeout(function () { FX.burst(innerWidth / 2, innerHeight / 2, { n: 320, power: 1100 }); }, 120);
-      setTimeout(function () { cv.remove(); var ext = gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); }, 800);
+      removeEventListener('resize', size);
+      if (opts.onDone) opts.onDone(cv, gl);
       return;
     }
     requestAnimationFrame(frame);
   })(last);
+  }
+
+  window.VOID = { play: play };
+  if (!root.classList.contains('voiding')) return;
+  play({ dur: 4.6, onDone: function (cv, gl) {
+    finish();
+    if (!cv) return;
+    cv.classList.add('gone');
+    if (window.FX) setTimeout(function () { FX.burst(innerWidth / 2, innerHeight / 2, { n: 320, power: 1100 }); }, 120);
+    setTimeout(function () { cv.remove(); var ext = gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); }, 800);
+  } });
 })();

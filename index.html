@@ -10,10 +10,11 @@ body_class: home
     {% if site.intro and site.intro != "" %}<p class="intro">{{ site.intro }}</p>{% endif %}
   </div>
   <nav class="planets" aria-label="Worlds">
-    <a class="planet" href="{{ '/office/' | relative_url }}"><span class="globe">{% include worlds/office.html %}</span><span class="label">office</span></a>
-    <a class="planet" href="{{ '/ai/' | relative_url }}"><span class="globe">{% include worlds/future.html %}</span><span class="label">future</span></a>
+    <a class="planet" href="{{ '/professional/' | relative_url }}"><span class="globe">{% include worlds/office.html %}</span><span class="label">professional</span></a>
+    <a class="planet" href="{{ '/future/' | relative_url }}"><span class="globe">{% include worlds/future.html %}</span><span class="label">future</span></a>
     <a class="planet" href="{{ '/agents/' | relative_url }}"><span class="globe">{% include worlds/agents.html %}</span><span class="label">agents</span></a>
     <a class="planet" href="{{ '/games/' | relative_url }}"><span class="globe">{% include worlds/games.html %}</span><span class="label">games</span></a>
+    <a class="planet" href="{{ '/learning/' | relative_url }}"><span class="globe">{% include worlds/learning.html %}</span><span class="label">learning</span></a>
     <a class="planet" href="{{ '/hobbies/' | relative_url }}"><span class="globe">{% include worlds/hobbies.html %}</span><span class="label">hobbies</span></a>
     <a class="planet" href="{{ '/stories/' | relative_url }}"><span class="globe">{% include worlds/stories.html %}</span><span class="label">stories</span></a>
   </nav>
@@ -53,3 +54,5 @@ body_class: home
 
 <script src="{{ '/assets/js/bg.js' | relative_url }}" defer></script>
 <script src="{{ '/assets/js/orbit.js' | relative_url }}" defer></script>
+<script>window.ELYSIUM_URL = {{ '/elysium/' | relative_url | jsonify }};</script>
+<script src="{{ '/assets/js/breakthrough.js' | relative_url }}" defer></script>

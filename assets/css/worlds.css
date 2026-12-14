@@ -105,3 +105,65 @@
 @keyframes spin360 { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) { .world * { animation: none !important; } }
+
+/* ── backrooms office (professional) ── */
+.br-flick { animation: br-flick 7s infinite; }
+@keyframes br-flick { 0%, 100% { opacity: 1; } 61% { opacity: 1; } 62% { opacity: .15; } 63% { opacity: 1; } 64% { opacity: .3; } 66% { opacity: 1; } 88% { opacity: .9; } 89% { opacity: .2; } 90% { opacity: 1; } }
+.br-lamp { animation: pulse-soft 5s ease-in-out infinite; }
+@keyframes pulse-soft { 50% { opacity: .75; } }
+.br-steam path { animation: of-steam 2.8s ease-in infinite; transform-origin: center bottom; }
+.br-sway { transform-origin: center bottom; animation: sway 5s ease-in-out infinite; }
+.br-clock { transform-box: view-box; transform-origin: 22px 92px; animation: spin360 6s steps(60) infinite; }
+.br-screen rect { animation: blink 2.4s steps(2) infinite; }
+.br-screen rect:nth-child(2n) { animation-delay: .8s; }
+.br-exit { animation: pulse-soft 3s ease-in-out infinite; }
+
+/* ── future (earthy probability tree) ── */
+.fe-sun { transform-origin: center; animation: pulse-soft 6s ease-in-out infinite; }
+.fe-cloud { animation: of-drift 26s linear infinite; }
+.fe-birds { animation: fe-birds 14s linear infinite; }
+@keyframes fe-birds { from { transform: translate(-40px, 6px); } to { transform: translate(60px, -6px); } }
+.fe-leaves { animation: pulse-soft 4s ease-in-out infinite; }
+.lk { stroke-dasharray: .18 1.2; stroke-dashoffset: 1.2; animation: fe-path 4.5s cubic-bezier(.4, 0, .6, 1) infinite; filter: drop-shadow(0 0 2px #ffd76a); }
+.lk.l1 { animation-delay: -1.5s; } .lk.l2 { animation-delay: -3s; }
+@keyframes fe-path { to { stroke-dashoffset: -.2; } }
+
+/* ── games (modern mashup) ── */
+.gm-island { animation: gm-bob 4s ease-in-out infinite; }
+@keyframes gm-bob { 50% { transform: translateY(-4px); } }
+.gm-drop { transform-box: view-box; animation: gm-drop 7s linear infinite; }
+@keyframes gm-drop { 0% { transform: translate(0, -50px) rotate(-4deg); } 50% { transform: translate(-4px, 20px) rotate(4deg); } 100% { transform: translate(0, 90px) rotate(-3deg); opacity: 0; } }
+.gm-storm { animation: pulse-soft 3s ease-in-out infinite; }
+.gm-bolt { animation: gm-bolt 4s steps(1) infinite; opacity: 0; }
+@keyframes gm-bolt { 70% { opacity: 0; } 71% { opacity: 1; } 73% { opacity: 0; } 75% { opacity: 1; } 77% { opacity: 0; } }
+.gm-swirl { transform-box: view-box; transform-origin: 58px 160px; animation: spin360 6s linear infinite; }
+.gm-lift { transform-box: view-box; animation: gm-lift 2.6s ease-in-out infinite; }
+@keyframes gm-lift { 50% { transform: translateY(-6px); } }
+.gm-orbs circle { animation: gm-orb 3s ease-in-out infinite; }
+.gm-orbs .o2 { animation-delay: -1s; } .gm-orbs .o3 { animation-delay: -2s; }
+@keyframes gm-orb { 50% { transform: translate(2px, -5px); opacity: .6; } }
+
+/* ── learning ── */
+.le-float { animation: gm-bob 5s ease-in-out infinite; }
+.bk { transform-box: view-box; }
+.bk.b1 { animation: le-b1 9s ease-in-out infinite; } .bk.b2 { animation: le-b2 11s ease-in-out infinite; } .bk.b3 { animation: le-b3 8s ease-in-out infinite; }
+@keyframes le-b1 { 0%, 100% { transform: translate(70px, 40px); } 50% { transform: translate(110px, 30px); } }
+@keyframes le-b2 { 0%, 100% { transform: translate(176px, 60px); } 50% { transform: translate(150px, 70px); } }
+@keyframes le-b3 { 0%, 100% { transform: translate(90px, 66px); } 50% { transform: translate(60px, 54px); } }
+.bk path:first-child { transform-origin: center; animation: ho-flap .35s ease-in-out infinite alternate; }
+.le-win rect { animation: of-flick 3.4s infinite; }
+.le-win rect:nth-child(2n) { animation-delay: -1.2s; }
+.le-term { transform-origin: center; animation: pulse 1.6s ease-in-out infinite; }
+.le-flag { transform-origin: left center; animation: le-flag .8s ease-in-out infinite alternate; }
+@keyframes le-flag { to { transform: scaleX(.7) skewY(8deg); } }
+.le-ripple { animation: le-rip 3s linear infinite; }
+@keyframes le-rip { to { transform: translateX(-9px); } }
+.cd { transform-box: view-box; }
+.cd.c1 { animation: le-c1 6s ease-in-out infinite; } .cd.c2 { animation: le-c2 7s ease-in-out infinite; }
+.cd.c3 { animation: le-c3 5.5s ease-in-out infinite; } .cd.c4 { animation: le-c4 6.5s ease-in-out infinite; }
+@keyframes le-c1 { 0%, 100% { transform: translate(24px, 52px); } 50% { transform: translate(24px, 46px); } }
+@keyframes le-c2 { 0%, 100% { transform: translate(62px, 44px); } 50% { transform: translate(62px, 50px); } }
+@keyframes le-c3 { 0%, 100% { transform: translate(84px, 74px); } 50% { transform: translate(84px, 68px); } }
+@keyframes le-c4 { 0%, 100% { transform: translate(110px, 50px); } 50% { transform: translate(110px, 56px); } }
+.le-boat { transform-box: view-box; animation: le-boat 18s linear infinite; }
+@keyframes le-boat { from { transform: translate(-20px, 170px); } to { transform: translate(210px, 166px); } }

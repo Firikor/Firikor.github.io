@@ -1,6 +1,6 @@
 ---
 layout: world
-title: office
+title: professional
 world: office
 ---
 
