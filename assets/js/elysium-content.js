@@ -138,5 +138,13 @@
     { id: 'strength', stat: 'str', names: ['Strongarm', 'Ruler of Strength', 'Strength God'], buff: 'might' },
     { id: 'control', stat: 'int', names: ['Adept', 'Ruler of Control', 'Control God'], buff: 'control' }
   ];
-  D.studentAt = 25; // training sessions in the City for Student of the Monks
+  D.studentAt = 25;
+  /* Spirits met while exploring: one bond per soul, at little cost. */
+  D.spirits = {
+    edge: { name: 'a sapling spirit', buff: { regen: .01 } },
+    hollows: { name: 'a moon-howl spirit', buff: { crit: .04 } },
+    jungle: { name: 'a mire spirit', buff: { resist: .08 } },
+    grove: { name: 'an old bark spirit', buff: { hp: .06 } },
+    heart: { name: 'a heartwood spirit', buff: { power: .06 } }
+  }; // training sessions in the City for Student of the Monks
 })(window.ELY_DATA);

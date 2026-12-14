@@ -447,7 +447,7 @@
           h('span', null, '+' + v), h('button', { class: 'mini', disabled: SYS.pointsFree(me) <= 0 || v >= SYS.statCeiling(me), onclick: function () { if (SYS.alloc(me, x, 1)) saveKit().then(function () { show('sheet'); }); } }, '+')));
     });
     var mats = Object.keys(k.mats).filter(function (m) { return k.mats[m] > 0; });
-    return h('div', { class: 'stack' }, head, gatePanel(),
+    return h('div', { class: 'stack' }, head, stormCard(), gatePanel(),
       h('div', { class: 'cols' },
         h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Body'), chip(sp.free + ' SP free', sp.free > 0 ? 'ok' : '')),
           h('p', { class: 'note' }, 'One SP into your body becomes 5 points to spread. Ceiling per stat at your level: ' + SYS.statCeiling(me) + '.'),
@@ -457,7 +457,9 @@
         h('section', { class: 'card' }, h('h3', null, 'Soul'),
           h('div', { class: 'kv' }, h('span', null, 'Health'), h('b', null, fmt(st.hp)), h('span', null, 'Mana'), h('b', null, fmt(st.mp)),
             h('span', null, 'Manicules'), h('b', null, fmt(me.manicules || 0)), h('span', null, 'Prana'), h('b', null, fmt(me.prana || 0)),
-            h('span', null, 'Duels'), h('b', null, me.wins + ' won · ' + me.losses + ' lost'), h('span', null, 'Tamed'), h('b', null, k.tamed.length ? k.tamed.join(', ') : '—')),
+            h('span', null, 'Duels'), h('b', null, me.wins + ' won · ' + me.losses + ' lost'), h('span', null, 'Tamed'), h('b', null, k.tamed.length ? k.tamed.join(', ') : '—'),
+            h('span', null, 'Spirit'), h('b', null, k.spirit ? k.spirit.name : '—'), k.deviant ? h('span', null, 'Soul') : null, k.deviant ? h('b', null, 'deviant: spells that hit you feed your mana') : null),
+          companion(),
           h('h3', null, 'Mastery'),
           h('ul', { class: 'masts' }, schools.map(function (s) { var v = (me.masteries || {})[s] || 0; return h('li', { style: { '--c': SCH[s].c } }, h('span', null, SCH[s].g + ' ' + s), bar(v, 1000), h('b', null, fmt(v))); })),
           h('h3', null, 'Materials'),
@@ -465,6 +467,30 @@
         canSecond() ? h('section', { class: 'card' }, h('h3', null, 'Second magic type'), h('p', { class: 'note' }, 'A storm has passed. Your soul can take a second type, but no more.'),
           h('div', { class: 'affs' }, Object.keys(SCH).filter(function (k2) { return k2 !== me.affinity; }).map(function (k2) {
             return h('button', { type: 'button', class: 'aff', style: { '--c': SCH[k2].c }, onclick: function () { learnSecond(k2); } }, h('span', { class: 'g' }, SCH[k2].g), k2); }))) : null));
+  }
+  function stormCard() {
+    var k = SYS.kit(me);
+    if (k.stormSeen == null) { k.stormSeen = world.count; saveKit(); return null; }
+    if (world.count <= k.stormSeen) return null;
+    return h('section', { class: 'card stormcard' }, h('h3', null, 'A mana storm'),
+      h('p', null, 'Mugi’s pulse has broken over Elysium. Stand in it and your soul is reinforced, if it survives what the storm has twisted. Or shelter under Azarius.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn big', onclick: function () {
+          var beast = SYS.stormBeast(me, world.count), out = SYS.fight(JSON.parse(JSON.stringify(me)), beast, { terrain: 'city' });
+          playback(me, beast, out, { terrain: 'city', onEnd: async function (wrap) {
+            var won = out.result === 'win'; k.stormSeen = world.count; if (won) SYS.stormSurvived(me);
+            titlesAt = 0; await saveKit();
+            wrap.append(h('div', { class: 'after ' + (won ? 'won' : 'lost') }, h('b', null, won ? 'You stood through it' : 'The storm threw you down'),
+              h('span', null, won ? 'Your soul is reinforced. Storms survived: ' + k.storms : 'You wake in the City, shaken but whole.'),
+              h('button', { class: 'btn', onclick: function () { show('sheet'); } }, '← back')));
+          } });
+        } }, 'Stand in the storm'),
+        h('button', { class: 'btn ghost', onclick: async function () { k.stormSeen = world.count; if (await saveKit()) show('sheet'); } }, 'Shelter with Azarius')));
+  }
+  function companion() {
+    var k = SYS.kit(me); if (!k.tamed.length) return null;
+    return h('div', { class: 'row' }, h('b', null, 'Companion'), sel(k.tamed.map(function (t, i) { return { v: i, t: t }; }), k.pet, function (v) { k.pet = +v; saveKit(); }),
+      h('label', { class: 'tog' }, h('input', { type: 'checkbox', checked: k.petOn, onchange: function (e) { k.petOn = e.target.checked; saveKit(); } }), h('i')), h('span', { class: 'note' }, 'fights beside you'));
   }
   function canSecond() { return !isOwner(me.alias) && !me.school2 && world.count >= 1 && me.level >= 5; }
   async function learnSecond(k2) { if (await save({ school2: k2, skills: me.skills.concat(schoolSkills(k2, false, me.alias)), kit: me.kit })) show('sheet'); }
@@ -744,10 +770,11 @@
         case 'charge': t = who + ' gathers ' + e.name + '…'; break;
         case 'tamed': t = who + ' tames ' + name(e.who === 'A' ? 'B' : 'A') + '!'; break;
         case 'tameFail': t = who + ' tries to tame · it resists'; break;
+        case 'pet': t = who + '’s ' + e.name + ' ' + (e.pet || '') + ' · ' + (e.miss ? 'misses' : fmt(e.dmg)); break;
         case 'self': t = who + ' · ' + e.name + (e.heal ? ' · heals ' + fmt(e.heal) : '') + (e.fx && e.fx.length ? ' · ' + e.fx.join(', ') : ''); break;
         default:
           t = who + ' · ' + e.name + (e.release ? ' (released)' : '') + (e.terrain ? ' (terrain)' : '') + ' · ' + (e.miss ? (e.dodged ? 'dodged' : 'misses') : fmt(e.dmg) + (e.crit ? ' crit' : '') + (e.hits ? ' ×' + e.hits : '')) +
-            (e.boosted ? ' · terrain' : '') + (e.absorbed ? ' · ' + e.absorbed + ' shielded' : '') + (e.fx && e.fx.length ? ' · ' + e.fx.join(', ') : '') + (e.leech ? ' · drinks ' + e.leech : '');
+            (e.boosted ? ' · terrain' : '') + (e.absorbed ? ' · ' + e.absorbed + ' shielded' : '') + (e.fx && e.fx.length ? ' · ' + e.fx.join(', ') : '') + (e.leech ? ' · drinks ' + e.leech : '') + (e.fed ? ' · ' + name(e.who === 'A' ? 'B' : 'A') + ' feeds on it (+' + e.fed + ' mana)' : '');
       }
       return h('li', { class: 'ev ' + e.kind + ' w' + e.who + (e.crit ? ' crit' : '') + (e.sovereign ? ' sov' : '') }, hb, t);
     }
@@ -979,6 +1006,18 @@
       } catch (x) { out.textContent = 'Azarius is in meditation.'; }
     } }, inp, h('button', { class: 'btn ghost', type: 'submit' }, 'Speak'), out);
   }
+  async function exploreZone(z, btn) {
+    if (isOwner(me.alias)) return toast('A god sees everything already.');
+    btn.disabled = true;
+    var r = SYS.explore(me, z), found = document.querySelector('.zone-card .found'), msg;
+    if (r.kind === 'ambush') { toast('Something was waiting on the path.'); return hunt(z); }
+    msg = r.kind === 'cache' ? 'You find ' + r.n + ' ' + r.mat + '.' : r.kind === 'spirit' ? 'You meet ' + r.spirit.name + '. It binds to you for almost nothing.' :
+      r.kind === 'deviant' ? 'The ground hums wrongly. Your soul turns backwards: you are a deviant now.' : 'A quiet path. You learn the land a little.';
+    await save({ xp: me.xp, kit: me.kit, last_venture: new Date().toISOString() });
+    if (found) found.textContent = msg + (r.xp ? ' +' + fmt(r.xp) + ' xp' : '');
+    if ((r.kind === 'spirit' || r.kind === 'deviant') && window.FX) FX.burst(innerWidth / 2, innerHeight / 2, { n: 260, power: 900, hue: r.kind === 'deviant' ? 280 : 150 });
+    setTimeout(function () { btn.disabled = false; }, HUNT_COOL);
+  }
   function mapView(zid) {
     if (zid) here = zid;
     var Z = {}; D.region.zones.forEach(function (z) { Z[z.id] = z; });
@@ -1012,14 +1051,15 @@
       }
       var left = me.last_venture ? new Date(me.last_venture) - Date.now() + HUNT_COOL : 0;
       var hb = h('button', { class: 'btn big', onclick: function () { hunt(z); } }, 'Hunt');
-      if (left > 0) { hb.disabled = true; setTimeout(function () { hb.disabled = false; }, left); }
+      var xb = h('button', { class: 'btn ghost', onclick: function () { exploreZone(z, xb); } }, 'Explore');
+      if (left > 0) { hb.disabled = xb.disabled = true; setTimeout(function () { hb.disabled = xb.disabled = false; }, left); }
       var dg = danger(z), terr = D.terrain[D.zoneTerrain[z.id]];
       side.append(h('h2', null, z.name), h('div', { class: 'zlv' }, chip('lv ' + z.lv[0] + '–' + z.lv[1]), chip(terr.name, 'terr'), dg ? chip(dg, 'dg ' + dg.split(' ')[0]) : null),
         terr.boost ? h('p', { class: 'note' }, 'Here ' + Object.keys(terr.boost).map(function (s) { return s + ' +' + Math.round(terr.boost[s] * 100) + '%'; }).join(', ') + (terr.spread ? '; ' + terr.spread + ' spreads' : '') + '.') : null,
         h('ul', { class: 'mons' }, z.monsters.map(function (m) {
           var kills = (me.kit.kills || {})[m.name] || 0;
           return h('li', { class: m.type }, h('span', { class: 'mg' }, m.g), h('b', null, m.name), h('span', { class: 'mt' }, m.type + (kills ? ' · ' + kills + ' slain' : '')));
-        })), hb);
+        })), h('div', { class: 'row' }, hb, xb), h('p', { class: 'found' }));
     }
     wrap.addEventListener('click', function (e) { var g = e.target.closest('.zone'); if (g) pick(g.dataset.z); });
     wrap.addEventListener('keydown', function (e) { var g = e.target.closest('.zone'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(g.dataset.z); } });
@@ -1162,6 +1202,9 @@
     if (on && !gateMap) { gateMap = h('div', { class: 'gate-map', 'aria-hidden': 'true' }); gateMap.innerHTML = mapSvg(); gateMap.firstChild.setAttribute('preserveAspectRatio', 'xMidYMid slice'); gateMap.inert = true; document.body.insertBefore(gateMap, document.querySelector('.ely')); }
     document.documentElement.classList.toggle('at-gate', !!on);
   }
+  function londonHour() { try { return +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: 'numeric', hourCycle: 'h23' }).format(new Date()); } catch (e) { return new Date().getHours(); } }
+  function setNight() { var hr = londonHour(); document.documentElement.classList.toggle('night', hr >= 20 || hr < 6); document.documentElement.classList.toggle('dusk', hr >= 17 && hr < 20); }
+  setNight(); setInterval(setNight, 600000);
   async function render() {
     setWho();
     if (roomOff) roomOff();

@@ -41,6 +41,10 @@
     k.trained = k.trained || 0;
     k.prof = k.prof || {};
     k.wardrobe = k.wardrobe || [];
+    k.storms = k.storms || 0;           // storms survived by standing in them
+    if (k.stormSeen == null) k.stormSeen = null;
+    k.pet = k.pet == null ? 0 : k.pet; k.petOn = k.petOn !== false;
+    k.spirit = k.spirit || null;
     return k;
   }
   function schoolsOf(c) { return [c.affinity].concat(c.school2 ? [c.school2] : []).filter(function (s) { return D.schools[s]; }); }
@@ -65,7 +69,7 @@
       ['b3', '3 bosses at your level', eq >= 3], ['b10', '10 bosses at your level', eq >= 10], ['b50', '50 bosses at your level', eq >= 50],
       ['d1', '1 skill at double your level', at(2, 1)], ['d3', '3 skills at double your level', at(2, 3)], ['d10', '10 skills at double your level', at(2, 10)],
       ['t1', '1 skill at triple your level', at(3, 1)], ['q1', '1 skill at quadruple your level', at(4, 1)],
-      ['a20', 'defeat a monster 20 levels above you', k.g.above >= 20]
+      ['a20', 'defeat a monster 20 levels above you', k.g.above >= 20], ['st', 'stand through a mana storm', (k.g.storm || 0) >= 1]
     ].map(function (r) { return { id: r[0], label: r[1], done: !!r[2] }; });
     var done = reqs.filter(function (r) { return r.done; }).length, godly = (k.gifts.godly || 0) > 0;
     return { level: g, reqs: reqs, done: done, godly: godly, bossEq: eq, passable: done >= 3 || godly };
@@ -102,6 +106,9 @@
       if (top.indexOf(String(c.id)) >= 0 && tot[c.id] >= 10) out.push({ id: 'bane:' + f, name: 'Bane of ' + f, buff: { vs: f, v: .1 } });
     });
     if (k.trained >= D.studentAt) out.push({ id: 'student', name: 'Student of the Monks', buff: { skillXp: .1 } });
+    if (k.storms >= 3) out.push({ id: 'storm3', name: 'Storm-tempered', buff: { stat: 'vitality', v: .05 }, sp: 2 });
+    else if (k.storms >= 1) out.push({ id: 'storm1', name: 'Survivor of the Storm', sp: 1 });
+    if (k.deviant) out.push({ id: 'deviant', name: 'Deviant', sp: 0 });
     if (k.gifts.eden) out.push({ id: 'eden', name: 'Blessing of Eden', buff: { allXp: .25 }, sp: 0 });
     return out;
   }
@@ -171,6 +178,7 @@
       var t = D.trees[tid]; if (!t) return;
       for (var i = 0; i < k.nodes[tid]; i++) { var d = t.nodes[i][1]; if (d && d.p == null) for (var x in d) p[x] = (p[x] || 0) + d[x]; }
     });
+    if (k.spirit && k.spirit.buff) for (var sx in k.spirit.buff) p[sx] = (p[sx] || 0) + k.spirit.buff[sx];
     return p;
   }
   function slots(c) { var k = kit(c); return 1 + Object.keys(k.nodes).filter(function (t) { return k.nodes[t] >= 4; }).length; }
@@ -224,7 +232,13 @@
     return { name: src.alias, lv: src.level, mon: mon, boss: src.monster === 'boss', type: src.monster || 'player', fam: src.fam, owner: !mon && isOwner(src),
       max: st, hp: st.hp, mp: st.mp, st: st, sk: sks, style: mon ? src.style : (k.habits || D.defaultStyle), pas: p,
       mast: mon ? null : (src.masteries || {}), vs: mon ? null : (k.titles || []).filter(function (t) { return t.buff && t.buff.vs; }),
-      prof: mon ? {} : k.prof, s: {}, focus: false, guard: false, t: 0, first: true, used: {}, schoolUse: {} };
+      prof: mon ? {} : k.prof, deviant: !mon && !!k.deviant, pet: mon || !k.petOn || !k.tamed.length ? null : petOf(src, k.tamed[Math.min(k.pet, k.tamed.length - 1)]),
+      s: {}, focus: false, guard: false, t: 0, first: true, used: {}, schoolUse: {} };
+  }
+  function petOf(c, name) {
+    var m = null; D.region.zones.forEach(function (z) { (z.monsters || []).forEach(function (x) { if (x.name === name) m = x; }); });
+    if (!m) return null;
+    return { name: name, school: m.school, glyph: m.g, p: Math.round(typical(c.level).power * .35) };
   }
   var BAD = ['burn', 'poison', 'shock', 'corrode', 'blind', 'stun', 'freeze', 'slow', 'weaken'];
   function speed(f) { return Math.max(5, f.st.agi * (f.s.haste ? 1.3 : 1) * (f.s.slow ? .7 : 1) * (f.s.shock ? .8 : 1)); }
@@ -304,6 +318,7 @@
       if (atk.owner && s.sovereign) dmg = Math.max(dmg, def.hp);
       if (def.s.shield) { var ab = Math.min(def.s.shield, dmg); def.s.shield -= ab; dmg -= ab; e.absorbed = ab; if (def.s.shield <= 0) delete def.s.shield; }
       def.hp -= dmg; e.dmg = dmg; e.crit = crit; e.hits = s.hits; e.boosted = tb > 0;
+      if (def.deviant && !s.phys && dmg > 0) { var dv = Math.round(dmg * .3); def.mp = Math.min(def.max.mp, def.mp + dv); e.fed = dv; }
       if (s.soul) { var sc = Math.round(atk.max.hp * s.soul); atk.hp -= sc; e.soulcost = sc; atk.hp = Math.min(atk.max.hp, atk.hp + Math.round(dmg * .3)); e.leech = Math.round(dmg * .3); }
       e.fx = (s.fx || []).filter(function (x) { return apply(def, x, atk); });
       if (e.fx.indexOf('drain') >= 0) { var dr = Math.min(def.mp, Math.round(def.max.mp * .15)); def.mp -= dr; atk.mp += dr; }
@@ -356,6 +371,7 @@
     while (!result && acts < 90) {
       var f = A.t <= B.t ? A : B, foe = f === A ? B : A;
       turn(f, foe); acts++;
+      if (f.pet && foe.hp > 0 && f.hp > 0 && !result) { var pe = hit(f, foe, { id: 'pet', name: f.pet.name, p: f.pet.p, mp: 0, school: f.pet.school, phys: 1, fx: [] }); pe.kind = 'pet'; pe.pet = f.pet.glyph; snap(pe); }
       f.t += 100 / speed(f) * (f.s.shock ? 1.25 : 1);
       if (result) break;
       if (B.hp <= 0) result = 'win'; else if (A.hp <= 0) result = 'lose';
@@ -451,9 +467,30 @@
     return r;
   }
 
+  /* ───── exploring a zone: small, varied discoveries ───── */
+  function explore(c, zone, rnd) {
+    rnd = rnd || Math.random;
+    var k = kit(c), r = rnd(), fam = null, out = { kind: 'quiet' };
+    (zone.monsters || []).some(function (m) { fam = D.families[m.name]; return m.type === 'normal'; });
+    if (r < .02 && !k.deviant) { k.deviant = true; out = { kind: 'deviant' }; }
+    else if (r < .12 && !k.spirit) { var sp = D.spirits[zone.id]; if (sp) { k.spirit = sp; out = { kind: 'spirit', spirit: sp }; } }
+    else if (r < .5) { var mat = D.materials[fam], n = 2 + Math.floor(rnd() * 3); if (mat) { k.mats[mat] = (k.mats[mat] || 0) + n; out = { kind: 'cache', mat: mat, n: n }; } }
+    else if (r < .7) out = { kind: 'ambush' };
+    var gx = addXp(c, needAt(c.level) * .02 * (1 + titleBuff(c, 'allXp'))); out.xp = gx.gained;
+    return out;
+  }
+  /* ───── mana storms: stand in one (a fight) or shelter with the king ───── */
+  function stormBeast(c, storms) {
+    var pool = []; D.region.zones.forEach(function (z) { (z.monsters || []).forEach(function (m) { if (m.type === 'normal') pool.push(m); }); });
+    var m = pool[(storms * 7 + c.level) % pool.length];
+    var b = monster({ name: 'Malformed ' + m.name, g: '🌀', c: '#b46bff', school: m.school, moves: [['Warped ' + m.moves[0][0], 0], ['Storm Surge', 0]] }, c.level, 'boss', storms);
+    b.fam = 'malformed'; return b;
+  }
+  function stormSurvived(c) { var k = kit(c); k.storms++; k.g.storm = (k.g.storm || 0) + 1; }
+
   root.ELY_SYS = { isOwner: isOwner, GOD_LEVEL: GOD_LEVEL, PLAYER_CAP: PLAYER_CAP, needAt: needAt, xpFor: xpFor, levelFor: levelFor, huntXp: huntXp,
     kit: kit, schoolsOf: schoolsOf, nextGate: nextGate, addXp: addXp, gate: gate, passGate: passGate, titles: titles, sp: sp, STATS: STATS,
     statCeiling: statCeiling, pointsFree: pointsFree, spendBody: spendBody, alloc: alloc, nodeState: nodeState, buyNode: buyNode,
     skills: skills, skNeed: skNeed, skillXp: skillXp, passives: passives, slots: slots, stats: stats, monster: monster, fighter: fighter, fight: fight,
-    judge: judge, validate: validate, TUNE: TUNE, spellFrom: spellFrom, EFFECTS: EFFECTS, train: train, afterHunt: afterHunt, maxComplexity: maxComplexity };
+    judge: judge, validate: validate, TUNE: TUNE, explore: explore, stormBeast: stormBeast, stormSurvived: stormSurvived, spellFrom: spellFrom, EFFECTS: EFFECTS, train: train, afterHunt: afterHunt, maxComplexity: maxComplexity };
 })(typeof window !== 'undefined' ? window : globalThis);
