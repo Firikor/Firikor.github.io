@@ -442,7 +442,7 @@
   function train(c, skillId, accuracy) {
     var k = kit(c), s = skills(c).filter(function (x) { return x.id === skillId; })[0]; if (!s) return null;
     var acc = clamp(accuracy, 0, 1), ups = skillXp(c, skillId, skNeed(s.lv) * 0.55 * acc);
-    k.trained++;
+    k.trained++; bountyTick(c, 'train');
     var gx = addXp(c, needAt(c.level) * 0.05 * acc * (1 + titleBuff(c, 'allXp')));
     if (s.school) { c.masteries = Object.assign({}, c.masteries || {}); c.masteries[s.school] = Math.min(10000, (c.masteries[s.school] || 0) + Math.round(2 + 6 * acc)); }
     return { skill: s.name, skillUps: ups, lv: k.sk[skillId].lv, xp: gx.gained, capped: gx.capped };
@@ -463,6 +463,7 @@
       var mat = D.materials[mon.fam]; if (mat) { r.mats = mon.monster === 'boss' ? 4 : mon.monster === 'micro' ? 0 : 1; k.mats[mat] = (k.mats[mat] || 0) + r.mats; r.mat = mat; }
       var gx = huntXp(c, mon.level, mon.monster) * (1 + titleBuff(c, 'allXp'));
       var res = addXp(c, gx); r.xp = res.gained; r.capped = res.capped;
+      bountyTick(c, 'hunt', mon);
     }
     return r;
   }
@@ -477,6 +478,7 @@
     else if (r < .5) { var mat = D.materials[fam], n = 2 + Math.floor(rnd() * 3); if (mat) { k.mats[mat] = (k.mats[mat] || 0) + n; out = { kind: 'cache', mat: mat, n: n }; } }
     else if (r < .7) out = { kind: 'ambush' };
     var gx = addXp(c, needAt(c.level) * .02 * (1 + titleBuff(c, 'allXp'))); out.xp = gx.gained;
+    bountyTick(c, 'explore');
     return out;
   }
   /* ───── mana storms: stand in one (a fight) or shelter with the king ───── */
@@ -488,9 +490,39 @@
   }
   function stormSurvived(c) { var k = kit(c); k.storms++; k.g.storm = (k.g.storm || 0) + 1; }
 
+  /* ───── daily bounties: three tasks a day, the same for everyone on a given day ───── */
+  function dayKey(d) { d = d || new Date(); return d.toISOString().slice(0, 10); }
+  function bounties(c, day) {
+    day = day || dayKey(); var k = kit(c);
+    if (!k.bounty || k.bounty.day !== day) k.bounty = { day: day, prog: {}, claimed: {} };
+    var h = 0; for (var i = 0; i < day.length; i++) h = (h * 31 + day.charCodeAt(i)) >>> 0;
+    var fams = ['raptors', 'vines', 'wolves', 'ents', 'serpents'], zones = D.region.zones.filter(function (z) { return !z.safe; });
+    var fam = fams[h % fams.length], n = 3 + (h >>> 3) % 4;
+    var list = [
+      { id: 'hunt', label: 'Slay ' + n + ' ' + fam + ' at or above level ' + Math.max(1, c.level - 3), need: n, fam: fam },
+      { id: 'train', label: 'Drill at the training ground ' + (2 + (h >>> 5) % 3) + ' times', need: 2 + (h >>> 5) % 3 },
+      { id: 'explore', label: 'Explore ' + (2 + (h >>> 7) % 3) + ' times', need: 2 + (h >>> 7) % 3 }
+    ];
+    list.forEach(function (b) { b.have = Math.min(b.need, k.bounty.prog[b.id] || 0); b.done = b.have >= b.need; b.claimed = !!k.bounty.claimed[b.id]; });
+    return list;
+  }
+  function bountyTick(c, id, mon) {
+    var list = bounties(c), k = kit(c), b = list.filter(function (x) { return x.id === id; })[0]; if (!b) return;
+    if (id === 'hunt' && (!mon || D.families[mon.alias] !== b.fam || mon.level < c.level - 3)) return;
+    k.bounty.prog[id] = (k.bounty.prog[id] || 0) + 1;
+  }
+  function claimBounty(c, id) {
+    var b = bounties(c).filter(function (x) { return x.id === id; })[0], k = kit(c);
+    if (!b || !b.done || b.claimed) return null;
+    k.bounty.claimed[id] = true;
+    var gx = addXp(c, needAt(c.level) * .3 * (1 + titleBuff(c, 'allXp'))), mat = D.materials[b.fam || 'wolves'];
+    k.mats[mat] = (k.mats[mat] || 0) + 3;
+    return { xp: gx.gained, mat: mat, n: 3 };
+  }
+
   root.ELY_SYS = { isOwner: isOwner, GOD_LEVEL: GOD_LEVEL, PLAYER_CAP: PLAYER_CAP, needAt: needAt, xpFor: xpFor, levelFor: levelFor, huntXp: huntXp,
     kit: kit, schoolsOf: schoolsOf, nextGate: nextGate, addXp: addXp, gate: gate, passGate: passGate, titles: titles, sp: sp, STATS: STATS,
     statCeiling: statCeiling, pointsFree: pointsFree, spendBody: spendBody, alloc: alloc, nodeState: nodeState, buyNode: buyNode,
     skills: skills, skNeed: skNeed, skillXp: skillXp, passives: passives, slots: slots, stats: stats, monster: monster, fighter: fighter, fight: fight,
-    judge: judge, validate: validate, TUNE: TUNE, explore: explore, stormBeast: stormBeast, stormSurvived: stormSurvived, spellFrom: spellFrom, EFFECTS: EFFECTS, train: train, afterHunt: afterHunt, maxComplexity: maxComplexity };
+    judge: judge, validate: validate, TUNE: TUNE, bounties: bounties, bountyTick: bountyTick, claimBounty: claimBounty, explore: explore, stormBeast: stormBeast, stormSurvived: stormSurvived, spellFrom: spellFrom, EFFECTS: EFFECTS, train: train, afterHunt: afterHunt, maxComplexity: maxComplexity };
 })(typeof window !== 'undefined' ? window : globalThis);

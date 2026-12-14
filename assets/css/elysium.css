@@ -431,3 +431,12 @@ html.night .isles { filter: brightness(.6); }
 
 .cols .affs { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
 html.night .ely-who .linkish { color: var(--paper); }
+/* bounties + sound */
+.blist { list-style: none; display: grid; gap: 6px; }
+.blist li { display: grid; grid-template-columns: 24px 1fr auto auto; gap: 10px; align-items: center; padding: 8px 10px; border: 2px solid var(--ink); background: #fff; }
+.blist .tick { width: 22px; height: 22px; border: 2px solid var(--ink); display: grid; place-items: center; font-weight: 900; }
+.blist li.done { background: var(--paper2); box-shadow: 3px 3px 0 var(--jade); }
+.blist li.claimed { opacity: .6; } .blist li.claimed .tick { background: var(--jade); color: #fff; }
+.blist b { font-family: var(--disp); font-weight: 900; font-size: 18px; }
+.bounties.pulse { animation: flashm .6s 2; }
+.snd { min-width: 30px; }

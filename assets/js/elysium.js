@@ -258,11 +258,40 @@
     toastEl.textContent = t; toastEl.className = 'toast on ' + (cls || ''); clearTimeout(toastEl._t); toastEl._t = setTimeout(function () { toastEl.className = 'toast'; }, 3200);
   }
 
+  /* ───────────── sound: tiny synthesised effects, mutable ───────────── */
+  var SFX = (function () {
+    var ac = null, on = true;
+    try { on = localStorage.getItem('ely.sfx') !== 'off'; } catch (e) {}
+    function ctx() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; } } return ac; }
+    function tone(f, d, type, v, to) { if (!on) return; var a = ctx(); if (!a) return; var o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+      o.type = type || 'square'; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d);
+      g.gain.setValueAtTime(v || .04, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + d + .02); }
+    function noise(d, v, f) { if (!on) return; var a = ctx(); if (!a) return; var n = Math.floor(a.sampleRate * d), b = a.createBuffer(1, n, a.sampleRate), ch = b.getChannelData(0);
+      for (var i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      var src = a.createBufferSource(), bp = a.createBiquadFilter(), g = a.createGain(); src.buffer = b; bp.type = 'bandpass'; bp.frequency.value = f || 900; g.gain.value = v || .08;
+      src.connect(bp); bp.connect(g); g.connect(a.destination); src.start(); }
+    return {
+      click: function () { tone(720, .04, 'square', .025); },
+      hit: function () { noise(.1, .09, 700); tone(180, .1, 'sawtooth', .03, 70); },
+      crit: function () { noise(.18, .14, 1400); tone(980, .14, 'square', .035, 260); },
+      heal: function () { tone(520, .16, 'sine', .05, 880); },
+      level: function () { [523, 659, 784, 1046].forEach(function (f, i) { setTimeout(function () { tone(f, .2, 'triangle', .06); }, i * 90); }); },
+      win: function () { [392, 523, 659].forEach(function (f, i) { setTimeout(function () { tone(f, .16, 'triangle', .05); }, i * 80); }); },
+      lose: function () { tone(330, .45, 'sawtooth', .04, 90); },
+      storm: function () { noise(1.4, .12, 220); tone(70, 1.4, 'sawtooth', .05, 35); },
+      toggle: function () { on = !on; try { localStorage.setItem('ely.sfx', on ? 'on' : 'off'); } catch (e) {} if (on) this.click(); return on; },
+      get on() { return on; }
+    };
+  })();
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.btn, .gold, .ely-tabs button, .subnav button, .mini, .ch, .aff')) SFX.click(); });
+
   /* ───────────── state ───────────── */
   var me = null, tab = 'sheet', sub = {}, world = { count: 0 };
   function setWho() {
     who.innerHTML = '';
-    if (me && !me.pending) who.append(portrait(me, 30, { round: true, frame: false }), h('span', null, me.alias), h('button', { class: 'linkish', onclick: async function () { await realm.signOut(); me = null; tab = 'sheet'; render(); } }, 'leave'));
+    var snd = h('button', { class: 'mini snd', title: 'sound', 'aria-label': 'Toggle sound', onclick: function () { snd.textContent = SFX.toggle() ? '♪' : '×'; } }, SFX.on ? '♪' : '×');
+    if (me && !me.pending) who.append(snd, portrait(me, 30, { round: true, frame: false }), h('span', null, me.alias), h('button', { class: 'linkish', onclick: async function () { await realm.signOut(); me = null; tab = 'sheet'; render(); } }, 'leave'));
+    else who.append(snd);
   }
   function setRealm() {
     realmEl.textContent = (realm.mode === 'online' ? 'realm · online' : 'realm · offline (this browser only)') + ' · mana storms ' + world.count;
@@ -447,7 +476,7 @@
           h('span', null, '+' + v), h('button', { class: 'mini', disabled: SYS.pointsFree(me) <= 0 || v >= SYS.statCeiling(me), onclick: function () { if (SYS.alloc(me, x, 1)) saveKit().then(function () { show('sheet'); }); } }, '+')));
     });
     var mats = Object.keys(k.mats).filter(function (m) { return k.mats[m] > 0; });
-    return h('div', { class: 'stack' }, head, stormCard(), gatePanel(),
+    return h('div', { class: 'stack' }, head, stormCard(), gatePanel(), bountyCard(),
       h('div', { class: 'cols' },
         h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Body'), chip(sp.free + ' SP free', sp.free > 0 ? 'ok' : '')),
           h('p', { class: 'note' }, 'One SP into your body becomes 5 points to spread. Ceiling per stat at your level: ' + SYS.statCeiling(me) + '.'),
@@ -467,6 +496,15 @@
         canSecond() ? h('section', { class: 'card' }, h('h3', null, 'Second magic type'), h('p', { class: 'note' }, 'A storm has passed. Your soul can take a second type, but no more.'),
           h('div', { class: 'affs' }, Object.keys(SCH).filter(function (k2) { return k2 !== me.affinity; }).map(function (k2) {
             return h('button', { type: 'button', class: 'aff', style: { '--c': SCH[k2].c }, onclick: function () { learnSecond(k2); } }, h('span', { class: 'g' }, SCH[k2].g), k2); }))) : null));
+  }
+  function bountyCard() {
+    if (isOwner(me.alias)) return null;
+    var list = SYS.bounties(me);
+    return h('section', { class: 'card bounties' }, h('div', { class: 'cardhead' }, h('h3', null, 'Today’s bounties'), chip('notice board')),
+      h('ul', { class: 'blist' }, list.map(function (b) {
+        return h('li', { class: b.claimed ? 'claimed' : b.done ? 'done' : '' }, h('span', { class: 'tick' }, b.claimed ? '✓' : ''), h('span', null, b.label), h('b', null, b.have + ' / ' + b.need),
+          b.done && !b.claimed ? h('button', { class: 'mini', onclick: async function () { var r = SYS.claimBounty(me, b.id); if (r && await saveKit()) { SFX.win(); toast('+' + fmt(r.xp) + ' xp · +' + r.n + ' ' + r.mat); show(tab); } } }, 'claim') : null);
+      })));
   }
   function stormCard() {
     var k = SYS.kit(me);
@@ -497,7 +535,7 @@
   async function storm(e) {
     var next = { count: world.count + 1, at: new Date().toISOString() };
     try { await realm.setWorld(next); world = next; setRealm();
-      if (window.FX) { FX.shake(40); FX.burst(innerWidth / 2, innerHeight / 2, { n: 500, power: 1600, hue: 45 }); }
+      SFX.storm(); if (window.FX) { FX.shake(40); FX.burst(innerWidth / 2, innerHeight / 2, { n: 500, power: 1600, hue: 45 }); }
       show('sheet'); } catch (x) { toast(x.message, 'bad'); }
   }
   function skillsView() {
@@ -779,6 +817,8 @@
       return h('li', { class: 'ev ' + e.kind + ' w' + e.who + (e.crit ? ' crit' : '') + (e.sovereign ? ' sov' : '') }, hb, t);
     }
     function fx(e) {
+      if (e.kind === 'self' && e.heal) SFX.heal();
+      if ((e.kind === 'hit' || e.kind === 'pet') && !e.miss) { if (e.crit) SFX.crit(); else SFX.hit(); }
       if (!window.FX || e.kind !== 'hit' || e.miss) return;
       var tgt = cards[e.who === 'A' ? 'B' : 'A'].el, r = tgt.getBoundingClientRect();
       var hue = { Thermal: 15, Electromagnetic: 50, Kinetic: 30, Chemistry: 100, Antimatter: 290, Healing: 150, Manipulation: 265, Demon: 350 }[e.school];
@@ -792,7 +832,7 @@
     var skipBtn = h('button', { class: 'linkish skip', onclick: function () { skip = true; } }, 'skip ›');
     wrap.insertBefore(skipBtn, log);
     (function step() {
-      if (i >= ev.length) { skipBtn.remove(); return opt.onEnd(wrap); }
+      if (i >= ev.length) { skipBtn.remove(); if (out.result === 'lose') SFX.lose(); else SFX.win(); return opt.onEnd(wrap); }
       var e = ev[i++]; upd(e); var l = line(e); if (l) log.prepend(l); if (!skip) fx(e);
       setTimeout(step, skip ? 0 : e.kind === 'start' ? 300 : e.kind === 'tick' ? 260 : 520);
     })();
@@ -872,7 +912,7 @@
       if (out.result === 'tamed') lines.push('Tamed the ' + mon.alias + '. It follows you now.');
       if (!lost) { lines.push('+' + fmt(r.xp) + ' xp'); if (r.mats) lines.push('+' + r.mats + ' ' + r.mat); if (r.ups && r.ups.length) lines.push(r.ups.length + ' skill level' + (r.ups.length > 1 ? 's' : '') + ' up'); if (r.capped) lines.push('XP sealed at the bottleneck'); }
       else lines.push('You fall back to the trail, wounded. Rest 30 seconds.');
-      if (me.level > before) { lines.push('LEVEL ' + me.level); if (window.FX) FX.burst(innerWidth / 2, innerHeight / 3, { n: 420, power: 1200, hue: 50 }); }
+      if (me.level > before) { lines.push('LEVEL ' + me.level); SFX.level(); if (window.FX) FX.burst(innerWidth / 2, innerHeight / 3, { n: 420, power: 1200, hue: 50 }); }
       wrap.append(h('div', { class: 'after ' + (lost ? 'lost' : 'won') }, h('b', null, lost ? 'Defeat' : out.result === 'tamed' ? 'Tamed' : 'Victory'), h('span', null, lines.join(' · ')),
         h('button', { class: 'btn', onclick: function () { show('map', z.id); } }, '← map')));
     } });
@@ -1178,7 +1218,7 @@
     roomOff = function () { conn.leave(); roomOff = null; };
     addEventListener('pagehide', function () { if (roomOff) roomOff(); }, { once: true });
     stage.addEventListener('click', function (e) {
-      if (e.target.closest('.board')) return show('guild');
+      if (e.target.closest('.board')) { var bc = document.querySelector('.bounties'); if (bc) { bc.scrollIntoView({ behavior: 'smooth' }); bc.classList.remove('pulse'); void bc.offsetWidth; bc.classList.add('pulse'); } return; }
       if (e.target.closest('.avatar')) return;
       var r = stage.getBoundingClientRect();
       pos = { x: Math.max(4, Math.min(96, (e.clientX - r.left) / r.width * 100)), y: Math.max(60, Math.min(92, (e.clientY - r.top) / r.height * 100)) };
@@ -1188,7 +1228,7 @@
       e.preventDefault(); var t = input.value.trim(); if (!t || Date.now() - last < 1500) return;
       last = Date.now(); conn.say(t.slice(0, 200)); input.value = '';
     } }, input, h('button', { class: 'gold', type: 'submit' }, 'Say'));
-    return h('section', { class: 'panel roompanel' }, h('div', { class: 'maphead' }, h('h2', null, 'Common room'), count), stage, form, logEl);
+    return h('div', { class: 'stack' }, h('section', { class: 'card roompanel' }, h('div', { class: 'cardhead' }, h('h3', null, 'Common room'), count), stage, form, logEl), bountyCard());
   }
 
   /* ───────────── codex ───────────── */
