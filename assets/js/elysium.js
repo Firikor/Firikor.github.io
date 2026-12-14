@@ -142,6 +142,15 @@
     };
     this.post = async function (me, p) { var q = await sb.from('posts').insert({ thread_id: p.thread_id || null, title: p.title || null, body: p.body, author: me.id }); err(q.error); };
     this.remove = async function (id) { var q = await sb.from('posts').delete().eq('id', id); err(q.error); };
+    this.room = function (me, cb) { // live presence + chat over Supabase Realtime; nothing is stored
+      var ch = sb.channel('elysium-common-room', { config: { presence: { key: me.id }, broadcast: { self: true } } });
+      var info = function (p) { return { id: me.id, alias: me.alias, affinity: me.affinity, level: me.level, x: p.x, y: p.y }; };
+      ch.on('presence', { event: 'sync' }, function () { var st = ch.presenceState(), list = []; for (var k in st) if (st[k].length) list.push(st[k][st[k].length - 1]); cb.onSync(list); });
+      ch.on('broadcast', { event: 'say' }, function (m) { cb.onSay(m.payload); });
+      ch.subscribe(function (status) { if (status === 'SUBSCRIBED') ch.track(info(cb.pos)); });
+      cb.onSync([info(cb.pos)]);
+      return { move: function (p) { ch.track(info(p)); }, say: function (t) { ch.send({ type: 'broadcast', event: 'say', payload: { id: me.id, alias: me.alias, text: t } }); }, leave: function () { sb.removeChannel(ch); } };
+    };
   }
 
   function OfflineRealm() {
@@ -196,6 +205,18 @@
       store('posts', ps);
     };
     this.remove = async function (id) { store('posts', posts().filter(function (p) { return p.id !== id && p.thread_id !== id; })); };
+    this.room = function (me, cb) { // offline: other tabs of this browser share the room
+      var bc = 'BroadcastChannel' in window ? new BroadcastChannel('ely-room') : null, peers = {};
+      var info = function (p) { return { id: me.id, alias: me.alias, affinity: me.affinity, level: me.level, x: p.x, y: p.y }; }, mine = info(cb.pos);
+      function sync() { cb.onSync(Object.keys(peers).map(function (k) { return peers[k]; }).concat([mine])); }
+      if (bc) bc.onmessage = function (e) { var d = e.data || {};
+        if (d.t === 'hi') { peers[d.p.id] = d.p; sync(); if (!d.ack) bc.postMessage({ t: 'hi', p: mine, ack: 1 }); }
+        else if (d.t === 'bye') { delete peers[d.id]; sync(); } else if (d.t === 'say') cb.onSay(d.m); };
+      if (bc) bc.postMessage({ t: 'hi', p: mine }); sync();
+      return { move: function (p) { mine = info(p); if (bc) bc.postMessage({ t: 'hi', p: mine, ack: 1 }); sync(); },
+        say: function (t) { var m = { id: me.id, alias: me.alias, text: t }; cb.onSay(m); if (bc) bc.postMessage({ t: 'say', m: m }); },
+        leave: function () { if (bc) { bc.postMessage({ t: 'bye', id: me.id }); bc.close(); } } };
+    };
   }
 
   var realm = (CFG.url && CFG.key && window.supabase) ? new OnlineRealm(window.supabase.createClient(CFG.url, CFG.key)) : new OfflineRealm();
@@ -753,6 +774,100 @@
     return box;
   }
 
+  /* ───────────── common room: players meet, walk and talk (nothing is stored) ───────────── */
+  var roomOff = null;
+  function roomSvg() {
+    var o = ['<svg class="roomsvg" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>' +
+      '<linearGradient id="rm-wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3ecdc"/><stop offset="1" stop-color="#e2d5bb"/></linearGradient>' +
+      '<linearGradient id="rm-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa6e6"/><stop offset=".6" stop-color="#d9e3ff"/><stop offset="1" stop-color="#ffe9d2"/></linearGradient>' +
+      '<linearGradient id="rm-floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9a77a"/><stop offset="1" stop-color="#a9845a"/></linearGradient>' +
+      '<radialGradient id="rm-lamp" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffe9b0" stop-opacity=".85"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>' +
+      '<radialGradient id="rm-fire" cx=".5" cy=".8" r=".7"><stop offset="0" stop-color="#ffcf6a" stop-opacity=".9"/><stop offset="1" stop-color="#ff8a3d" stop-opacity="0"/></radialGradient>' +
+      '<clipPath id="rm-win"><circle cx="500" cy="150" r="104"/></clipPath></defs>'];
+    o.push('<rect width="1000" height="300" fill="url(#rm-wall)"/>');
+    for (var i = 0; i < 9; i++) o.push('<rect x="' + (i * 125 - 10) + '" y="0" width="22" height="300" fill="#d6c6a4" opacity=".5"/>');
+    // round window onto the sky
+    o.push('<g clip-path="url(#rm-win)"><rect x="390" y="40" width="220" height="220" fill="url(#rm-sky)"/>' +
+      '<path d="M390 230L440 170L470 200L520 140L570 205L610 180V260H390Z" fill="#a9b4dc"/><path d="M506 156L520 140L534 158Z" fill="#fff"/>' +
+      '<g class="rm-cloud" fill="#fff" opacity=".85"><ellipse cx="440" cy="110" rx="34" ry="9"/><ellipse cx="560" cy="90" rx="26" ry="7"/></g>' +
+      '<path d="M500 46V254M396 150H604" stroke="#7a5f3a" stroke-width="4"/><circle cx="500" cy="150" r="52" fill="none" stroke="#7a5f3a" stroke-width="3"/></g>' +
+      '<circle cx="500" cy="150" r="104" fill="none" stroke="#7a5f3a" stroke-width="10"/><circle cx="500" cy="150" r="112" fill="none" stroke="#bfa57a" stroke-width="4"/>');
+    // hearth
+    o.push('<path d="M70 300V150Q70 110 150 110T230 150V300Z" fill="#cfc3ad" stroke="#a8977a" stroke-width="3"/><path d="M100 300V180Q150 140 200 180V300Z" fill="#3a2d24"/>' +
+      '<ellipse cx="150" cy="268" rx="80" ry="60" fill="url(#rm-fire)" class="rm-glow"/>' +
+      '<g class="rm-fire"><path d="M130 296q-8-30 10-46q-2 18 10 24q0-24 16-36q-4 26 8 38q6 10-4 20z" fill="#ffb347"/><path d="M142 296q-4-18 8-28q0 12 8 16q2-12 8-18q0 18-2 30z" fill="#fff0b0"/></g>');
+    // notice board (links to the guild)
+    o.push('<g class="board" role="link"><rect x="770" y="120" width="150" height="110" rx="6" fill="#9a774c" stroke="#6e5232" stroke-width="4"/>' +
+      '<rect x="785" y="134" width="44" height="52" fill="#fbf6e6" transform="rotate(-4 807 160)"/><rect x="842" y="138" width="60" height="40" fill="#fff" transform="rotate(3 872 158)"/><rect x="800" y="190" width="70" height="30" fill="#f3e9cf"/>' +
+      '<circle cx="807" cy="138" r="3" fill="#c0392b"/><circle cx="872" cy="141" r="3" fill="#2e86c1"/><circle cx="835" cy="192" r="3" fill="#27ae60"/></g>');
+    // lanterns
+    [[300, 70], [700, 70], [500, 300]].slice(0, 2).forEach(function (l) {
+      o.push('<path d="M' + l[0] + ' 0V' + (l[1] - 20) + '" stroke="#6e5232" stroke-width="2"/><circle cx="' + l[0] + '" cy="' + l[1] + '" r="70" fill="url(#rm-lamp)" class="rm-glow"/>' +
+        '<rect x="' + (l[0] - 14) + '" y="' + (l[1] - 20) + '" width="28" height="40" rx="10" fill="#ffd98a" stroke="#c0392b" stroke-width="3"/>');
+    });
+    // floor
+    o.push('<path d="M0 300H1000V560H0Z" fill="url(#rm-floor)"/>');
+    for (i = 0; i < 7; i++) o.push('<path d="M0 ' + (300 + i * i * 6 + i * 10) + 'H1000" stroke="#8f6b45" stroke-width="1" opacity=".5"/>');
+    for (i = -6; i <= 6; i++) o.push('<path d="M' + (500 + i * 40) + ' 300L' + (500 + i * 150) + ' 560" stroke="#8f6b45" stroke-width="1" opacity=".35"/>');
+    o.push('<ellipse cx="500" cy="430" rx="300" ry="70" fill="#7fae9a" opacity=".35"/><ellipse cx="500" cy="430" rx="270" ry="58" fill="none" stroke="#e9dcb8" stroke-width="3" opacity=".6"/>');
+    // low tables + cushions + tea
+    [[250, 390], [750, 390], [500, 500]].forEach(function (t) {
+      o.push('<ellipse cx="' + t[0] + '" cy="' + (t[1] + 18) + '" rx="74" ry="14" fill="#5c4127" opacity=".25"/><rect x="' + (t[0] - 70) + '" y="' + (t[1] - 6) + '" width="140" height="16" rx="6" fill="#7a5532"/><rect x="' + (t[0] - 70) + '" y="' + (t[1] - 10) + '" width="140" height="8" rx="4" fill="#9a6e42"/>' +
+        '<ellipse cx="' + (t[0] - 90) + '" cy="' + (t[1] + 6) + '" rx="18" ry="8" fill="#5fa99c"/><ellipse cx="' + (t[0] + 90) + '" cy="' + (t[1] + 6) + '" rx="18" ry="8" fill="#c97a5a"/>' +
+        '<path d="M' + (t[0] - 8) + ' ' + (t[1] - 10) + 'q-2-12 8-14q10 2 8 14z" fill="#e9f0ee"/><circle cx="' + (t[0] + 22) + '" cy="' + (t[1] - 13) + '" r="4" fill="#fff"/>');
+    });
+    // plants
+    o.push('<path d="M40 430h40l-6 40h-28z" fill="#b5603a"/><path d="M60 430c-6-30-26-40-36-40c12 10 22 24 26 40zM60 430c2-34 14-50 30-54c-8 16-14 32-20 54z" fill="#5c8f3e"/>' +
+      '<path d="M920 430h40l-6 40h-28z" fill="#b5603a"/><path d="M940 430c-6-30-26-40-36-40c12 10 22 24 26 40zM940 430c2-34 14-50 30-54c-8 16-14 32-20 54z" fill="#5c8f3e"/>');
+    o.push('</svg>');
+    return o.join('');
+  }
+  function commonRoom() {
+    var stage = h('div', { class: 'room-stage' }); stage.innerHTML = roomSvg();
+    var layer = h('div', { class: 'room-layer' }); stage.appendChild(layer);
+    var logEl = h('ol', { class: 'room-log' }), input = h('input', { maxlength: 200, placeholder: 'say something', 'aria-label': 'Message' });
+    var count = h('span', { class: 'room-count' }), people = {}, last = 0;
+    var pos = { x: 25 + Math.random() * 50, y: 66 + Math.random() * 24 };
+    function avatar(p) {
+      var a = people[p.id];
+      if (!a) {
+        var c = { alias: p.alias, affinity: p.affinity };
+        a = people[p.id] = { el: h('div', { class: 'avatar' + (p.id === me.id ? ' me' : '') + (isOwner(p.alias) ? ' sov' : '') }, h('span', { class: 'bub' }), sigil(c, 46), h('b', null, p.alias), h('small', null, 'LV ' + fmt(p.level || 1))) };
+        layer.appendChild(a.el);
+      }
+      a.el.style.left = p.x + '%'; a.el.style.top = p.y + '%'; a.el.style.zIndex = Math.round(p.y);
+      return a;
+    }
+    function onSync(list) {
+      var seen = {};
+      list.forEach(function (p) { if (p && p.id) { seen[p.id] = 1; avatar(p); } });
+      Object.keys(people).forEach(function (id) { if (!seen[id]) { people[id].el.remove(); delete people[id]; } });
+      count.textContent = list.length + ' here';
+    }
+    function onSay(m) {
+      if (!m || !m.text) return;
+      var a = people[m.id];
+      if (a) { var b = a.el.querySelector('.bub'); b.textContent = m.text; a.el.classList.add('talk'); clearTimeout(a.t); a.t = setTimeout(function () { a.el.classList.remove('talk'); }, 6000); }
+      logEl.prepend(h('li', null, h('b', { class: isOwner(m.alias) ? 'sov' : '' }, m.alias), ' ', String(m.text).slice(0, 200)));
+      while (logEl.children.length > 40) logEl.lastChild.remove();
+    }
+    var conn = realm.room(me, { pos: pos, onSync: onSync, onSay: onSay });
+    roomOff = function () { conn.leave(); roomOff = null; };
+    addEventListener('pagehide', function () { if (roomOff) roomOff(); }, { once: true });
+    stage.addEventListener('click', function (e) {
+      if (e.target.closest('.board')) return show('guild');
+      if (e.target.closest('.avatar')) return;
+      var r = stage.getBoundingClientRect();
+      pos = { x: Math.max(4, Math.min(96, (e.clientX - r.left) / r.width * 100)), y: Math.max(60, Math.min(92, (e.clientY - r.top) / r.height * 100)) };
+      conn.move(pos);
+    });
+    var form = h('form', { class: 'room-say', onsubmit: function (e) {
+      e.preventDefault(); var t = input.value.trim(); if (!t || Date.now() - last < 1500) return;
+      last = Date.now(); conn.say(t.slice(0, 200)); input.value = '';
+    } }, input, h('button', { class: 'gold', type: 'submit' }, 'Say'));
+    return h('section', { class: 'panel roompanel' }, h('div', { class: 'maphead' }, h('h2', null, 'Common room'), count), stage, form, logEl);
+  }
+
   /* ───────────── codex ───────────── */
   function codex() {
     var god = isOwner(me.alias);
@@ -767,15 +882,23 @@
 
   /* ───────────── shell ───────────── */
   async function show(t, arg) {
+    if (roomOff) roomOff();
     tab = t;
-    var nav = h('nav', { class: 'ely-tabs' }, [['sheet', 'Character'], ['map', 'Map'], ['codex', 'Codex'], ['guild', 'Guild'], ['roster', 'Roster'], ['arena', 'Arena']].map(function (x) {
+    var nav = h('nav', { class: 'ely-tabs' }, [['sheet', 'Character'], ['map', 'Map'], ['room', 'Common room'], ['codex', 'Codex'], ['guild', 'Guild'], ['roster', 'Roster'], ['arena', 'Arena']].map(function (x) {
       return h('button', { class: tab === x[0] ? 'on' : '', onclick: function () { show(x[0]); } }, x[1]);
     }));
-    var body = t === 'sheet' ? sheet() : t === 'map' ? mapView(arg) : t === 'codex' ? codex() : t === 'guild' ? await guild(arg) : t === 'roster' ? await roster() : await arena();
+    var body = t === 'sheet' ? sheet() : t === 'map' ? mapView(arg) : t === 'room' ? commonRoom() : t === 'codex' ? codex() : t === 'guild' ? await guild(arg) : t === 'roster' ? await roster() : await arena();
     mount(h('div', null, nav, body));
+  }
+  var gateMap = null;
+  function atGate(on) {
+    if (on && !gateMap) { gateMap = h('div', { class: 'gate-map', 'aria-hidden': 'true' }); gateMap.innerHTML = mapSvg(); gateMap.firstChild.setAttribute('preserveAspectRatio', 'xMidYMid slice'); gateMap.inert = true; document.body.insertBefore(gateMap, document.querySelector('.ely')); }
+    document.documentElement.classList.toggle('at-gate', !!on);
   }
   async function render() {
     setWho();
+    if (roomOff) roomOff();
+    atGate(!me);
     if (!me) return mount(gate('arrive'));
     if (me.pending) return mount(pendingCreate());
     show(tab);

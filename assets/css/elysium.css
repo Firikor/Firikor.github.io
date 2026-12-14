@@ -291,3 +291,52 @@ input:focus, textarea:focus { border-color: rgba(255, 255, 255, .5); box-shadow:
 .aff small { font-family: 'Manrope', sans-serif; font-weight: 300; font-size: 10px; letter-spacing: .08em; }
 .aff.on { background: rgba(255, 255, 255, .16); box-shadow: 0 0 0 1px rgba(255, 255, 255, .75), 0 0 34px color-mix(in srgb, var(--c) 35%, rgba(255, 255, 255, .25)); border-color: transparent; }
 .tag { font-family: 'Manrope', sans-serif; font-weight: 400; letter-spacing: .06em; }
+
+/* ── home: the map as the first sight; title and welcome ── */
+.ely-brand { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ely-brand .ely-title { flex: none; }
+.ely-sub { font-family: 'Cormorant Garamond', serif; font-style: italic; font-weight: 300; font-size: clamp(18px, 2.4vw, 28px); letter-spacing: .18em; color: #fffaf0;
+  text-shadow: 0 0 20px rgba(255, 240, 210, .6), 0 2px 12px rgba(10, 20, 60, .5); margin-top: -4px; animation: sub-in 2.6s ease both .4s; }
+@keyframes sub-in { from { opacity: 0; letter-spacing: .5em; filter: blur(6px); } }
+.gate-map { position: fixed; inset: 0; z-index: 1; opacity: 0; pointer-events: none; transition: opacity 1.4s ease; overflow: hidden;
+  -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 55%, #000 45%, transparent 100%); mask-image: radial-gradient(ellipse 75% 70% at 50% 55%, #000 45%, transparent 100%); }
+html.at-gate .gate-map { opacity: .92; }
+.gate-map svg { width: 100%; height: 100%; animation: map-pan 80s ease-in-out infinite alternate; transform-origin: 40% 55%; }
+@keyframes map-pan { from { transform: scale(1.12) translate(2%, 1%); } to { transform: scale(1.22) translate(-3%, -2%); } }
+html.at-gate .isles { opacity: 0; transition: opacity 1s; }
+html.at-gate .ely-head, html.at-gate .realm { text-shadow: 0 2px 16px rgba(10, 20, 60, .55); }
+html.at-gate .gate { background: rgba(18, 28, 60, .55); }
+.gate-map .zone { pointer-events: none; }
+.gate-map .you { display: none; }
+
+/* ── common room ── */
+.roompanel { padding: clamp(16px, 3vw, 30px); }
+.room-count { font-size: 11px; letter-spacing: .35em; text-transform: uppercase; color: var(--mute); }
+.room-stage { position: relative; border-radius: 22px; overflow: hidden; aspect-ratio: 1000 / 560; cursor: pointer; box-shadow: 0 20px 60px rgba(0, 10, 40, .4), inset 0 0 0 1px rgba(255, 255, 255, .2); }
+.roomsvg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.roomsvg .rm-glow { animation: mpulse 4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.roomsvg .rm-fire { animation: fire .5s steps(2) infinite alternate; transform-box: fill-box; transform-origin: bottom center; }
+@keyframes fire { to { transform: scaleY(1.12) skewX(-4deg); } }
+.roomsvg .rm-cloud { animation: drift 24s ease-in-out infinite alternate; }
+.roomsvg .board { cursor: pointer; } .roomsvg .board:hover rect:first-child { stroke: #fff; }
+.room-layer { position: absolute; inset: 0; pointer-events: none; }
+.avatar { position: absolute; display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -88%); transition: left 1.1s cubic-bezier(.3, .8, .2, 1), top 1.1s cubic-bezier(.3, .8, .2, 1); pointer-events: auto; }
+.avatar .sigil { background: rgba(14, 22, 50, .55); border-radius: 50%; box-shadow: 0 6px 16px rgba(30, 20, 10, .35); }
+.avatar b { font-family: 'Manrope', sans-serif; font-weight: 600; font-size: 12px; color: #1f2d4a; background: rgba(255, 255, 255, .85); padding: 1px 8px; border-radius: 999px; margin-top: 4px; white-space: nowrap; }
+.avatar small { font-size: 9px; letter-spacing: .2em; color: #3c4f74; background: rgba(255, 255, 255, .6); padding: 0 6px; border-radius: 999px; margin-top: 2px; }
+.avatar.me b { background: #fff; box-shadow: 0 0 0 2px #a9d8ff; }
+.avatar.sov b { background: linear-gradient(90deg, #fff6d6, #f4dca6); }
+.avatar .bub { position: absolute; bottom: 100%; margin-bottom: 6px; max-width: 220px; width: max-content; padding: 6px 12px; border-radius: 14px; background: #fff; color: #1f2d4a; font-size: 13px; line-height: 1.35;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .18); opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; pointer-events: none; overflow-wrap: anywhere; }
+.avatar.talk .bub { opacity: 1; transform: none; }
+.room-say { display: flex; gap: 10px; margin-top: 16px; }
+.room-say input { flex: 1; }
+.room-log { list-style: none; margin-top: 14px; max-height: 180px; overflow: auto; font-size: 14px; display: grid; gap: 4px; }
+.room-log li { color: #e8ecff; overflow-wrap: anywhere; } .room-log b { font-weight: 600; color: var(--sky); } .room-log b.sov { color: var(--gold); }
+@media (max-width: 600px) { .avatar .sigil svg { width: 34px; height: 34px; } .avatar b { font-size: 10px; } }
+@media (prefers-reduced-motion: reduce) { .gate-map svg, .roomsvg * , .ely-sub { animation: none !important; } }
+.gate-map svg { animation-name: map-pan2; } @keyframes map-pan2 { from { transform: scale(1.01); } to { transform: scale(1.07) translate(-1.5%, -1%); } }
+.gate-map .zl { opacity: .55; } .gate-map .zv { display: none; }
+html.at-gate .realm { color: #fff; opacity: 1; text-shadow: 0 1px 2px rgba(10, 20, 60, .9), 0 0 18px rgba(10, 20, 60, .6); }
+.ely-tabs button { white-space: nowrap; letter-spacing: .18em; padding: 10px 6px; }
+@media (max-width: 760px) { .ely-tabs { overflow-x: auto; border-radius: 18px; } .ely-tabs button { flex: none; padding: 10px 12px; } }
