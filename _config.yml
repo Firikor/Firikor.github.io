@@ -20,7 +20,7 @@ web3forms_key: ""
 # Elysium (the hidden RPG). Leave blank to run it in offline mode.
 # Create a free project at https://supabase.com, run supabase/schema.sql,
 # then paste the Project URL and the anon public key here.
-supabase_url: ""
+supabase_url: "https://jfhtwwjiqtyxnhsybzcr.supabase.co"
 supabase_anon_key: ""
 
 # ─────────────────────────────────────────────
