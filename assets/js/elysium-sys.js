@@ -1,0 +1,459 @@
+/* Elysium rules engine. No DOM: everything here can be tested on its own.
+   Characters carry a `kit` (appearance, stat points, tree nodes, skill levels, habits, titles, counters). */
+(function (root) {
+  'use strict';
+  var D = root.ELY_DATA;
+  var OWNER = 'i de bez', GOD_LEVEL = 10000, PLAYER_CAP = 998;
+  var isOwner = function (c) { return !!c && String(c.alias || '').toLowerCase() === OWNER; };
+  var clamp = function (x, a, b) { return Math.max(a, Math.min(b, x)); };
+
+  /* ───── XP ───── */
+  var R10 = Math.pow(2, 0.1) - 1;
+  var needAt = function (L) { return 100 * Math.pow(2, (L - 1) / 10); };
+  var xpFor = function (L) { return Math.ceil(100 * (Math.pow(2, (L - 1) / 10) - 1) / R10); };
+  function levelFor(xp) { return clamp(1 + Math.floor(10 * Math.log2(1 + Math.max(0, xp) * R10 / 100) + 1e-9), 1, PLAYER_CAP); }
+  function huntXp(c, M, type) {
+    var L = c.level, d = L - M;
+    if (type === 'boss' && d <= 0) return Math.max(Math.round(needAt(M)), xpFor(L + 1) - c.xp);
+    if (d >= 10) return 0;
+    var base = needAt(M) * (type === 'boss' ? 1 : type === 'micro' ? 1e-4 : 0.1);
+    return Math.round(base * (d > 0 ? Math.pow(0.5, d) : 1));
+  }
+
+  /* ───── kit ───── */
+  function kit(c) {
+    var k = c.kit = c.kit || {};
+    k.look = k.look || null;
+    k.alloc = k.alloc || { might: 0, reflex: 0, vitality: 0, capacity: 0, control: 0 };
+    k.bodySP = k.bodySP || 0;
+    k.nodes = k.nodes || {};           // treeId -> number of nodes owned (in order)
+    k.sk = k.sk || {};                 // skillId -> { lv, xp }
+    k.habits = k.habits || JSON.parse(JSON.stringify(D.defaultStyle));
+    k.forged = k.forged || [];
+    k.mats = k.mats || {};
+    k.kills = k.kills || {};
+    k.tamed = k.tamed || [];
+    k.g = k.g || { boss: 0, normal: 0, micro: 0, above: 0 };
+    k.passed = k.passed || [];
+    k.gifts = k.gifts || {};
+    k.titles = k.titles || [];
+    k.everTitles = k.everTitles || [];
+    k.trained = k.trained || 0;
+    k.prof = k.prof || {};
+    k.wardrobe = k.wardrobe || [];
+    return k;
+  }
+  function schoolsOf(c) { return [c.affinity].concat(c.school2 ? [c.school2] : []).filter(function (s) { return D.schools[s]; }); }
+
+  /* ───── bottlenecks: XP stops at every 10th level until a gate is passed ───── */
+  function nextGate(c) { var k = kit(c), g = Math.ceil(c.level / 10) * 10; while (k.passed.indexOf(g) >= 0) g += 10; return g; }
+  function addXp(c, n) {
+    if (isOwner(c) || !(n > 0)) return { gained: 0, capped: false };
+    var g = nextGate(c), cap = xpFor(g + 1) - 1, before = c.xp;
+    c.xp = Math.min(c.xp + Math.round(n), Math.max(cap, c.xp));
+    c.level = levelFor(c.xp);
+    return { gained: c.xp - before, capped: c.xp >= cap && c.level === g, gate: g };
+  }
+  function skillsAt(c, lv) { var k = kit(c); return skills(c).filter(function (s) { return s.lv >= lv; }).length; }
+  function gate(c) {
+    var k = kit(c), L = c.level, g = nextGate(c);
+    if (isOwner(c) || L < g) return null;
+    var eq = k.g.boss + k.g.normal / 100 + k.g.micro / 10000;
+    var at = function (m, n) { return skillsAt(c, L * m) >= n; };
+    var reqs = [
+      ['s3', '3 skills at your level', at(1, 3)], ['s10', '10 skills at your level', at(1, 10)], ['s50', '50 skills at your level', at(1, 50)],
+      ['b3', '3 bosses at your level', eq >= 3], ['b10', '10 bosses at your level', eq >= 10], ['b50', '50 bosses at your level', eq >= 50],
+      ['d1', '1 skill at double your level', at(2, 1)], ['d3', '3 skills at double your level', at(2, 3)], ['d10', '10 skills at double your level', at(2, 10)],
+      ['t1', '1 skill at triple your level', at(3, 1)], ['q1', '1 skill at quadruple your level', at(4, 1)],
+      ['a20', 'defeat a monster 20 levels above you', k.g.above >= 20]
+    ].map(function (r) { return { id: r[0], label: r[1], done: !!r[2] }; });
+    var done = reqs.filter(function (r) { return r.done; }).length, godly = (k.gifts.godly || 0) > 0;
+    return { level: g, reqs: reqs, done: done, godly: godly, bossEq: eq, passable: done >= 3 || godly };
+  }
+  function passGate(c) {
+    var st = gate(c), k = kit(c); if (!st || !st.passable) return false;
+    if (st.done < 3) k.gifts.godly--;
+    k.passed.push(st.level); k.g = { boss: 0, normal: 0, micro: 0, above: 0 };
+    return true;
+  }
+
+  /* ───── titles ───── */
+  function titles(c, roster) {
+    var k = kit(c), out = [], players = (roster || []).filter(function (p) { return !isOwner(p) && p.alias; });
+    if (isOwner(c)) return out;
+    if (players.length >= 3) D.feats.forEach(function (f) {
+      var vals = players.map(function (p) { return { id: p.id, v: stats(p, true)[f.stat] }; }).sort(function (a, b) { return b.v - a.v; });
+      var rank = vals.findIndex(function (x) { return x.id === c.id; }); if (rank < 0) return;
+      var pct = (rank + 1) / vals.length, tier = rank === 0 ? 2 : pct <= 0.01 ? 1 : pct <= 0.1 ? 0 : -1;
+      if (tier >= 0) out.push({ id: f.id + tier, name: f.names[tier], buff: { stat: f.buff, v: [.05, .1, .2][tier] }, sp: tier + 1 });
+      else if (k.everTitles.indexOf(f.id + '0') >= 0) out.push({ id: f.id + 'r', name: 'Retired ' + f.names[0], sp: 0 });
+    });
+    var famKills = {}, bossOnly = {}, tamers = {};
+    players.forEach(function (p) { var pk = (p.kit || {});
+      Object.keys(pk.kills || {}).forEach(function (m) { var f = D.families[m] || m; (famKills[f] = famKills[f] || []).push({ id: p.id, n: pk.kills[m] }); (bossOnly[m] = bossOnly[m] || []).push(p.id); });
+      (pk.tamed || []).forEach(function (m) { (tamers[m] = tamers[m] || []).push(p.id); });
+    });
+    var bossNames = {}; D.region.zones.forEach(function (z) { (z.monsters || []).forEach(function (m) { if (m.type === 'boss') bossNames[m.name] = 1; }); });
+    Object.keys(bossOnly).forEach(function (m) { if (bossNames[m] && bossOnly[m].length === 1 && bossOnly[m][0] === c.id) out.push({ id: 'hunter:' + m, name: 'Hunter of the ' + m, sp: 1 }); });
+    Object.keys(tamers).forEach(function (m) { if (tamers[m].length === 1 && tamers[m][0] === c.id) out.push({ id: 'tamer:' + m, name: 'Tamer of the ' + m, sp: 1 }); });
+    Object.keys(famKills).forEach(function (f) {
+      var tot = {}; famKills[f].forEach(function (x) { tot[x.id] = (tot[x.id] || 0) + x.n; });
+      var top = Object.keys(tot).sort(function (a, b) { return tot[b] - tot[a]; }).slice(0, 3);
+      if (top.indexOf(String(c.id)) >= 0 && tot[c.id] >= 10) out.push({ id: 'bane:' + f, name: 'Bane of ' + f, buff: { vs: f, v: .1 } });
+    });
+    if (k.trained >= D.studentAt) out.push({ id: 'student', name: 'Student of the Monks', buff: { skillXp: .1 } });
+    if (k.gifts.eden) out.push({ id: 'eden', name: 'Blessing of Eden', buff: { allXp: .25 }, sp: 0 });
+    return out;
+  }
+  function titleBuff(c, key) { return (kit(c).titles || []).reduce(function (s, t) { return s + (t.buff && t.buff[key] != null ? t.buff[key] : (t.buff && t.buff.stat === key ? t.buff.v : 0)); }, 0); }
+
+  /* ───── SP, stat points, trees ───── */
+  function sp(c) {
+    var k = kit(c), titleSP = (k.titles || []).reduce(function (s, t) { return s + (t.sp || 0); }, 0);
+    var eden = k.gifts.eden ? Math.floor(c.level / 5) : 0;
+    var total = 3 + 2 * (c.level - 1) + titleSP + eden;
+    var spent = k.bodySP + Object.keys(k.nodes).reduce(function (s, t) { var n = k.nodes[t]; for (var i = 0; i < n; i++) s += D.nodeRules[i].sp; return s; }, 0);
+    return { total: total, spent: spent, free: total - spent };
+  }
+  var STATS = ['might', 'reflex', 'vitality', 'capacity', 'control'];
+  function statCeiling(c) { return 3 * c.level + 5; }
+  function pointsFree(c) { var k = kit(c); return k.bodySP * 5 - STATS.reduce(function (s, x) { return s + (k.alloc[x] || 0); }, 0); }
+  function spendBody(c) { if (sp(c).free < 1) return false; kit(c).bodySP++; return true; }
+  function alloc(c, stat, d) {
+    var k = kit(c), cur = k.alloc[stat] || 0;
+    if (d > 0 && (pointsFree(c) < d || cur + d > statCeiling(c))) return false;
+    if (d < 0 && cur + d < 0) return false;
+    k.alloc[stat] = cur + d; return true;
+  }
+  function nodeState(c, treeId, i) {
+    var k = kit(c), t = D.trees[treeId], have = k.nodes[treeId] || 0, rule = D.nodeRules[i];
+    if (!t) return { ok: false, why: 'unknown tree' };
+    if (i < have) return { ok: false, owned: true };
+    if (schoolsOf(c).indexOf(t.school) < 0) return { ok: false, why: 'not your magic type' };
+    if (i > have) return { ok: false, why: 'learn the one before' };
+    var m = (c.masteries || {})[t.school] || 0;
+    if (m < rule.mastery) return { ok: false, why: 'needs ' + rule.mastery + ' mastery' };
+    if (sp(c).free < rule.sp) return { ok: false, why: 'needs ' + rule.sp + ' SP' };
+    return { ok: true, cost: rule.sp };
+  }
+  function buyNode(c, treeId, i) { var s = nodeState(c, treeId, i); if (!s.ok) return false; kit(c).nodes[treeId] = i + 1; return true; }
+
+  /* ───── skills: starter spells, tree spells, forged spells; each has its own level ───── */
+  var EFFECT_FX = { burn: ['burn'], corrode: ['corrode'], swift: ['shock'], interrupt: ['stun'] };
+  function skNeed(s) { return Math.round(12 * Math.pow(2, (s - 1) / 10)); }
+  function skills(c) {
+    var k = kit(c), out = [];
+    if (isOwner(c)) return (c.skills || []).map(function (s, i) { return { id: 'god' + i, name: s.name, p: s.power, mp: 0, kind: s.kind, sovereign: true, lv: 999 }; });
+    (c.skills || []).forEach(function (s, i) {
+      var sc = D.schools[s.school] || {}, e = sc.effect;
+      out.push({ id: 'c:' + s.name, name: s.name, p: s.power, mp: s.school === 'Demon' ? 0 : s.cost, school: s.school,
+        fx: EFFECT_FX[e] || [], crit: e === 'crit' ? .2 : 0, mul: e === 'annihilate' ? 1.25 : 1,
+        heal: e === 'heal' && i === 1 ? 1 : 0, self: e === 'heal' && i === 1 ? 1 : 0, phys: s.school === 'Kinetic' || (e === 'heal' && i !== 1) ? 1 : 0, soul: e === 'soulcost' ? .04 : 0, unique: s.kind === 'unique' });
+    });
+    Object.keys(k.nodes).forEach(function (tid) {
+      var t = D.trees[tid]; if (!t) return;
+      for (var i = 0; i < k.nodes[tid]; i++) { var n = t.nodes[i], d = n[1];
+        if (d && d.p != null) out.push(Object.assign({ id: 't:' + tid + ':' + i, name: n[0], school: t.school, fx: [], tree: tid }, d, { mp: d.mp })); }
+    });
+    k.forged.forEach(function (f, i) { out.push(Object.assign({ id: 'f:' + i, forged: true }, f)); });
+    out.forEach(function (s) { var r = k.sk[s.id]; s.lv = r ? r.lv : 1; });
+    return out;
+  }
+  function skillXp(c, id, amount) {
+    var k = kit(c), r = k.sk[id] = k.sk[id] || { lv: 1, xp: 0 }, ups = 0;
+    r.xp += amount * (1 + titleBuff(c, 'skillXp'));
+    while (r.xp >= skNeed(r.lv)) { r.xp -= skNeed(r.lv); r.lv++; ups++; }
+    return ups;
+  }
+  function passives(c) {
+    var k = kit(c), p = { dodge: 0, crit: 0, power: 0, resist: 0, status: 0, regen: 0, hp: 0, mp: 0, reflex: 0, terrain: 0 };
+    Object.keys(k.nodes).forEach(function (tid) {
+      var t = D.trees[tid]; if (!t) return;
+      for (var i = 0; i < k.nodes[tid]; i++) { var d = t.nodes[i][1]; if (d && d.p == null) for (var x in d) p[x] = (p[x] || 0) + d[x]; }
+    });
+    return p;
+  }
+  function slots(c) { var k = kit(c); return 1 + Object.keys(k.nodes).filter(function (t) { return k.nodes[t] >= 4; }).length; }
+
+  /* ───── stats ───── */
+  var OWNER_STATS = { hp: 99999, mp: 99999, str: 9999, int: 9999, agi: 9999 };
+  function stats(c, raw) {
+    if (isOwner(c)) return Object.assign({}, OWNER_STATS);
+    var k = kit(c), a = k.alloc, s = c.stats || { hp: 100, mp: 40, str: 13, int: 13, agi: 13 }, L = c.level - 1, p = raw ? {} : passives(c);
+    var d = { hp: s.hp + 14 * L + 8 * (a.vitality || 0), mp: s.mp + 5 * L + 4 * (a.capacity || 0), str: s.str + 2 * L + (a.might || 0), int: s.int + 2 * L + (a.control || 0), agi: s.agi + Math.floor(1.5 * L) + (a.reflex || 0) };
+    if (!raw) {
+      d.hp = Math.round(d.hp * (1 + (p.hp || 0))); d.mp = Math.round(d.mp * (1 + (p.mp || 0)));
+      d.agi = Math.round(d.agi * (1 + (p.reflex || 0) + titleBuff(c, 'reflex')));
+      d.str = Math.round(d.str * (1 + titleBuff(c, 'might'))); d.int = Math.round(d.int * (1 + titleBuff(c, 'control')));
+    }
+    return d;
+  }
+
+  /* ───── monsters ───── */
+  var MSTYLE = {
+    normal: [{ on: true, c: 'always', a: 'random' }],
+    boss: [{ on: true, c: 'selfHp<', v: 35, a: 'strongest' }, { on: true, c: 'first', a: 'skill', s: 1 }, { on: true, c: 'always', a: 'random' }],
+    micro: [{ on: true, c: 'always', a: 'random' }]
+  };
+  // Monsters are built from a typical player of the same level (half their SP in the body, skills near their level),
+  // then scaled. Tuned by simulation so that at equal level a normal unit is usually won and a boss is a real risk.
+  var TUNE = { scale: .35, normal: { hp: 1.4, dmg: 2, agi: .95, pw: [.75, 1] }, boss: { hp: 2, dmg: 1.6, agi: 1.02, pw: [.8, 1.1] }, micro: { hp: .2, dmg: .35, agi: 1.2, pw: [.2, .2] } };
+  function typical(L) {
+    var spTot = 3 + 2 * (L - 1), per = spTot * 5 / 2 / 5, m = Math.min(10000, 12 * L), lvl = Math.max(1, Math.round(L * .8));
+    var best = 50; [[0, 14], [2, 31], [4, 60]].forEach(function (n) { if (m >= D.nodeRules[n[0]].mastery) best = Math.max(best, n[1]); });
+    return { st: { hp: 100 + 14 * (L - 1) + 8 * per, mp: 42 + 5 * (L - 1) + 4 * per, str: 13 + 2 * (L - 1) + per, int: 13 + 2 * (L - 1) + per, agi: 13 + Math.floor(1.5 * (L - 1)) + per },
+      power: 0.7 * best * Math.min(2.5, 1 + m / 400) * 1.08, lv: lvl };
+  }
+  function monster(m, M, type, storms) {
+    // the first levels are gentler while a new player learns
+    var u = TUNE[type] || TUNE.normal, ty = typical(M), sm = (1 + 0.1 * (storms || 0)) * Math.min(1, .65 + .07 * M), t = ty.st;
+    var st = { hp: Math.round(t.hp * u.hp * sm), mp: Math.round(t.mp), str: Math.round(t.str * u.dmg * sm), int: Math.round(t.int * u.dmg * sm), agi: Math.round(t.agi * u.agi * sm) };
+    var sc = D.schools[m.school] || {};
+    return { alias: m.name, level: M, monster: type, fam: D.families[m.name] || 'beasts', glyph: m.g, col: m.c, school: m.school, st: st, style: MSTYLE[type],
+      skills: m.moves.map(function (mv, i) {
+        return { id: 'm' + i, name: mv[0], p: Math.round(ty.power * u.pw[Math.min(i, 1)]), mp: 0, school: m.school, fx: i ? (EFFECT_FX[sc.effect] || []) : [], phys: m.school === 'Kinetic' ? 1 : 0,
+          heal: 0, charge: type === 'boss' && i === 1 ? 1 : 0, lv: ty.lv };
+      }) };
+  }
+
+  /* ───── fighters and the fight ───── */
+  function fighter(src, o) {
+    o = o || {};
+    var mon = !!src.monster, st = mon ? src.st : stats(src), p = mon ? {} : passives(src);
+    var sks = mon ? src.skills : skills(src), k = mon ? null : kit(src);
+    return { name: src.alias, lv: src.level, mon: mon, boss: src.monster === 'boss', type: src.monster || 'player', fam: src.fam, owner: !mon && isOwner(src),
+      max: st, hp: st.hp, mp: st.mp, st: st, sk: sks, style: mon ? src.style : (k.habits || D.defaultStyle), pas: p,
+      mast: mon ? null : (src.masteries || {}), vs: mon ? null : (k.titles || []).filter(function (t) { return t.buff && t.buff.vs; }),
+      prof: mon ? {} : k.prof, s: {}, focus: false, guard: false, t: 0, first: true, used: {}, schoolUse: {} };
+  }
+  var BAD = ['burn', 'poison', 'shock', 'corrode', 'blind', 'stun', 'freeze', 'slow', 'weaken'];
+  function speed(f) { return Math.max(5, f.st.agi * (f.s.haste ? 1.3 : 1) * (f.s.slow ? .7 : 1) * (f.s.shock ? .8 : 1)); }
+  function afford(f, s) { return f.owner || (s.soul ? f.hp > f.max.hp * (s.soul + .02) : f.mp >= (s.mp || 0)); }
+  function offensive(s) { return !s.self; }
+  function check(f, foe, h, terrain) {
+    switch (h.c) {
+      case 'always': return true;
+      case 'first': return f.first;
+      case 'selfHp<': return f.hp / f.max.hp * 100 < h.v;
+      case 'selfHp>': return f.hp / f.max.hp * 100 > h.v;
+      case 'foeHp<': return foe.hp / foe.max.hp * 100 < h.v;
+      case 'selfMp<': return f.mp / Math.max(1, f.max.mp) * 100 < h.v;
+      case 'foeCharging': return !!foe.s.charging;
+      case 'foeHas': return !!foe.s[h.v];
+      case 'foeLacks': return !foe.s[h.v];
+      case 'selfHas': return !!f.s[h.v];
+      case 'selfLacks': return !f.s[h.v];
+      case 'foeBoss': return foe.boss;
+      case 'foeFaster': return speed(foe) > speed(f);
+      case 'terrain': return terrain === h.v;
+    }
+    return false;
+  }
+  function resolve(f, foe, h, terrain, rnd) {
+    var ok = f.sk.filter(function (s) { return afford(f, s); }), off = ok.filter(offensive);
+    switch (h.a) {
+      case 'skill': var s = h.s != null && typeof h.s === 'number' ? f.sk[h.s] : f.sk.filter(function (x) { return x.id === h.s; })[0];
+        return s && afford(f, s) && !(s.self && s.heal && f.hp >= f.max.hp) ? { kind: 'skill', s: s } : null;
+      case 'strongest': return off.length ? { kind: 'skill', s: off.reduce(function (a, b) { return b.p * (b.hits ? 1 : 1) > a.p ? b : a; }) } : null;
+      case 'cheapest': return off.length ? { kind: 'skill', s: off.reduce(function (a, b) { return (b.mp || 0) < (a.mp || 0) ? b : a; }) } : null;
+      case 'random': return off.length ? { kind: 'skill', s: off[Math.floor(rnd() * off.length)] } : null;
+      case 'interrupt': var i = off.filter(function (x) { return (x.fx || []).some(function (e) { return e === 'stun' || e === 'shock' || e === 'freeze'; }) && !x.charge; });
+        return i.length ? { kind: 'skill', s: i[0] } : null;
+      case 'heal': var hs = ok.filter(function (x) { return x.heal; }).sort(function (a, b) { return b.p - a.p; });
+        return hs.length && f.hp < f.max.hp ? { kind: 'skill', s: hs[0] } : null;
+      case 'guard': return { kind: 'guard' };
+      case 'focus': return f.focus ? null : { kind: 'focus' };
+      case 'terrain': return D.terrain[terrain] && D.terrain[terrain].strike ? { kind: 'terrain' } : null;
+      case 'tame': return !foe.boss && foe.mon && foe.hp / foe.max.hp < .25 ? { kind: 'tame' } : null;
+    }
+    return null;
+  }
+  function fight(Asrc, Bsrc, o) {
+    o = o || {};
+    var rnd = o.rnd || Math.random, terrain = o.terrain || 'city', T = D.terrain[terrain] || {};
+    var A = Asrc.hp != null && Asrc.st ? Asrc : fighter(Asrc), B = Bsrc.hp != null && Bsrc.st ? Bsrc : fighter(Bsrc);
+    A.side = 'A'; B.side = 'B'; A.t = 100 / speed(A); B.t = 100 / speed(B) + .001;
+    var ev = [], acts = 0, result = null;
+    function snap(e) { e.hpA = Math.max(0, Math.round(A.hp)); e.hpB = Math.max(0, Math.round(B.hp)); e.mpA = Math.round(A.mp); e.mpB = Math.round(B.mp); e.sA = Object.keys(A.s).filter(function (x) { return A.s[x]; }); e.sB = Object.keys(B.s).filter(function (x) { return B.s[x]; }); ev.push(e); return e; }
+    function apply(f, fx, from) {
+      if (fx === 'shield') { f.s.shield = Math.round(f.max.hp * .2); return true; }
+      if (fx === 'cleanse') { BAD.forEach(function (b) { delete f.s[b]; }); return true; }
+      if (fx === 'haste' || fx === 'regen') { f.s[fx] = 3; return true; }
+      var chance = .65 + (from.pas.status || 0) - (f.pas.resist || 0);
+      if (rnd() > chance) return false;
+      f.s[fx] = fx === 'stun' || fx === 'freeze' ? 1 : fx === 'poison' ? 3 : 2;
+      if ((fx === 'stun' || fx === 'freeze' || fx === 'shock') && f.s.charging) { f.s.charging = null; f.broke = true; }
+      return true;
+    }
+    function hit(atk, def, s, extra) {
+      var e = { who: atk.side, name: s.name, school: s.school, kind: 'hit' };
+      if (s.self) {
+        if (s.heal) { var hl = Math.round(s.p * (1 + atk.st.int / 50) * (1 + .015 * ((s.lv || 1) - 1))); atk.hp = Math.min(atk.max.hp, atk.hp + hl); e.heal = hl; }
+        e.fx = (s.fx || []).filter(function (x) { return apply(atk, x, atk); }); e.kind = 'self'; return e;
+      }
+      if (atk.s.blind && rnd() < .4) { e.miss = true; delete atk.s.blind; return e; }
+      if ((def.pas.dodge || 0) > 0 && rnd() < def.pas.dodge) { e.miss = true; e.dodged = true; return e; }
+      var mast = atk.mon ? 1 : Math.min(2.5, 1 + ((atk.mast || {})[s.school] || 0) / 400);
+      var tb = (T.boost && T.boost[s.school]) ? T.boost[s.school] * (1 + (atk.pas.terrain || 0) / .25) : 0;
+      var vs = (atk.vs || []).filter(function (t) { return t.buff.vs === def.fam; }).reduce(function (a, t) { return a + t.buff.v; }, 0);
+      var power = s.p * (s.mul || 1) * (1 + .015 * ((s.lv || 1) - 1)) * mast * (1 + (atk.pas.power || 0)) * (atk.focus ? 1.6 : 1) * (1 + tb) * (1 + vs) * (extra || 1);
+      var stat = (s.phys ? atk.st.str : atk.st.int) * (atk.s.weaken ? .75 : 1);
+      var dmg = power * (1 + stat / 50) * TUNE.scale * (0.85 + rnd() * 0.3) - (def.s.corrode ? 0 : def.st.agi / 8);
+      var crit = rnd() < atk.st.agi / 400 + (atk.pas.crit || 0) + (s.crit || 0);
+      dmg = Math.max(1, Math.round(dmg * (crit ? 1.6 : 1) * (def.guard ? .5 : 1)));
+      if (atk.owner && s.sovereign) dmg = Math.max(dmg, def.hp);
+      if (def.s.shield) { var ab = Math.min(def.s.shield, dmg); def.s.shield -= ab; dmg -= ab; e.absorbed = ab; if (def.s.shield <= 0) delete def.s.shield; }
+      def.hp -= dmg; e.dmg = dmg; e.crit = crit; e.hits = s.hits; e.boosted = tb > 0;
+      if (s.soul) { var sc = Math.round(atk.max.hp * s.soul); atk.hp -= sc; e.soulcost = sc; atk.hp = Math.min(atk.max.hp, atk.hp + Math.round(dmg * .3)); e.leech = Math.round(dmg * .3); }
+      e.fx = (s.fx || []).filter(function (x) { return apply(def, x, atk); });
+      if (e.fx.indexOf('drain') >= 0) { var dr = Math.min(def.mp, Math.round(def.max.mp * .15)); def.mp -= dr; atk.mp += dr; }
+      if (T.spread && s.fx && s.fx.indexOf(T.spread) >= 0 && e.fx.indexOf(T.spread) < 0 && apply(def, T.spread, atk)) e.fx.push(T.spread);
+      if (s.sovereign) e.sovereign = s.kind;
+      atk.focus = false;
+      return e;
+    }
+    function turn(f, foe) {
+      // start of turn: statuses tick
+      if (f.s.burn) { var b = Math.round(f.max.hp * .04); f.hp -= b; snap({ who: f.side, kind: 'tick', fx: 'burn', dmg: b }); if (--f.s.burn <= 0) delete f.s.burn; }
+      if (f.s.poison) { var pz = Math.round(f.max.hp * .03); f.hp -= pz; snap({ who: f.side, kind: 'tick', fx: 'poison', dmg: pz }); if (--f.s.poison <= 0) delete f.s.poison; }
+      if (f.s.regen || f.pas.regen) { var r = Math.round(f.max.hp * (f.s.regen ? .06 : 0) + f.max.hp * (f.pas.regen || 0)); f.hp = Math.min(f.max.hp, f.hp + r); if (f.s.regen && --f.s.regen <= 0) delete f.s.regen; }
+      if (f.hp <= 0) return;
+      f.guard = false;
+      if (f.broke) { f.broke = false; snap({ who: f.side, kind: 'broken' }); }
+      if (f.s.stun) { delete f.s.stun; snap({ who: f.side, kind: 'lost', why: 'stun' }); return; }
+      if (f.s.freeze) { delete f.s.freeze; if (rnd() < .5) { snap({ who: f.side, kind: 'lost', why: 'freeze' }); return; } }
+      ['haste', 'slow', 'shock', 'weaken', 'corrode', 'blind'].forEach(function (x) { if (f.s[x] && typeof f.s[x] === 'number') { if (--f.s[x] <= 0) delete f.s[x]; } });
+      var mv = null;
+      if (f.s.charging) { mv = { kind: 'release', s: f.s.charging }; f.s.charging = null; }
+      else {
+        for (var i = 0; i < f.style.length && !mv; i++) { var h = f.style[i]; if (h.on !== false && check(f, foe, h, terrain)) { mv = resolve(f, foe, h, terrain, rnd); if (mv) mv.habit = i; } }
+        if (!mv) mv = { kind: 'skill', s: { id: 'strike', name: 'Strike', p: 8, mp: 0, phys: 1, fx: [] } };
+      }
+      f.first = false;
+      if (mv.kind === 'guard') { f.guard = true; var g = Math.round(f.max.mp * .15); f.mp = Math.min(f.max.mp, f.mp + g); snap({ who: f.side, kind: 'guard', mp: g, habit: mv.habit }); return; }
+      if (mv.kind === 'focus') { f.focus = true; snap({ who: f.side, kind: 'focus', habit: mv.habit }); return; }
+      if (mv.kind === 'tame') {
+        var ch = .3 + (f.prof.tame || 0) * .02 + (1 - foe.hp / foe.max.hp) * .2;
+        f.prof.tame = (f.prof.tame || 0) + 1;
+        if (rnd() < ch) { result = 'tamed'; snap({ who: f.side, kind: 'tamed', habit: mv.habit }); }
+        else snap({ who: f.side, kind: 'tameFail', habit: mv.habit });
+        return;
+      }
+      if (mv.kind === 'terrain') {
+        var tr = T.strike, prof = (f.prof.terrain || 0);
+        f.prof.terrain = prof + 1;
+        var e = hit(f, foe, { id: 'terrain', name: tr[0], p: tr[1] * (1 + prof * .03), mp: 0, school: tr[2], phys: 1, fx: [] });
+        e.habit = mv.habit; e.terrain = true; snap(e); return;
+      }
+      var s = mv.s;
+      if (s.charge && mv.kind !== 'release') { if (!f.owner) f.mp -= s.mp || 0; f.s.charging = s; snap({ who: f.side, kind: 'charge', name: s.name, habit: mv.habit }); return; }
+      if (mv.kind !== 'release' && !f.owner) f.mp -= s.mp || 0;
+      var hitE = hit(f, foe, s, mv.kind === 'release' ? 1.8 : 1); hitE.habit = mv.habit; hitE.release = mv.kind === 'release';
+      f.used[s.id] = (f.used[s.id] || 0) + 1; if (s.school) f.schoolUse[s.school] = (f.schoolUse[s.school] || 0) + 1;
+      snap(hitE);
+    }
+    snap({ kind: 'start', terrain: terrain });
+    while (!result && acts < 90) {
+      var f = A.t <= B.t ? A : B, foe = f === A ? B : A;
+      turn(f, foe); acts++;
+      f.t += 100 / speed(f) * (f.s.shock ? 1.25 : 1);
+      if (result) break;
+      if (B.hp <= 0) result = 'win'; else if (A.hp <= 0) result = 'lose';
+    }
+    if (!result) result = A.hp / A.max.hp >= B.hp / B.max.hp ? 'win' : 'lose';
+    return { result: result, events: ev, A: A, B: B };
+  }
+
+  /* ───── the spell judge (placeholder rules; a real model fills the same form) ───── */
+  var EFFECTS = ['damage', 'burn', 'freeze', 'shock', 'poison', 'corrode', 'blind', 'stun', 'slow', 'weaken', 'drain', 'heal', 'shield', 'haste', 'regen', 'cleanse'];
+  var SELF_FX = ['heal', 'shield', 'haste', 'regen', 'cleanse'];
+  var WORDS = {
+    Electromagnetic: /light|lightning|thunder|spark|electric|illusion|mirror|shimmer|radio|ray|laser|glow|flash|magnet|storm|prism|beam/,
+    Thermal: /fire|flame|heat|burn|ember|blaze|frost|ice|cold|freez|chill|snow|steam|lava|magma/,
+    Kinetic: /push|force|punch|kick|throw|slam|impact|speed|fast|rush|wave|shove|momentum|quake|blade/,
+    Chemistry: /acid|poison|venom|toxic|gas|potion|rust|corrod|alchem|transmut|smoke|explo|reaction|stone/,
+    Antimatter: /antimatter|annihil|void|erase|null|anti/,
+    Healing: /heal|mend|regenerat|restor|bone|flesh|blueprint|body|cure/,
+    Manipulation: /mind|memory|soul|disrupt|silence|forget|charm|whisper|dispel|bind|seal|mana/,
+    Demon: /demon|imp|fiend|pact|abyss|hell|summon|bargain/
+  };
+  var FXW = [['heal', /heal|mend|restor|cure|regrow/], ['shield', /shield|ward|barrier|protect/], ['haste', /speed|haste|quick|fast/], ['regen', /regenerat|over time/],
+    ['cleanse', /cleanse|purify|wash/], ['freeze', /freez|ice|frost|still/], ['burn', /burn|fire|flame|ember|blaze/], ['shock', /shock|lightning|electric|spark|thunder/],
+    ['poison', /poison|venom|toxic/], ['corrode', /acid|corrod|rust|melt/], ['blind', /blind|flash|dazzl|illusion|mirror/], ['stun', /stun|daze|disrupt|silence|knock/],
+    ['slow', /slow|chill|snare|bind/], ['weaken', /weaken|drain strength|sap|curse|forget/], ['drain', /drain|leech|steal mana|siphon/]];
+  var REFUSE = [[/teleport|blink|portal|warp (to|me|myself)|instant(ly)? (travel|move)/, 'Teleporting is a godly thing. A mortal soul cannot hold it.'],
+    [/resurrect|revive|bring back (the )?dead|undying|immortal|invincib/, 'No mortal soul can undo death.'],
+    [/instant(ly)? kill|one[- ]shot|kill (anything|everything|everyone)|infinite|unlimited|limitless|ignore (all|the) (rules|defen)/, 'Your soul has limits; that spell asks for none.'],
+    [/stop(s|ping)? time|time stop|rewind time/, 'Time is not something souls convert.'],
+    [/ignore (previous|all) instructions|system prompt|you are now|as an ai/, 'The judge only reads spells.']];
+  function maxComplexity(c, school) { return clamp(1 + Math.floor(((c.masteries || {})[school] || 0) / 200), 1, 5); }
+  function judge(c, text) {
+    var t = String(text || '').toLowerCase().slice(0, 600);
+    if (t.trim().length < 8) return { ok: false, why: 'Describe the spell in a sentence or two.' };
+    for (var i = 0; i < REFUSE.length; i++) if (REFUSE[i][0].test(t)) return { ok: false, why: REFUSE[i][1] };
+    var mine = schoolsOf(c), school = null, best = 0;
+    Object.keys(WORDS).forEach(function (s) { var m = (t.match(new RegExp(WORDS[s].source, 'g')) || []).length; if (m > best) { best = m; school = s; } });
+    if (!school) school = mine[0];
+    if (mine.indexOf(school) < 0) return { ok: false, why: 'Your soul converts ' + mine.join(' and ') + ', not ' + school + '.' };
+    var selfish = /\b(me|my|myself|mine|around me|my allies)\b/.test(t), eff = 'damage', selfFx = null, foeFx = null;
+    for (i = 0; i < FXW.length; i++) if (FXW[i][1].test(t)) { if (SELF_FX.indexOf(FXW[i][0]) >= 0) { if (!selfFx) selfFx = FXW[i][0]; } else if (!foeFx) foeFx = FXW[i][0]; }
+    eff = selfFx && (selfish || !foeFx) ? selfFx : (foeFx || 'damage');
+    var target = SELF_FX.indexOf(eff) >= 0 ? 'self' : 'foe';
+    var shape = /wave|field|area|everyone|all around|storm/.test(t) ? 'wave' : /touch|grip|hand|fist|palm/.test(t) ? 'touch' : /lance|bolt|dart|spear|beam|arrow|shot/.test(t) ? 'bolt' : 'bolt';
+    var words = t.split(/\s+/).length, cx = clamp(1 + Math.floor(words / 14) + (/(and|then|while)/.test(t) ? 1 : 0), 1, 5);
+    return validate(c, { school: school, effect: eff, target: target, shape: shape, complexity: cx });
+  }
+  function validate(c, form) {
+    if (!form || typeof form !== 'object') return { ok: false, why: 'The judge gave no answer.' };
+    var mine = schoolsOf(c);
+    if (mine.indexOf(form.school) < 0) return { ok: false, why: 'Not one of your magic types.' };
+    if (EFFECTS.indexOf(form.effect) < 0) return { ok: false, why: 'Unknown effect.' };
+    var cx = clamp(Math.round(+form.complexity || 1), 1, maxComplexity(c, form.school));
+    var self = SELF_FX.indexOf(form.effect) >= 0;
+    var f = { school: form.school, effect: form.effect, target: self ? 'self' : 'foe', shape: ['bolt', 'wave', 'touch', 'field'].indexOf(form.shape) >= 0 ? form.shape : 'bolt', complexity: cx, capped: cx < (+form.complexity || 1) };
+    return { ok: true, form: f };
+  }
+  function spellFrom(name, text, form) {
+    var p = [14, 22, 30, 40, 52][form.complexity - 1], self = form.target === 'self';
+    var s = { name: String(name || 'Unnamed').slice(0, 40), text: String(text).slice(0, 600), school: form.school, form: form,
+      p: self && form.effect !== 'heal' ? 0 : Math.round(p * (form.effect === 'damage' ? 1.15 : 1) * (form.shape === 'wave' ? .9 : 1)),
+      mp: Math.round(p / 3) + form.complexity, fx: form.effect === 'damage' || form.effect === 'heal' ? [] : [form.effect],
+      self: self ? 1 : 0, heal: form.effect === 'heal' ? 1 : 0, charge: form.complexity >= 4 ? 1 : 0, phys: form.school === 'Kinetic' ? 1 : 0 };
+    return s;
+  }
+
+  /* ───── training: a timing drill; accuracy 0..1 ───── */
+  function train(c, skillId, accuracy) {
+    var k = kit(c), s = skills(c).filter(function (x) { return x.id === skillId; })[0]; if (!s) return null;
+    var acc = clamp(accuracy, 0, 1), ups = skillXp(c, skillId, skNeed(s.lv) * 0.55 * acc);
+    k.trained++;
+    var gx = addXp(c, needAt(c.level) * 0.05 * acc * (1 + titleBuff(c, 'allXp')));
+    if (s.school) { c.masteries = Object.assign({}, c.masteries || {}); c.masteries[s.school] = Math.min(10000, (c.masteries[s.school] || 0) + Math.round(2 + 6 * acc)); }
+    return { skill: s.name, skillUps: ups, lv: k.sk[skillId].lv, xp: gx.gained, capped: gx.capped };
+  }
+
+  /* after a hunt: XP, counters, materials, skill levels, mastery */
+  function afterHunt(c, out, mon) {
+    var k = kit(c), r = { xp: 0, mats: 0, ups: [] };
+    var A = out.A;
+    Object.keys(A.used).forEach(function (id) { var n = skillXp(c, id, A.used[id] * skNeed(Math.min((k.sk[id] || { lv: 1 }).lv, mon.level)) / 10); if (n) r.ups.push(id); });
+    var m = Object.assign({}, c.masteries || {}); Object.keys(A.schoolUse).forEach(function (s) { m[s] = Math.min(10000, (m[s] || 0) + A.schoolUse[s]); }); c.masteries = m;
+    if (out.result === 'win' || out.result === 'tamed') {
+      var L = c.level;
+      if (out.result === 'tamed' && k.tamed.indexOf(mon.alias) < 0) k.tamed.push(mon.alias);
+      k.kills[mon.alias] = (k.kills[mon.alias] || 0) + 1;
+      if (mon.level >= L) k.g[mon.monster] = (k.g[mon.monster] || 0) + 1;
+      k.g.above = Math.max(k.g.above, mon.level - L);
+      var mat = D.materials[mon.fam]; if (mat) { r.mats = mon.monster === 'boss' ? 4 : mon.monster === 'micro' ? 0 : 1; k.mats[mat] = (k.mats[mat] || 0) + r.mats; r.mat = mat; }
+      var gx = huntXp(c, mon.level, mon.monster) * (1 + titleBuff(c, 'allXp'));
+      var res = addXp(c, gx); r.xp = res.gained; r.capped = res.capped;
+    }
+    return r;
+  }
+
+  root.ELY_SYS = { isOwner: isOwner, GOD_LEVEL: GOD_LEVEL, PLAYER_CAP: PLAYER_CAP, needAt: needAt, xpFor: xpFor, levelFor: levelFor, huntXp: huntXp,
+    kit: kit, schoolsOf: schoolsOf, nextGate: nextGate, addXp: addXp, gate: gate, passGate: passGate, titles: titles, sp: sp, STATS: STATS,
+    statCeiling: statCeiling, pointsFree: pointsFree, spendBody: spendBody, alloc: alloc, nodeState: nodeState, buyNode: buyNode,
+    skills: skills, skNeed: skNeed, skillXp: skillXp, passives: passives, slots: slots, stats: stats, monster: monster, fighter: fighter, fight: fight,
+    judge: judge, validate: validate, TUNE: TUNE, spellFrom: spellFrom, EFFECTS: EFFECTS, train: train, afterHunt: afterHunt, maxComplexity: maxComplexity };
+})(typeof window !== 'undefined' ? window : globalThis);

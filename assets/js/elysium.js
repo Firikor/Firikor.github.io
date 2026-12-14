@@ -7,10 +7,9 @@
   var ALIAS_RE = /^[A-Za-z0-9][A-Za-z0-9 _.\-]{1,23}$/;
   var MIN_BITS = 256; // ≥128-bit security even against Grover's search
 
-  /* ───────────── game data (see elysium-data.js) ───────────── */
-  var D = window.ELY_DATA, SCH = D.schools;
-  var PLAYER_CAP = 998; // the peak of mortals; only the god goes beyond
-  var GOD_LEVEL = 10000;
+  /* ───────────── game rules live in elysium-sys.js; this file is the interface ───────────── */
+  var D = window.ELY_DATA, SCH = D.schools, SYS = window.ELY_SYS, LOOK = window.ELY_LOOK;
+  var PLAYER_CAP = SYS.PLAYER_CAP, GOD_LEVEL = SYS.GOD_LEVEL;
   var PRE = ['Echoing', 'Gilded', 'Hollow', 'Woven', 'Silent', 'Feral', 'Astral', 'Mirrored', 'Ashen', 'Gleaming', 'Wandering', 'Fractured'];
   var NOUN = ['Comet', 'Requiem', 'Lantern', 'Oath', 'Tempest', 'Sigil', 'Choir', 'Labyrinth', 'Ember', 'Mirror', 'Crown', 'Tide'];
   var OWNER_STATS = { hp: 99999, mp: 99999, str: 9999, int: 9999, agi: 9999 };
@@ -20,7 +19,8 @@
     { name: 'Deletion Protocol', power: 999999999, cost: 0, kind: 'delete', sovereign: true },
     { name: 'Power Steal', power: 50000, cost: 0, kind: 'steal', sovereign: true }
   ];
-  var schoolOf = function (c) { return SCH[c.affinity] || { c: '#c6a8ff', g: '✦', effect: 'none', skills: [] }; };
+  var GOD_LOOK = { skin: '#fff6d6', hair: 'none', hairCol: '#ffc53d', eyes: 'glow', eyeCol: '#ffc53d', outfit: 'monk', outCol: '#fffaf0', trim: '#ffc53d', mark: 'sigil', acc: 'circlet', ban: 'stripes', banA: '#ffc53d', banB: '#fffaf0' };
+  var schoolOf = function (c) { return SCH[c.affinity] || { c: '#ffc53d', g: '✦', effect: 'none', skills: [] }; };
 
   function hash(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function schoolSkills(school, unique, alias) {
@@ -32,44 +32,27 @@
   }
   function newCharacter(alias, pick) {
     var sp = D.species[pick.species] || D.species.Human, h = hash(alias.toLowerCase()), j = function (n, r) { return n + ((h >>> r) % 7) - 3; };
-    return { alias: alias, affinity: pick.school, species: pick.species, origin: pick.origin, school2: null,
+    var c = { alias: alias, affinity: pick.school, species: pick.species, origin: pick.origin, school2: null,
       xp: 0, gold: 20, manicules: 20, prana: 0, wins: 0, losses: 0, masteries: {},
       skills: schoolSkills(pick.school, true, alias),
-      stats: { hp: j(sp.s.hp, 2), mp: j(sp.s.mp, 5), str: j(sp.s.str, 9), int: j(sp.s.int, 13), agi: j(sp.s.agi, 17) } };
+      stats: { hp: j(sp.s.hp, 2), mp: j(sp.s.mp, 5), str: j(sp.s.str, 9), int: j(sp.s.int, 13), agi: j(sp.s.agi, 17) }, level: 1 };
+    var k = SYS.kit(c); k.look = pick.look || LOOK.auto(alias, pick.species);
+    if (pick.tree && D.trees[pick.tree] && D.trees[pick.tree].school === pick.school) SYS.buyNode(c, pick.tree, 0);
+    return c;
   }
   function validPick(species, origin) { var o = D.origins[origin]; return !!(o && o.species.indexOf(species) >= 0); }
   function guard(c) { // mirrors the server trigger
-    if (isOwner(c.alias)) { c.level = GOD_LEVEL; c.species = 'God'; c.affinity = 'Divine'; c.stats = Object.assign({}, OWNER_STATS); c.skills = OWNER_SKILLS.slice(); return c; }
-    c.level = levelFor(c.xp);
+    if (isOwner(c.alias)) { c.level = GOD_LEVEL; c.species = 'God'; c.affinity = 'Divine'; c.stats = Object.assign({}, OWNER_STATS); c.skills = OWNER_SKILLS.slice(); SYS.kit(c); return c; }
+    c.level = SYS.levelFor(c.xp);
     c.skills = (c.skills || []).filter(function (s) { return !s.sovereign && s.power <= 80; });
     var cap = { hp: 400, mp: 200, str: 60, int: 60, agi: 60 };
     for (var k in cap) c.stats[k] = Math.min(cap[k], c.stats[k] || 0);
     c.masteries = c.masteries || {}; for (var m in c.masteries) c.masteries[m] = Math.min(10000, c.masteries[m] | 0);
     c.prana = Math.min(999, c.prana | 0);
+    SYS.kit(c);
     return c;
   }
-  function derived(c) {
-    if (isOwner(c.alias)) return Object.assign({}, OWNER_STATS);
-    var L = c.level - 1, s = c.stats || {};
-    var d = { hp: s.hp + 14 * L, mp: s.mp + 5 * L, str: s.str + 2 * L, int: s.int + 2 * L, agi: s.agi + Math.floor(1.5 * L) };
-    if (c.dm) for (var k in d) d[k] = Math.round(d[k] * (c.dm[k] || 1)); // monsters: multipliers on top of the level curve
-    return d;
-  }
-  var mastMul = function (c, school) { if (c.dm) return Math.min(2.5, 1 + c.level * 6 / 400); return Math.min(2.5, 1 + ((c.masteries || {})[school] || 0) / 400); };
-  /* XP: danger and reward double every 10 levels. needAt(L) = XP to go from L to L+1.
-     A boss at or above your level is a whole level; a normal unit a tenth; a micro unit a ten-thousandth.
-     Monsters below you: XP halves per level below, and is 0 at 10 or more below. */
-  var R10 = Math.pow(2, 0.1) - 1;
-  var needAt = function (L) { return 100 * Math.pow(2, (L - 1) / 10); };
-  var xpFor = function (L) { return Math.ceil(100 * (Math.pow(2, (L - 1) / 10) - 1) / R10); }; // total XP to reach L
-  function levelFor(xp) { return Math.max(1, Math.min(PLAYER_CAP, 1 + Math.floor(10 * Math.log2(1 + Math.max(0, xp) * R10 / 100) + 1e-9))); }
-  function huntXp(c, M, type) {
-    var L = c.level, d = L - M;
-    if (type === 'boss' && d <= 0) return Math.max(Math.round(needAt(M)), xpFor(L + 1) - c.xp);
-    if (d >= 10) return 0;
-    var base = needAt(M) * (type === 'boss' ? 1 : type === 'micro' ? 1e-4 : 0.1);
-    return Math.round(base * (d > 0 ? Math.pow(0.5, d) : 1));
-  }
+  function lookOf(c) { if (isOwner(c.alias) && !(c.kit && c.kit.look)) return GOD_LOOK; return (c.kit && c.kit.look) || LOOK.auto(c.alias, c.species); }
 
   /* ───────────── password entropy ───────────── */
   function bits(pw) {
@@ -142,9 +125,11 @@
     };
     this.post = async function (me, p) { var q = await sb.from('posts').insert({ thread_id: p.thread_id || null, title: p.title || null, body: p.body, author: me.id }); err(q.error); };
     this.remove = async function (id) { var q = await sb.from('posts').delete().eq('id', id); err(q.error); };
+    this.gift = async function (target, gift) { var q = await sb.rpc('elysium_gift', { target: target, gift: gift }); err(q.error); };
+    this.token = async function () { var r = await sb.auth.getSession(); return r.data.session && r.data.session.access_token; };
     this.room = function (me, cb) { // live presence + chat over Supabase Realtime; nothing is stored
       var ch = sb.channel('elysium-common-room', { config: { presence: { key: me.id }, broadcast: { self: true } } });
-      var info = function (p) { return { id: me.id, alias: me.alias, affinity: me.affinity, level: me.level, x: p.x, y: p.y }; };
+      var info = function (p) { return { id: me.id, alias: me.alias, affinity: me.affinity, species: me.species, level: me.level, look: lookOf(me), pet: (me.kit && me.kit.tamed || [])[0] || null, x: p.x, y: p.y }; };
       ch.on('presence', { event: 'sync' }, function () { var st = ch.presenceState(), list = []; for (var k in st) if (st[k].length) list.push(st[k][st[k].length - 1]); cb.onSync(list); });
       ch.on('broadcast', { event: 'say' }, function (m) { cb.onSay(m.payload); });
       ch.subscribe(function (status) { if (status === 'SUBSCRIBED') ch.track(info(cb.pos)); });
@@ -205,9 +190,13 @@
       store('posts', ps);
     };
     this.remove = async function (id) { store('posts', posts().filter(function (p) { return p.id !== id && p.thread_id !== id; })); };
+    this.gift = async function (target, gift) {
+      var cs = chars(), i = cs.findIndex(function (c) { return c.id === target; }); if (i < 0) throw new Error('No such soul.');
+      var k = SYS.kit(cs[i]); if (gift === 'eden') k.gifts.eden = true; else k.gifts.godly = (k.gifts.godly || 0) + 1; store('chars', cs);
+    };
     this.room = function (me, cb) { // offline: other tabs of this browser share the room
       var bc = 'BroadcastChannel' in window ? new BroadcastChannel('ely-room') : null, peers = {};
-      var info = function (p) { return { id: me.id, alias: me.alias, affinity: me.affinity, level: me.level, x: p.x, y: p.y }; }, mine = info(cb.pos);
+      var info = function (p) { return { id: me.id, alias: me.alias, affinity: me.affinity, species: me.species, level: me.level, look: lookOf(me), pet: (me.kit && me.kit.tamed || [])[0] || null, x: p.x, y: p.y }; }, mine = info(cb.pos);
       function sync() { cb.onSync(Object.keys(peers).map(function (k) { return peers[k]; }).concat([mine])); }
       if (bc) bc.onmessage = function (e) { var d = e.data || {};
         if (d.t === 'hi') { peers[d.p.id] = d.p; sync(); if (!d.ack) bc.postMessage({ t: 'hi', p: mine, ack: 1 }); }
@@ -237,26 +226,43 @@
   function mount(node) { app.innerHTML = ''; app.appendChild(node); }
   function ago(t) { var s = (Date.now() - new Date(t)) / 1000; if (s < 60) return 'now'; if (s < 3600) return Math.floor(s / 60) + 'm'; if (s < 86400) return Math.floor(s / 3600) + 'h'; return Math.floor(s / 86400) + 'd'; }
   function fmt(n) { return n === Infinity || n >= 999999999 ? '∞' : Math.round(n).toLocaleString('en-GB'); }
-  function sigil(c, size) {
-    var a = c.glyph ? { c: c.col, g: c.glyph } : schoolOf(c), hh = hash(c.alias.toLowerCase()), owner = isOwner(c.alias);
-    var pts = [], n = 5 + hh % 4;
-    for (var i = 0; i < n * 2; i++) { var r = i % 2 ? 0.42 : 0.9, an = i / (n * 2) * Math.PI * 2 - Math.PI / 2; pts.push((50 + Math.cos(an) * r * 40).toFixed(1) + ',' + (50 + Math.sin(an) * r * 40).toFixed(1)); }
-    var col = owner ? '#ffd76a' : a.c;
-    var svg = '<svg viewBox="0 0 100 100" width="' + size + '" height="' + size + '" aria-hidden="true">' +
-      '<defs><radialGradient id="sg' + hh + '"><stop offset="0" stop-color="' + col + '" stop-opacity=".9"/><stop offset="1" stop-color="' + col + '" stop-opacity="0"/></radialGradient></defs>' +
-      '<circle cx="50" cy="50" r="48" fill="url(#sg' + hh + ')" opacity=".35"/>' +
-      '<circle cx="50" cy="50" r="44" fill="none" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="' + (2 + hh % 5) + ' 3"/>' +
-      '<polygon points="' + pts.join(' ') + '" fill="none" stroke="' + col + '" stroke-width="2"/>' +
-      (owner ? '<circle cx="50" cy="50" r="12" fill="#000" stroke="#ffd76a" stroke-width="2"/><circle cx="50" cy="50" r="30" fill="none" stroke="#ffd76a" stroke-width=".8"/>' :
-        '<text x="50" y="58" text-anchor="middle" font-size="24" fill="' + col + '">' + a.g + '</text>') + '</svg>';
-    var s = h('span', { class: 'sigil' + (owner ? ' sov' : '') }); s.innerHTML = svg; return s;
+  /* ───────────── portraits ───────────── */
+  function monsterSvg(m, size) {
+    var col = m.col || '#8bd48a', id = 'ms' + hash(m.alias + m.monster);
+    var s = '<svg viewBox="0 0 100 120" width="' + size + '" height="' + Math.round(size * 1.2) + '" class="portrait" aria-hidden="true"><defs><clipPath id="' + id + '"><rect width="100" height="120" rx="6"/></clipPath></defs><g clip-path="url(#' + id + ')">' +
+      '<rect width="100" height="120" fill="' + (m.monster === 'boss' ? '#1b1b2f' : '#fffaf0') + '"/>';
+    for (var i = -4; i < 8; i++) s += '<path d="M' + (i * 26) + ' 120L' + (i * 26 + 60) + ' 0h13L' + (i * 26 + 13) + ' 120z" fill="' + col + '" opacity="' + (m.monster === 'boss' ? .55 : .7) + '"/>';
+    s += '<circle cx="50" cy="60" r="34" fill="#fffaf0" stroke="#1b1b2f" stroke-width="2.5"/><text x="50" y="75" text-anchor="middle" font-size="' + (m.monster === 'micro' ? 20 : 40) + '">' + (m.glyph || '✦') + '</text></g>' +
+      '<rect x="1" y="1" width="98" height="118" rx="6" fill="none" stroke="#1b1b2f" stroke-width="2.5"/></svg>';
+    return s;
+  }
+  function portrait(c, size, o) {
+    var s = h('span', { class: 'pt' + (isOwner(c.alias) ? ' sov' : '') + (c.monster ? ' mon ' + c.monster : '') + (o && o.round ? ' round' : '') });
+    s.innerHTML = c.monster ? monsterSvg(c, size) : LOOK.svg(lookOf(c), c.species, Object.assign({ size: size, alias: c.alias }, o || {}));
+    return s;
+  }
+  function sigil(c, size) { return portrait(c, size, { round: true }); }
+  function chip(text, cls, col) { return h('span', { class: 'chip ' + (cls || ''), style: col ? { '--c': col } : null }, text); }
+  function bar(v, max, cls) { return h('div', { class: 'bar ' + (cls || '') }, h('i', { style: { width: Math.max(0, Math.min(100, v / Math.max(1, max) * 100)) + '%' } })); }
+  function sel(opts, cur, onch, cls) {
+    var s = h('select', { class: cls || '', onchange: function () { onch(s.value); } }, opts.map(function (o) { var v = typeof o === 'object' ? o.v : o, t = typeof o === 'object' ? o.t : o; return h('option', { value: v, selected: String(v) === String(cur) }, t); }));
+    return s;
+  }
+  async function save(patch) {
+    try { me = await realm.save(me, patch); return true; } catch (x) { toast(x.message, 'bad'); return false; }
+  }
+  function saveKit(extra) { return save(Object.assign({ kit: me.kit, xp: me.xp, masteries: me.masteries }, extra || {})); }
+  var toastEl = null;
+  function toast(t, cls) {
+    if (!toastEl) { toastEl = h('div', { class: 'toast', role: 'status' }); document.body.appendChild(toastEl); }
+    toastEl.textContent = t; toastEl.className = 'toast on ' + (cls || ''); clearTimeout(toastEl._t); toastEl._t = setTimeout(function () { toastEl.className = 'toast'; }, 3200);
   }
 
   /* ───────────── state ───────────── */
-  var me = null, tab = 'sheet', world = { count: 0 };
+  var me = null, tab = 'sheet', sub = {}, world = { count: 0 };
   function setWho() {
     who.innerHTML = '';
-    if (me && !me.pending) who.append(sigil(me, 26), h('span', null, me.alias), h('button', { class: 'linkish', onclick: async function () { await realm.signOut(); me = null; tab = 'sheet'; render(); } }, 'leave'));
+    if (me && !me.pending) who.append(portrait(me, 30, { round: true, frame: false }), h('span', null, me.alias), h('button', { class: 'linkish', onclick: async function () { await realm.signOut(); me = null; tab = 'sheet'; render(); } }, 'leave'));
   }
   function setRealm() {
     realmEl.textContent = (realm.mode === 'online' ? 'realm · online' : 'realm · offline (this browser only)') + ' · mana storms ' + world.count;
@@ -264,34 +270,85 @@
   setRealm();
   realmEl.className = 'realm ' + realm.mode;
 
-  /* ───────────── origin pickers (species → starting location → magic type) ───────────── */
+  /* ───────────── look editor: presets, lore colours, an all-colours pool ───────────── */
+  function swatches(list, cur, onpick) {
+    return h('div', { class: 'swatches' }, list.map(function (c) { return h('button', { type: 'button', class: 'sw' + (c === cur ? ' on' : ''), style: { '--c': c }, 'aria-label': c, onclick: function () { onpick(c); } }); }));
+  }
+  function chips(list, cur, onpick, label) {
+    return h('div', { class: 'chips' }, list.map(function (x) { var v = typeof x === 'object' ? x.id : x, t = typeof x === 'object' ? x.name : x;
+      return h('button', { type: 'button', class: 'ch' + (v === cur ? ' on' : '') + (x.locked ? ' locked' : ''), disabled: !!x.locked, title: x.why || null, onclick: function () { onpick(v); } }, label ? label(x) : t); }));
+  }
+  function lookEditor(state, opts) {
+    // state: { look, species }, opts: { owned: [outfit ids], mats: {}, onchange, craft }
+    var box = h('div', { class: 'looked' }), prev = h('div', { class: 'look-prev' });
+    var allCol = false;
+    function set(k, v) { state.look[k] = v; draw(); if (opts.onchange) opts.onchange(state.look); }
+    function draw() {
+      var L = state.look, sp = state.species, skinList = (D.look.skin[sp] || []).concat(D.look.skin.common);
+      prev.innerHTML = LOOK.svg(L, sp, { size: 170, alias: 'preview' });
+      var outfits = D.look.outfit.map(function (o) {
+        var owned = !o.cost || (opts.owned || []).indexOf(o.id) >= 0;
+        return { id: o.id, name: o.name + (o.cost && !owned ? ' · ' + Object.keys(o.cost).map(function (m) { return o.cost[m] + ' ' + m; }).join(', ') : ''), locked: !owned && !opts.craft, why: owned ? null : 'craft it in the wardrobe' };
+      });
+      var rows = h('div', { class: 'look-rows' },
+        h('div', { class: 'lr' }, h('b', null, 'Skin'), swatches(allCol ? D.look.allColours.concat(skinList) : skinList, L.skin, function (c) { set('skin', c); }),
+          h('button', { type: 'button', class: 'mini', onclick: function () { allCol = !allCol; draw(); } }, allCol ? 'lore colours' : 'all colours')),
+        h('div', { class: 'lr' }, h('b', null, 'Hair'), chips(D.look.hair, L.hair, function (v) { set('hair', v); })),
+        h('div', { class: 'lr' }, h('b', null, 'Hair colour'), swatches(LOOK.HAIRC.concat(D.look.allColours.slice(0, 12)), L.hairCol, function (c) { set('hairCol', c); })),
+        h('div', { class: 'lr' }, h('b', null, 'Eyes'), chips(D.look.eyes, L.eyes, function (v) { set('eyes', v); })),
+        h('div', { class: 'lr' }, h('b', null, 'Eye colour'), swatches(LOOK.EYEC.concat(['#ffffff', '#ff6bd6', '#4fd6c4']), L.eyeCol, function (c) { set('eyeCol', c); })),
+        h('div', { class: 'lr' }, h('b', null, 'Outfit'), chips(outfits, L.outfit, function (v) {
+          var o = D.look.outfit.filter(function (x) { return x.id === v; })[0];
+          if (o.cost && (opts.owned || []).indexOf(v) < 0) { if (opts.craft && opts.craft(o)) set('outfit', v); return; }
+          set('outfit', v); })),
+        h('div', { class: 'lr' }, h('b', null, 'Outfit colour'), swatches(D.look.allColours, L.outCol, function (c) { set('outCol', c); })),
+        h('div', { class: 'lr' }, h('b', null, 'Trim'), swatches(D.look.allColours, L.trim, function (c) { set('trim', c); })),
+        h('div', { class: 'lr' }, h('b', null, 'Marks'), chips(D.look.marks, L.mark, function (v) { set('mark', v); })),
+        h('div', { class: 'lr' }, h('b', null, 'Accessory'), chips(D.look.acc, L.acc, function (v) { set('acc', v); })),
+        h('div', { class: 'lr' }, h('b', null, 'Banner'), chips(D.look.banner, L.ban, function (v) { set('ban', v); })),
+        h('div', { class: 'lr' }, h('b', null, 'Banner colours'), swatches(D.look.allColours, L.banA, function (c) { set('banA', c); }), swatches(D.look.allColours, L.banB, function (c) { set('banB', c); })));
+      box.innerHTML = '';
+      box.append(h('div', { class: 'look-side' }, prev, h('button', { type: 'button', class: 'btn ghost', onclick: function () {
+        var r = LOOK.auto(Math.random().toString(36), state.species); r.outfit = state.look.outfit; state.look = r; draw(); if (opts.onchange) opts.onchange(r); } }, 'Randomise')), rows);
+    }
+    draw();
+    return { el: box, redraw: draw };
+  }
+
+  /* ───────────── origin pickers (species → starting location → magic type → first tree) ───────────── */
   function choiceRow(label, keys, cur, opts, onpick) {
     var row = h('div', { class: 'affs' + (opts.wide ? ' wide' : '') }, keys.map(function (k) {
       var info = opts.info ? opts.info(k) : {};
-      var b = h('button', { type: 'button', class: 'aff' + (k === cur ? ' on' : '') + (info.sealed ? ' sealed' : ''), disabled: !!info.sealed,
-        style: { '--c': info.c || '#ffd76a' }, onclick: function () { onpick(k); } },
-        info.g ? h('span', { class: 'g' }, info.g) : null, k, info.note ? h('small', null, info.note) : null);
-      return b;
+      return h('button', { type: 'button', class: 'aff' + (k === cur ? ' on' : '') + (info.sealed ? ' sealed' : ''), disabled: !!info.sealed,
+        style: { '--c': info.c || '#ffc53d' }, onclick: function () { onpick(k); } },
+        info.g ? h('span', { class: 'g' }, info.g) : null, info.t || k, info.note ? h('small', null, info.note) : null);
     }));
     return [h('div', { class: 'lbl' }, label), row];
   }
   function pickers() {
-    var st = { species: 'Human', origin: 'The Main Continent', school: 'Electromagnetic' };
-    var box = h('div', { class: 'pickers' });
+    var st = { species: 'Human', origin: 'The Main Continent', school: 'Electromagnetic', tree: null, look: LOOK.auto(String(Math.random()), 'Human') };
+    var box = h('div', { class: 'pickers' }), lookBox = h('div');
+    var le = null;
     function draw() {
       if (!validPick(st.species, st.origin)) st.origin = Object.keys(D.origins).filter(function (o) { return validPick(st.species, o); })[0];
+      var trees = D.treesBySchool[st.school] || []; if (trees.indexOf(st.tree) < 0) st.tree = trees[0];
       var tend = D.species[st.species].tend;
       box.innerHTML = '';
       box.append.apply(box, [].concat(
-        choiceRow('Species', Object.keys(D.species), st.species, { info: function (k) { return { note: D.species[k].tend.length ? D.species[k].tend.join(' · ') : 'no lean' }; } }, function (k) { st.species = k; draw(); }),
+        choiceRow('Species', Object.keys(D.species), st.species, { info: function (k) { return { note: D.species[k].tend.length ? D.species[k].tend.join(' · ') : 'no lean' }; } }, function (k) {
+          st.species = k; var sk = (D.look.skin[k] || []).concat(D.look.skin.common); if (sk.indexOf(st.look.skin) < 0) st.look.skin = sk[0]; draw(); }),
         choiceRow('Starting location', Object.keys(D.origins).filter(function (o) { return validPick(st.species, o); }), st.origin, { wide: true }, function (k) { st.origin = k; draw(); }),
         choiceRow('Magic type', Object.keys(SCH).concat(D.sealed), st.school, { info: function (k) {
           if (D.sealed.indexOf(k) >= 0) return { sealed: true, g: '⌖', note: 'sealed' };
           return { c: SCH[k].c, g: SCH[k].g, note: tend.indexOf(k) >= 0 ? 'your soul leans here' : null };
-        } }, function (k) { st.school = k; draw(); })));
+        } }, function (k) { st.school = k; draw(); }),
+        choiceRow('First magic tree', trees, st.tree, { wide: true, info: function (k) { var t = D.trees[k]; return { c: t.c, t: t.name, note: t.nodes.filter(function (n) { return n[1] && n[1].p != null; }).map(function (n) { return n[0]; }).slice(0, 2).join(' · ') + ' …' }; } }, function (k) { st.tree = k; draw(); }),
+        h('div', { class: 'lbl' }, 'Your face'), lookBox));
+      if (!le) { le = lookEditor({ look: st.look, species: st.species }, { onchange: function (l) { st.look = l; } }); lookBox.append(le.el); }
+      else { le.el.remove(); le = lookEditor({ look: st.look, species: st.species }, { onchange: function (l) { st.look = l; } }); lookBox.append(le.el); }
     }
     draw();
-    return { el: box, value: function () { return { species: st.species, origin: st.origin, school: st.school }; } };
+    return { el: box, value: function () { return { species: st.species, origin: st.origin, school: st.school, tree: st.tree, look: st.look }; } };
   }
 
   /* ───────────── gate ───────────── */
@@ -345,54 +402,217 @@
     return h('section', { class: 'panel gate' }, h('h2', null, me.alias), pk.el,
       h('button', { class: 'gold', onclick: async function () { try { me = await realm.create(me.id, me.alias, pk.value()); render(); } catch (x) { msg.textContent = x.message; } } }, 'Arrive'), msg);
   }
-
-  /* ───────────── sheet ───────────── */
-  function gainMastery(c, school, n) {
-    var m = Object.assign({}, c.masteries || {}), sp = D.species[c.species];
-    if (sp && sp.tend.indexOf(school) >= 0) n = Math.ceil(n * 1.25);
-    m[school] = (m[school] || 0) + n; return m;
+  /* ───────────── character hub ───────────── */
+  var STAT_INFO = { might: ['Might', 'physical power', 'str'], reflex: ['Reflex', 'speed, crits, dodging', 'agi'], vitality: ['Vitality', 'health (+8 each)', 'hp'], capacity: ['Capacity', 'mana (+4 each)', 'mp'], control: ['Control', 'spell power', 'int'] };
+  function subnav(key, items) {
+    var cur = sub[key] || items[0][0];
+    return h('nav', { class: 'subnav' }, items.map(function (x) { return h('button', { class: cur === x[0] ? 'on' : '', onclick: function () { sub[key] = x[0]; show(tab); } }, x[1]); }));
+  }
+  function gatePanel() {
+    var g = SYS.gate(me); if (!g) return null;
+    return h('section', { class: 'card gatecard' },
+      h('div', { class: 'gatehead' }, h('h3', null, 'Bottleneck · level ' + g.level), chip(g.done + ' of 3', g.passable ? 'ok' : '')),
+      h('p', { class: 'note' }, 'Your XP has stopped. Meet three of these, or hold a godly gift, to break through.'),
+      h('ul', { class: 'reqs' }, g.reqs.map(function (r) { return h('li', { class: r.done ? 'done' : '' }, h('span', { class: 'tick' }, r.done ? '✓' : ''), r.label); }),
+        h('li', { class: 'complete' + (g.godly ? ' done' : '') }, h('span', { class: 'tick' }, g.godly ? '✓' : ''), 'a godly gift (complete on its own)')),
+      h('p', { class: 'note' }, 'Boss count so far: ' + (Math.floor(g.bossEq * 100) / 100) + ' (100 normal units or 10,000 micro units count as one boss)'),
+      h('button', { class: 'btn big', disabled: !g.passable, onclick: async function (e) {
+        if (!SYS.passGate(me)) return;
+        if (await saveKit()) { if (window.FX) { FX.shake(24); FX.burst(e.clientX, e.clientY, { n: 420, power: 1300, hue: 45 }); } toast('You broke through. The way to level ' + (g.level + 10) + ' is open.'); show('sheet'); }
+      } }, 'Break through'));
+  }
+  function overview() {
+    var owner = isOwner(me.alias), st = SYS.stats(me), k = SYS.kit(me), sp = SYS.sp(me);
+    var next = SYS.xpFor(me.level + 1), cur = SYS.xpFor(me.level), gt = SYS.gate(me);
+    var pct = owner ? 100 : Math.min(100, (me.xp - cur) / Math.max(1, next - cur) * 100);
+    var schools = SYS.schoolsOf(me);
+    var head = h('section', { class: 'card hero' + (owner ? ' sovereign' : '') },
+      portrait(me, 150),
+      h('div', { class: 'hero-txt' },
+        h('h2', null, me.alias),
+        h('p', { class: 'sub' }, owner ? 'God · observing' : [me.species, me.origin].join(' · ')),
+        h('div', { class: 'tags' }, schools.map(function (s) { return chip((SCH[s].g || '') + ' ' + s, 'school', SCH[s].c); }),
+          (k.titles || []).map(function (t) { return chip(t.name, 'title'); })),
+        h('div', { class: 'lvl' + (gt ? ' sealed' : '') }, h('b', null, 'LV ' + fmt(me.level)), h('div', { class: 'xpbar' }, h('i', { style: { width: pct + '%' } })),
+          h('span', null, owner ? '∞' : gt ? 'sealed at ' + gt.level : fmt(me.xp - cur) + ' / ' + fmt(next - cur) + ' xp'))));
+    if (owner) {
+      return h('div', { class: 'stack' }, head, h('section', { class: 'card' }, h('h3', null, 'Sovereign'),
+        h('ul', { class: 'skills' }, me.skills.map(function (s) { return h('li', { class: 'sk sov' }, h('b', null, s.name), h('span', null, 'power ' + fmt(s.power))); })),
+        h('div', { class: 'row' }, h('button', { class: 'btn storm', onclick: storm }, '☀ Release a mana storm'), h('span', { class: 'note' }, 'storms so far: ' + world.count))));
+    }
+    var statRows = SYS.STATS.map(function (x) {
+      var inf = STAT_INFO[x], v = k.alloc[x] || 0;
+      return h('div', { class: 'srow' }, h('div', null, h('b', null, inf[0]), h('small', null, inf[1])), h('span', { class: 'sval' }, fmt(st[inf[2]])),
+        h('div', { class: 'pm' }, h('button', { class: 'mini', disabled: v <= 0, onclick: function () { if (SYS.alloc(me, x, -1)) saveKit().then(function () { show('sheet'); }); } }, '−'),
+          h('span', null, '+' + v), h('button', { class: 'mini', disabled: SYS.pointsFree(me) <= 0 || v >= SYS.statCeiling(me), onclick: function () { if (SYS.alloc(me, x, 1)) saveKit().then(function () { show('sheet'); }); } }, '+')));
+    });
+    var mats = Object.keys(k.mats).filter(function (m) { return k.mats[m] > 0; });
+    return h('div', { class: 'stack' }, head, gatePanel(),
+      h('div', { class: 'cols' },
+        h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Body'), chip(sp.free + ' SP free', sp.free > 0 ? 'ok' : '')),
+          h('p', { class: 'note' }, 'One SP into your body becomes 5 points to spread. Ceiling per stat at your level: ' + SYS.statCeiling(me) + '.'),
+          h('div', { class: 'row' }, h('button', { class: 'btn', disabled: sp.free < 1, onclick: function () { if (SYS.spendBody(me)) saveKit().then(function () { show('sheet'); }); } }, 'Put 1 SP into body'),
+            chip(SYS.pointsFree(me) + ' points to place', SYS.pointsFree(me) > 0 ? 'ok' : '')),
+          h('div', { class: 'srows' }, statRows)),
+        h('section', { class: 'card' }, h('h3', null, 'Soul'),
+          h('div', { class: 'kv' }, h('span', null, 'Health'), h('b', null, fmt(st.hp)), h('span', null, 'Mana'), h('b', null, fmt(st.mp)),
+            h('span', null, 'Manicules'), h('b', null, fmt(me.manicules || 0)), h('span', null, 'Prana'), h('b', null, fmt(me.prana || 0)),
+            h('span', null, 'Duels'), h('b', null, me.wins + ' won · ' + me.losses + ' lost'), h('span', null, 'Tamed'), h('b', null, k.tamed.length ? k.tamed.join(', ') : '—')),
+          h('h3', null, 'Mastery'),
+          h('ul', { class: 'masts' }, schools.map(function (s) { var v = (me.masteries || {})[s] || 0; return h('li', { style: { '--c': SCH[s].c } }, h('span', null, SCH[s].g + ' ' + s), bar(v, 1000), h('b', null, fmt(v))); })),
+          h('h3', null, 'Materials'),
+          h('div', { class: 'tags' }, mats.length ? mats.map(function (m) { return chip(k.mats[m] + ' ' + m, 'mat'); }) : h('span', { class: 'note' }, 'monsters drop them'))),
+        canSecond() ? h('section', { class: 'card' }, h('h3', null, 'Second magic type'), h('p', { class: 'note' }, 'A storm has passed. Your soul can take a second type, but no more.'),
+          h('div', { class: 'affs' }, Object.keys(SCH).filter(function (k2) { return k2 !== me.affinity; }).map(function (k2) {
+            return h('button', { type: 'button', class: 'aff', style: { '--c': SCH[k2].c }, onclick: function () { learnSecond(k2); } }, h('span', { class: 'g' }, SCH[k2].g), k2); }))) : null));
+  }
+  function canSecond() { return !isOwner(me.alias) && !me.school2 && world.count >= 1 && me.level >= 5; }
+  async function learnSecond(k2) { if (await save({ school2: k2, skills: me.skills.concat(schoolSkills(k2, false, me.alias)), kit: me.kit })) show('sheet'); }
+  async function storm(e) {
+    var next = { count: world.count + 1, at: new Date().toISOString() };
+    try { await realm.setWorld(next); world = next; setRealm();
+      if (window.FX) { FX.shake(40); FX.burst(innerWidth / 2, innerHeight / 2, { n: 500, power: 1600, hue: 45 }); }
+      show('sheet'); } catch (x) { toast(x.message, 'bad'); }
+  }
+  function skillsView() {
+    var list = SYS.skills(me);
+    return h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Skills'), h('button', { class: 'btn ghost', onclick: function () { show('map', 'city'); } }, 'Train at the City →')),
+      h('p', { class: 'note' }, 'Every skill levels on its own: use it in fights or drill it at the training ground. Skills at or above your level open bottlenecks.'),
+      h('ul', { class: 'skl' }, list.map(function (s) {
+        var r = me.kit.sk[s.id] || { lv: 1, xp: 0 }, need = SYS.skNeed(r.lv);
+        return h('li', { class: (s.lv >= me.level ? 'atlv ' : '') + (s.forged ? 'forged ' : '') + (s.unique ? 'unique' : ''), style: { '--c': (SCH[s.school] || {}).c || '#ffc53d' } },
+          h('div', { class: 'skn' }, h('b', null, s.name), h('small', null, [s.school, s.self ? 'self' : null, s.charge ? 'charged' : null].filter(Boolean).join(' · '))),
+          h('div', { class: 'skl-lv' }, h('span', null, 'LV ' + r.lv), bar(r.xp, need)),
+          h('div', { class: 'skx' }, s.p ? chip('power ' + Math.round(s.p)) : null, chip(s.soul ? 'soul ' + Math.round(s.soul * 100) + '%' : (s.mp || 0) + ' mp'), (s.fx || []).map(function (f) { return chip(f, 'fx'); })));
+      })));
+  }
+  function wardrobe() {
+    var k = SYS.kit(me), state = { look: JSON.parse(JSON.stringify(lookOf(me))), species: me.species }, dirty = false;
+    var savebtn = h('button', { class: 'btn big', onclick: async function () { k.look = state.look; if (await saveKit()) { toast('Saved.'); setWho(); } } }, 'Save look');
+    var le = lookEditor(state, { owned: k.wardrobe, mats: k.mats, onchange: function () { dirty = true; }, craft: function (o) {
+      var have = Object.keys(o.cost).every(function (m) { return (k.mats[m] || 0) >= o.cost[m]; });
+      if (!have) { toast('Needs ' + Object.keys(o.cost).map(function (m) { return o.cost[m] + ' ' + m; }).join(', ') + '.', 'bad'); return false; }
+      Object.keys(o.cost).forEach(function (m) { k.mats[m] -= o.cost[m]; }); k.wardrobe.push(o.id); toast('Crafted: ' + o.name); return true; } });
+    return h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Wardrobe'), savebtn), le.el);
   }
   function sheet() {
-    var d = derived(me), owner = isOwner(me.alias), next = xpFor(me.level + 1), cur = xpFor(me.level);
-    var pct = owner ? 100 : Math.min(100, (me.xp - cur) / Math.max(1, next - cur) * 100);
-    var log = h('p', { class: 'vlog', role: 'status' });
-    var vb = h('button', { class: 'gold', onclick: function () { show('map'); } }, 'Into the forest');
-    async function learnSecond(k) {
-      try { me = await realm.save(me, { school2: k, skills: me.skills.concat(schoolSkills(k, false, me.alias)) }); render(); } catch (x) { log.textContent = x.message; }
+    if (isOwner(me.alias)) return overview();
+    var v = sub.sheet || 'overview';
+    return h('div', null, subnav('sheet', [['overview', 'Overview'], ['skills', 'Skills'], ['wardrobe', 'Wardrobe']]),
+      v === 'skills' ? skillsView() : v === 'wardrobe' ? wardrobe() : overview());
+  }
+
+  /* ───────────── magic: trees and the spell forge ───────────── */
+  function treesView() {
+    var sp = SYS.sp(me), schools = SYS.schoolsOf(me);
+    return h('div', { class: 'stack' }, h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Magic trees'), chip(sp.free + ' SP free', sp.free > 0 ? 'ok' : '')),
+      h('p', { class: 'note' }, 'Each node costs SP and needs mastery in its magic type. Mastery grows every time you cast.')),
+      schools.map(function (s) {
+        return h('div', { class: 'stack' }, (D.treesBySchool[s] || []).map(function (tid) {
+          var t = D.trees[tid], have = (me.kit.nodes[tid] || 0);
+          return h('section', { class: 'card tree', style: { '--c': t.c } }, h('div', { class: 'cardhead' }, h('h3', null, t.name), chip(s + ' · mastery ' + fmt((me.masteries || {})[s] || 0))),
+            h('ol', { class: 'nodes' }, t.nodes.map(function (n, i) {
+              var stt = SYS.nodeState(me, tid, i), d = n[1] || {}, kind = i === 3 ? 'slot' : i === 4 ? 'cap' : d.p != null ? 'spell' : 'passive';
+              var desc = kind === 'slot' ? 'one more forged spell' : d.p != null ? [d.p ? 'power ' + d.p : null, d.mp ? d.mp + ' mp' : null, d.soul ? 'soul ' + Math.round(d.soul * 100) + '%' : null, d.charge ? 'charged' : null, d.self ? 'self' : null].concat(d.fx || []).filter(Boolean).join(' · ')
+                : Object.keys(d).map(function (x) { return '+' + Math.round(d[x] * 100) + '% ' + x; }).join(' · ');
+              return h('li', { class: 'node ' + kind + (i < have ? ' owned' : stt.ok ? ' open' : ' locked') },
+                h('b', null, n[0]), h('small', null, desc),
+                i < have ? chip('learned', 'ok') : h('button', { class: 'mini', disabled: !stt.ok, title: stt.why || '', onclick: async function () { if (SYS.buyNode(me, tid, i) && await saveKit()) show('magic'); } }, stt.ok ? 'learn · ' + stt.cost + ' SP' : stt.why));
+            })));
+        }));
+      }));
+  }
+  var lastJudge = 0;
+  async function judgeRemote(text) {
+    if (!CFG.judge) return null;
+    var tok = realm.token ? await realm.token() : null;
+    var r = await fetch(CFG.judge, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}),
+      body: JSON.stringify({ text: text, schools: SYS.schoolsOf(me), mastery: me.masteries || {} }) });
+    if (!r.ok) throw new Error('The judge is resting. Try again soon.');
+    var j = await r.json();
+    if (j.refused) return { ok: false, why: String(j.refused).slice(0, 200) };
+    return SYS.validate(me, j.form);
+  }
+  function forgeView() {
+    var k = SYS.kit(me), slots = SYS.slots(me);
+    var name = h('input', { maxlength: 40, placeholder: 'name your spell' }), text = h('textarea', { rows: 4, maxlength: 600, placeholder: 'describe what your soul does, in your own words' });
+    var out = h('div', { class: 'forge-out' }), pending = null;
+    async function judge() {
+      if (Date.now() - lastJudge < 4000) return toast('The judge is still thinking about the last one.');
+      lastJudge = Date.now(); out.innerHTML = ''; out.append(h('p', { class: 'note' }, 'judging…'));
+      var res;
+      try { res = (await judgeRemote(text.value)) || SYS.judge(me, text.value); } catch (x) { res = SYS.judge(me, text.value); }
+      out.innerHTML = '';
+      if (!res.ok) { out.append(h('p', { class: 'refuse' }, res.why)); pending = null; return; }
+      pending = SYS.spellFrom(name.value.trim() || 'Unnamed', text.value, res.form);
+      var f = res.form;
+      out.append(h('div', { class: 'formcard', style: { '--c': SCH[f.school].c } },
+        h('div', { class: 'kv' }, h('span', null, 'Magic type'), h('b', null, f.school), h('span', null, 'Effect'), h('b', null, f.effect), h('span', null, 'Target'), h('b', null, f.target),
+          h('span', null, 'Shape'), h('b', null, f.shape), h('span', null, 'Complexity'), h('b', null, f.complexity + ' / 5' + (f.capped ? ' (capped by mastery)' : '')),
+          h('span', null, 'Power'), h('b', null, pending.p || (pending.heal ? '—' : 'buff')), h('span', null, 'Mana'), h('b', null, pending.mp), h('span', null, 'Charged'), h('b', null, pending.charge ? 'yes, can be interrupted' : 'no')),
+        h('button', { class: 'btn big', disabled: k.forged.length >= slots, onclick: async function () {
+          k.forged.push(pending); if (await saveKit()) { toast('Bound to your soul: ' + pending.name); show('magic'); } } }, k.forged.length >= slots ? 'No free slot' : 'Bind to soul')));
     }
-    async function storm(e) {
-      var next = { count: world.count + 1, at: new Date().toISOString() };
-      try { await realm.setWorld(next); world = next; setRealm();
-        if (window.FX) { FX.shake(40); FX.burst(innerWidth / 2, innerHeight / 2, { n: 500, power: 1600, hue: 45 }); }
-        render(); } catch (x) { log.textContent = x.message; }
+    return h('div', { class: 'stack' },
+      h('section', { class: 'card forge' }, h('div', { class: 'cardhead' }, h('h3', null, 'Spell forge'), chip(k.forged.length + ' / ' + slots + ' slots')),
+        h('p', { class: 'note' }, 'Write any spell. The judge only sorts it into a fixed form; the game sets every number from your mastery. Your soul can only convert ' + SYS.schoolsOf(me).join(' and ') + '.'),
+        h('label', null, 'Name', name), h('label', null, 'The spell', text),
+        h('div', { class: 'row' }, h('button', { class: 'btn', onclick: judge }, 'Judge it'), h('span', { class: 'note' }, CFG.judge ? 'judged by a grounded model' : 'judged by the rules judge (offline)')), out),
+      k.forged.length ? h('section', { class: 'card' }, h('h3', null, 'Bound spells'), h('ul', { class: 'skl' }, k.forged.map(function (f, i) {
+        return h('li', { style: { '--c': SCH[f.school].c } }, h('div', { class: 'skn' }, h('b', null, f.name), h('small', null, f.text)),
+          h('div', { class: 'skx' }, chip(f.form.effect), chip('cx ' + f.form.complexity), chip(f.mp + ' mp')),
+          h('button', { class: 'mini del', onclick: async function (e) { if (!confirmStep(e.currentTarget)) return; k.forged.splice(i, 1); delete k.sk['f:' + i]; if (await saveKit()) show('magic'); } }, 'unbind'));
+      }))) : null);
+  }
+  function magic() { var v = sub.magic || 'trees'; return h('div', null, subnav('magic', [['trees', 'Trees'], ['forge', 'Spell forge']]), v === 'forge' ? forgeView() : treesView()); }
+
+  /* ───────────── fighting style: ordered habits (gambits) + a test lab ───────────── */
+  function habitSlots() { return isOwner(me.alias) ? 12 : Math.min(12, 4 + Math.floor(me.level / 10)); }
+  function styleView() {
+    var k = SYS.kit(me), hs = k.habits, sks = SYS.skills(me), box = h('div', { class: 'stack' });
+    function row(hb, i) {
+      var cd = D.conditions.filter(function (c) { return c.id === hb.c; })[0] || D.conditions[0];
+      var cv = cd.v ? sel(cd.v.map(function (x) { return { v: x, t: typeof x === 'number' ? x + '%' : x }; }), hb.v, function (v) { hb.v = isNaN(+v) ? v : +v; }) : null;
+      var asel = sel(D.actions.map(function (a) { return { v: a.id, t: a.label }; }), hb.a, function (v) { hb.a = v; if (v === 'skill' && !hb.s) hb.s = sks[0] && sks[0].id; draw(); });
+      var ssel = hb.a === 'skill' ? sel(sks.map(function (s) { return { v: s.id, t: s.name }; }), hb.s, function (v) { hb.s = v; }) : null;
+      return h('li', { class: 'habit' + (hb.on === false ? ' off' : '') },
+        h('span', { class: 'hn' }, String(i + 1)),
+        h('label', { class: 'tog' }, h('input', { type: 'checkbox', checked: hb.on !== false, onchange: function (e) { hb.on = e.target.checked; draw(); } }), h('i')),
+        h('span', { class: 'kw' }, 'if'), sel(D.conditions.map(function (c) { return { v: c.id, t: c.label }; }), hb.c, function (v) { hb.c = v; var nd = D.conditions.filter(function (c) { return c.id === v; })[0]; hb.v = nd.v ? nd.v[0] : undefined; draw(); }), cv,
+        h('span', { class: 'kw' }, 'then'), asel, ssel,
+        h('span', { class: 'hmove' }, h('button', { class: 'mini', disabled: i === 0, onclick: function () { hs.splice(i - 1, 0, hs.splice(i, 1)[0]); draw(); } }, '↑'),
+          h('button', { class: 'mini', disabled: i === hs.length - 1, onclick: function () { hs.splice(i + 1, 0, hs.splice(i, 1)[0]); draw(); } }, '↓'),
+          h('button', { class: 'mini del', onclick: function () { hs.splice(i, 1); draw(); } }, '×')));
     }
-    var schools = [me.affinity].concat(me.school2 ? [me.school2] : []);
-    var masts = Object.keys(me.masteries || {}).sort(function (a, b) { return me.masteries[b] - me.masteries[a]; });
-    var canSecond = !owner && !me.school2 && world.count >= 1 && me.level >= 5;
-    return h('section', { class: 'panel sheet' + (owner ? ' sovereign' : '') },
-      h('div', { class: 'sheet-top' }, sigil(me, 96),
-        h('div', null, h('h2', null, me.alias),
-          h('p', { class: 'sub' }, owner ? 'God · observing' : [me.species, me.origin].join(' · ')),
-          h('div', { class: 'tags' }, schools.map(function (k) { var sc = SCH[k] || {}; return h('span', { class: 'tag', style: { '--c': sc.c || '#ffd76a' } }, (sc.g || '✦') + ' ' + k); })),
-          h('div', { class: 'lvl' }, h('b', null, 'LV ' + fmt(me.level)), h('div', { class: 'xpbar' }, h('i', { style: { width: pct + '%' } })), h('span', null, owner ? '∞' : (me.level >= PLAYER_CAP ? 'peak of mortals' : fmt(me.xp - cur) + ' / ' + fmt(next - cur)))))),
-      h('div', { class: 'stats' }, ['hp', 'mp', 'str', 'int', 'agi'].map(function (k) { return h('div', { class: 'stat' }, h('span', null, k.toUpperCase()), h('b', null, fmt(d[k]))); }),
-        h('div', { class: 'stat' }, h('span', null, 'MANICULES'), h('b', null, owner ? '∞' : fmt(me.manicules || 0))),
-        h('div', { class: 'stat' }, h('span', null, 'PRANA'), h('b', null, owner ? '∞' : fmt(me.prana || 0))),
-        h('div', { class: 'stat' }, h('span', null, 'W / L'), h('b', null, me.wins + ' / ' + me.losses))),
-      owner ? null : h('div', null, h('h3', null, 'Mastery'),
-        h('ul', { class: 'masts' }, masts.length ? masts.map(function (k) {
-          var v = me.masteries[k], sc = SCH[k] || {};
-          return h('li', { style: { '--c': sc.c || '#ffd76a' } }, h('span', null, (sc.g || '◇') + ' ' + k), h('div', { class: 'mbar' }, h('i', { style: { width: Math.min(100, v / 10) + '%' } })), h('b', null, fmt(v)));
-        }) : h('li', { class: 'empty' }, 'grows as you use your magic'))),
-      h('h3', null, 'Skills'),
-      h('ul', { class: 'skills' }, me.skills.map(function (s) {
-        return h('li', { class: 'sk ' + s.kind }, h('b', null, s.name), h('span', null, 'power ' + fmt(s.power)), h('span', null, s.school === 'Demon' ? 'soul' : (s.cost ? s.cost + ' mp' : '—')));
-      })),
-      canSecond ? h('div', null, h('h3', null, 'Second magic type'), h('div', { class: 'affs' }, Object.keys(SCH).filter(function (k) { return k !== me.affinity; }).map(function (k) {
-        return h('button', { type: 'button', class: 'aff', style: { '--c': SCH[k].c }, onclick: function () { learnSecond(k); } }, h('span', { class: 'g' }, SCH[k].g), k);
-      }))) : null,
-      owner ? h('div', { class: 'venture' }, h('button', { class: 'gold storm', onclick: storm }, '☀ Release a mana storm'), h('span', { class: 'vlog' }, 'storms so far: ' + world.count)) :
-        h('div', { class: 'venture' }, vb, log));
+    var lab = h('div', { class: 'lab-out' });
+    function draw() {
+      box.innerHTML = '';
+      box.append(h('section', { class: 'card style' }, h('div', { class: 'cardhead' }, h('h3', null, 'Fighting style'), chip(hs.length + ' / ' + habitSlots() + ' habits')),
+        h('p', { class: 'note' }, 'Every turn the first habit that matches fires. Order is everything: one style can crush another, so write habits that adapt mid-fight.'),
+        h('ol', { class: 'habits' }, hs.map(row)),
+        h('div', { class: 'row' }, h('button', { class: 'btn ghost', disabled: hs.length >= habitSlots(), onclick: function () { hs.push({ on: true, c: 'always', a: 'strongest' }); draw(); } }, '+ habit'),
+          h('button', { class: 'btn ghost', onclick: function () { k.habits = hs = JSON.parse(JSON.stringify(D.defaultStyle)); draw(); } }, 'reset'),
+          h('button', { class: 'btn', onclick: async function () { if (await saveKit()) toast('Style saved.'); } }, 'Save style'))),
+        h('section', { class: 'card' }, h('h3', null, 'Test lab'), h('p', { class: 'note' }, 'Run 40 practice fights with this style. Nothing is saved or earned.'),
+          h('div', { class: 'row' }, labPick, h('button', { class: 'btn', onclick: runLab }, 'Run 40 fights')), lab));
+    }
+    var zones = D.region.zones.filter(function (z) { return !z.safe; }), opts = [];
+    zones.forEach(function (z) { z.monsters.forEach(function (m, i) { if (m.type !== 'micro') opts.push({ v: z.id + ':' + i, t: m.name + ' (' + m.type + ') · ' + z.name }); }); });
+    var labSel = opts[0].v, labPick = sel(opts, labSel, function (v) { labSel = v; });
+    function runLab() {
+      var p = labSel.split(':'), z = zones.filter(function (x) { return x.id === p[0]; })[0], m = z.monsters[+p[1]], terrain = D.zoneTerrain[z.id];
+      var L = isOwner(me.alias) ? z.lv[1] : me.level, wins = 0, turns = 0, fired = {};
+      for (var i = 0; i < 40; i++) {
+        var mon = SYS.monster(m, L, m.type, world.count), out = SYS.fight(JSON.parse(JSON.stringify(me)), mon, { terrain: terrain });
+        if (out.result === 'win' || out.result === 'tamed') wins++;
+        out.events.forEach(function (e) { if (e.who === 'A' && e.habit != null) fired[e.habit] = (fired[e.habit] || 0) + 1; if (e.who === 'A' && e.kind !== 'tick') turns++; });
+      }
+      lab.innerHTML = '';
+      lab.append(h('div', { class: 'labres' }, h('b', { class: 'big' }, Math.round(wins / 40 * 100) + '%'), h('span', null, 'won against a level ' + L + ' ' + m.name + ' on ' + D.terrain[terrain].name + ' · about ' + Math.round(turns / 40) + ' of your turns a fight')),
+        h('ol', { class: 'firing' }, hs.map(function (hb, i) { return h('li', null, h('span', null, '#' + (i + 1)), bar(fired[i] || 0, Math.max.apply(null, Object.keys(fired).map(function (x) { return fired[x]; }).concat([1]))), h('b', null, (fired[i] || 0) + ' times')); })));
+    }
+    draw();
+    return box;
   }
 
   /* ───────────── roster spreadsheet ───────────── */
@@ -400,11 +620,11 @@
   async function roster() {
     var box = h('section', { class: 'panel sheetgrid' }, h('p', { class: 'msg' }, 'loading…'));
     var list = await realm.characters();
-    var cols = [['alias', 'Alias'], ['level', 'Level'], ['species', 'Species'], ['origin', 'Origin'], ['affinity', 'Magic'], ['xp', 'XP'], ['hp', 'HP'], ['mp', 'MP'], ['str', 'STR'], ['int', 'INT'], ['agi', 'AGI'], ['wins', 'Wins'], ['losses', 'Losses'], ['skills', 'Skills'], ['created_at', 'Joined']];
+    var cols = [['alias', 'Alias'], ['level', 'Level'], ['species', 'Species'], ['origin', 'Origin'], ['affinity', 'Magic'], ['xp', 'XP'], ['hp', 'HP'], ['mp', 'MP'], ['str', 'STR'], ['int', 'INT'], ['agi', 'AGI'], ['wins', 'Wins'], ['losses', 'Losses'], ['titles', 'Titles'], ['skills', 'Skills'], ['created_at', 'Joined']];
     var rows = list.map(function (c) {
-      var d = derived(c);
+      guard(c); var d = SYS.stats(c);
       return { alias: c.alias, level: c.level, species: c.species || '', origin: c.origin || '', affinity: c.affinity + (c.school2 ? ' + ' + c.school2 : ''), xp: isOwner(c.alias) ? Infinity : c.xp, hp: d.hp, mp: d.mp, str: d.str, int: d.int, agi: d.agi, wins: c.wins, losses: c.losses,
-        skills: (c.skills || []).map(function (s) { return s.name; }).join('; '), created_at: (c.created_at || '').slice(0, 10), _own: isOwner(c.alias), _me: me && c.id === me.id };
+        titles: ((c.kit || {}).titles || []).map(function (t) { return t.name; }).join('; '), skills: (c.skills || []).map(function (s) { return s.name; }).join('; '), created_at: (c.created_at || '').slice(0, 10), _own: isOwner(c.alias), _me: me && c.id === me.id };
     });
     function show(v) { return v === Infinity ? '∞' : typeof v === 'number' ? fmt(v) : v; }
     var ref = h('span', { class: 'ref' }, 'A1'), val = h('span', { class: 'fx-val' }, '');
@@ -489,102 +709,152 @@
   }
   function confirmStep(btn) { if (btn.dataset.armed) return true; btn.dataset.armed = '1'; var t = btn.textContent; btn.textContent = 'sure?'; setTimeout(function () { delete btn.dataset.armed; btn.textContent = t; }, 2500); return false; }
   function openThread(id) { return show('guild', id); }
-
-  /* ───────────── arena ───────────── */
-  async function arena() {
-    var list = (await realm.characters()).filter(function (c) { return c.id !== me.id; });
-    return h('section', { class: 'panel arena' }, h('h2', null, 'Arena'),
-      h('ul', { class: 'foes' }, list.length ? list.map(function (c) {
-        return h('li', { class: isOwner(c.alias) ? 'sov' : '' }, sigil(c, 40), h('b', null, c.alias), h('span', null, 'LV ' + fmt(c.level) + ' · ' + (c.species || '') + ' · ' + c.affinity),
-          h('button', { class: 'gold', onclick: function () { duel(c); } }, 'Duel'));
-      }) : h('li', { class: 'empty' }, '—')));
+  /* ───────────── battle playback: the engine fights instantly, the screen replays it ───────────── */
+  var FX_COL = { burn: '#ff5a2b', poison: '#b46bff', shock: '#4fb3ff', corrode: '#7ee05a', blind: '#c8c8d8', stun: '#ffe14d', freeze: '#7fe3ff', slow: '#8aa0ff', weaken: '#ff9ec4', shield: '#ffffff', haste: '#ffc53d', regen: '#5cffb0', drain: '#a98bff' };
+  function playback(Asrc, Bsrc, out, opt) {
+    var cards = {}, log = h('ol', { class: 'blog' });
+    function card(src, side) {
+      var max = side === 'A' ? out.A.max : out.B.max;
+      var hp = bar(max.hp, max.hp, 'hp'), mp = bar(max.mp, max.mp, 'mp'), sts = h('div', { class: 'sts' }), hpn = h('span', { class: 'hpn' }, fmt(max.hp));
+      var el = h('div', { class: 'fighter side' + side + (src.monster ? ' mon ' + src.monster : '') + (isOwner(src.alias) ? ' sov' : '') },
+        portrait(src, 96), h('b', null, src.alias), h('span', { class: 'flv' }, 'LV ' + fmt(src.level) + (src.monster && src.monster !== 'normal' ? ' · ' + src.monster : '')), hp, hpn, mp, sts);
+      cards[side] = { el: el, hp: hp.firstChild, mp: mp.firstChild, sts: sts, max: max, hpn: hpn };
+      return el;
+    }
+    var terr = D.terrain[opt.terrain] || { name: '' };
+    var stage = h('div', { class: 'duel' }, card(Asrc, 'A'), h('div', { class: 'vs' }, h('span', null, 'VS'), terr.name ? h('small', null, terr.name) : null), card(Bsrc, 'B'));
+    var wrap = h('section', { class: 'card duelwrap' }, stage, log);
+    mount(h('div', null, wrap));
+    function name(side) { return side === 'A' ? Asrc.alias : Bsrc.alias; }
+    function upd(e) {
+      ['A', 'B'].forEach(function (s) { var c = cards[s], hpv = e['hp' + s], mpv = e['mp' + s];
+        if (hpv == null) return;
+        c.hp.style.width = Math.max(0, hpv / c.max.hp * 100) + '%'; c.mp.style.width = Math.max(0, mpv / Math.max(1, c.max.mp) * 100) + '%'; c.hpn.textContent = fmt(hpv);
+        c.sts.innerHTML = ''; (e['s' + s] || []).forEach(function (x) { if (x !== 'charging') c.sts.append(chip(x, 'st', FX_COL[x])); else c.sts.append(chip('gathering', 'st warn')); }); });
+    }
+    function line(e) {
+      var who = name(e.who), hb = e.habit != null && e.who === 'A' ? h('span', { class: 'hb' }, '#' + (e.habit + 1)) : null, t;
+      switch (e.kind) {
+        case 'start': return null;
+        case 'tick': t = who + ' takes ' + fmt(e.dmg) + ' from ' + e.fx; break;
+        case 'lost': t = who + ' loses the turn · ' + e.why; break;
+        case 'broken': t = who + '’s spell is broken'; break;
+        case 'guard': t = who + ' guards · +' + e.mp + ' mana'; break;
+        case 'focus': t = who + ' focuses'; break;
+        case 'charge': t = who + ' gathers ' + e.name + '…'; break;
+        case 'tamed': t = who + ' tames ' + name(e.who === 'A' ? 'B' : 'A') + '!'; break;
+        case 'tameFail': t = who + ' tries to tame · it resists'; break;
+        case 'self': t = who + ' · ' + e.name + (e.heal ? ' · heals ' + fmt(e.heal) : '') + (e.fx && e.fx.length ? ' · ' + e.fx.join(', ') : ''); break;
+        default:
+          t = who + ' · ' + e.name + (e.release ? ' (released)' : '') + (e.terrain ? ' (terrain)' : '') + ' · ' + (e.miss ? (e.dodged ? 'dodged' : 'misses') : fmt(e.dmg) + (e.crit ? ' crit' : '') + (e.hits ? ' ×' + e.hits : '')) +
+            (e.boosted ? ' · terrain' : '') + (e.absorbed ? ' · ' + e.absorbed + ' shielded' : '') + (e.fx && e.fx.length ? ' · ' + e.fx.join(', ') : '') + (e.leech ? ' · drinks ' + e.leech : '');
+      }
+      return h('li', { class: 'ev ' + e.kind + ' w' + e.who + (e.crit ? ' crit' : '') + (e.sovereign ? ' sov' : '') }, hb, t);
+    }
+    function fx(e) {
+      if (!window.FX || e.kind !== 'hit' || e.miss) return;
+      var tgt = cards[e.who === 'A' ? 'B' : 'A'].el, r = tgt.getBoundingClientRect();
+      var hue = { Thermal: 15, Electromagnetic: 50, Kinetic: 30, Chemistry: 100, Antimatter: 290, Healing: 150, Manipulation: 265, Demon: 350 }[e.school];
+      FX.burst(r.left + r.width / 2, r.top + r.height / 3, { n: e.crit ? 90 : 40, power: e.crit ? 520 : 300, hue: hue });
+      tgt.classList.remove('hit'); void tgt.offsetWidth; tgt.classList.add('hit');
+      if (e.sovereign === 'blackhole') { tgt.appendChild(h('span', { class: 'bh' })); tgt.classList.add('sucked'); FX.shake(30); }
+      if (e.sovereign === 'delete') { tgt.classList.add('deleted'); tgt.appendChild(h('span', { class: 'stamp' }, 'DELETED')); }
+      if (e.sovereign === 'steal') { tgt.classList.add('drained'); cards[e.who].el.classList.add('charged'); }
+    }
+    var i = 0, ev = out.events, skip = false;
+    var skipBtn = h('button', { class: 'linkish skip', onclick: function () { skip = true; } }, 'skip ›');
+    wrap.insertBefore(skipBtn, log);
+    (function step() {
+      if (i >= ev.length) { skipBtn.remove(); return opt.onEnd(wrap); }
+      var e = ev[i++]; upd(e); var l = line(e); if (l) log.prepend(l); if (!skip) fx(e);
+      setTimeout(step, skip ? 0 : e.kind === 'start' ? 300 : e.kind === 'tick' ? 260 : 520);
+    })();
   }
-  function fighter(c) {
-    var d = derived(c), bar = h('i'), mpb = h('i'), card = h('div', { class: 'fighter' + (isOwner(c.alias) ? ' sov' : '') + (c.monster ? ' mon ' + c.monster : '') }, sigil(c, 72), h('b', null, c.alias), h('span', null, 'LV ' + fmt(c.level) + (c.monster && c.monster !== 'normal' ? ' · ' + c.monster : '')),
-      h('div', { class: 'hpbar' }, bar), h('div', { class: 'mpbar' }, mpb));
-    return { c: c, d: d, hp: d.hp, mp: d.mp, card: card, bar: bar, mpb: mpb, burn: 0, corrode: 0, stunned: false, buff: 0, used: {} };
+
+  /* ───────────── arena: duels between players' styles ───────────── */
+  async function arena() {
+    var list = (await realm.characters()).filter(function (c) { return c.id !== me.id; }), owner = isOwner(me.alias);
+    return h('section', { class: 'card arena' }, h('h3', null, 'Arena'), h('p', { class: 'note' }, 'Duels pit your fighting style against theirs. Nothing is lost but pride.'),
+      h('ul', { class: 'foes' }, list.length ? list.map(function (c) {
+        guard(c);
+        return h('li', { class: isOwner(c.alias) ? 'sov' : '' }, portrait(c, 48, { round: true, frame: false }), h('div', null, h('b', null, c.alias), h('small', null, 'LV ' + fmt(c.level) + ' · ' + (c.species || '') + ' · ' + c.affinity)),
+          owner ? sel([{ v: '', t: 'gift…' }, { v: 'godly', t: 'a godly gift' }, { v: 'eden', t: 'Blessing of Eden' }], '', async function (v) {
+            if (!v) return; try { await realm.gift(c.id, v); toast('Gift given to ' + c.alias + '.'); } catch (x) { toast(x.message, 'bad'); } }) : null,
+          h('button', { class: 'btn', onclick: function () { duel(c); } }, 'Duel'));
+      }) : h('li', { class: 'empty' }, 'No one else has arrived yet.')));
   }
   function duel(foe) {
-    battle(foe, {
-      step: 750,
-      onEnd: async function (win, A, say, wrap) {
-        var gain = win ? 30 + foe.level * 5 : 8;
-        var m = Object.assign({}, me.masteries || {});
-        Object.keys(A.used).forEach(function (k) { m = gainMastery({ masteries: m, species: me.species }, k, A.used[k]); });
-        try { me = await realm.save(me, { xp: me.xp + (isOwner(me.alias) ? 0 : gain), wins: me.wins + (win ? 1 : 0), losses: me.losses + (win ? 0 : 1), masteries: isOwner(me.alias) ? me.masteries : m }); } catch (x) {}
-        say(win ? 'Victory · +' + gain + ' xp' : 'Defeat · +' + gain + ' xp', win ? 'win' : 'lose');
-        wrap.append(h('div', { class: 'after' }, h('button', { class: 'gold', onclick: function () { duel(foe); } }, 'Again'), h('button', { class: 'linkish', onclick: function () { show('arena'); } }, '← arena')));
-      }
-    });
+    var out = SYS.fight(JSON.parse(JSON.stringify(me)), JSON.parse(JSON.stringify(foe)), { terrain: 'city' });
+    playback(me, foe, out, { terrain: 'city', onEnd: async function (wrap) {
+      var win = out.result === 'win', gain = win ? 30 + foe.level * 5 : 8;
+      if (!isOwner(me.alias)) SYS.addXp(me, gain);
+      var m = Object.assign({}, me.masteries || {}); Object.keys(out.A.schoolUse).forEach(function (s) { m[s] = Math.min(10000, (m[s] || 0) + out.A.schoolUse[s]); }); me.masteries = m;
+      await save({ xp: me.xp, kit: me.kit, masteries: me.masteries, wins: me.wins + (win ? 1 : 0), losses: me.losses + (win ? 0 : 1) });
+      wrap.append(h('div', { class: 'after ' + (win ? 'won' : 'lost') }, h('b', null, win ? 'Victory' : 'Defeat'), h('span', null, '+' + gain + ' xp'),
+        h('button', { class: 'btn', onclick: function () { duel(foe); } }, 'Again'), h('button', { class: 'linkish', onclick: function () { show('arena'); } }, '← arena')));
+    } });
   }
-  function battle(foe, opt) {
-    var A = fighter(me), B = fighter(foe), log = h('ol', { class: 'blog' });
-    var stage = h('div', { class: 'duel' }, A.card, h('span', { class: 'vs' }, 'VS'), B.card);
-    var wrap = h('section', { class: 'panel duelwrap' }, stage, log);
-    mount(wrap);
-    var turn = 0, over = false;
-    function upd(f) { f.bar.style.width = Math.max(0, f.hp / f.d.hp * 100) + '%'; f.mpb.style.width = Math.max(0, f.mp / Math.max(1, f.d.mp) * 100) + '%'; }
-    function say(t, cls) { log.prepend(h('li', { class: cls || '' }, t)); }
-    function center(el) { var r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }
-    function special(kind, atk, def) {
-      var p = center(def.card);
-      if (kind === 'blackhole') { var bh = h('span', { class: 'bh' }); def.card.appendChild(bh); def.card.classList.add('sucked'); if (window.FX) FX.shake(30); }
-      else if (kind === 'delete') { def.card.classList.add('deleted'); def.card.appendChild(h('span', { class: 'stamp' }, 'DELETED')); }
-      else if (kind === 'steal') { def.card.classList.add('drained'); atk.card.classList.add('charged'); }
-      if (window.FX) FX.burst(p[0], p[1], { n: kind === 'manifest' ? 400 : 220, power: kind === 'manifest' ? 1300 : 800 });
+
+  /* ───────────── hunting on the map ───────────── */
+  function rnd(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+  function spawn(z) {
+    var roll = Math.random(), type = roll < 0.06 ? 'micro' : roll < 0.06 + z.boss ? 'boss' : 'normal';
+    var pool = z.monsters.filter(function (m) { return m.type === type; });
+    if (!pool.length) { type = 'normal'; pool = z.monsters.filter(function (m) { return m.type === 'normal'; }); }
+    var m = pool[(Math.random() * pool.length) | 0];
+    var L = isOwner(me.alias) ? z.lv[1] : me.level, M = Math.max(z.lv[0], Math.min(z.lv[1], L + rnd(-2, 3)));
+    return SYS.monster(m, M, type, world.count);
+  }
+  var HUNT_COOL = 12000;
+  function hunt(z) {
+    var mon = spawn(z), terrain = D.zoneTerrain[z.id];
+    var out = SYS.fight(JSON.parse(JSON.stringify(me)), mon, { terrain: terrain });
+    playback(me, mon, out, { terrain: terrain, onEnd: async function (wrap) {
+      var owner = isOwner(me.alias), before = me.level, r = owner ? { xp: 0 } : SYS.afterHunt(me, out, mon);
+      me.kit.prof = Object.assign(me.kit.prof || {}, out.A.prof);
+      var lost = out.result === 'lose';
+      await save({ xp: me.xp, kit: me.kit, masteries: me.masteries, manicules: (me.manicules || 0) + (lost ? 0 : Math.round(4 + mon.level * 1.2)), last_venture: new Date(Date.now() + (lost ? 30000 : 0)).toISOString() });
+      var lines = [];
+      if (out.result === 'tamed') lines.push('Tamed the ' + mon.alias + '. It follows you now.');
+      if (!lost) { lines.push('+' + fmt(r.xp) + ' xp'); if (r.mats) lines.push('+' + r.mats + ' ' + r.mat); if (r.ups && r.ups.length) lines.push(r.ups.length + ' skill level' + (r.ups.length > 1 ? 's' : '') + ' up'); if (r.capped) lines.push('XP sealed at the bottleneck'); }
+      else lines.push('You fall back to the trail, wounded. Rest 30 seconds.');
+      if (me.level > before) { lines.push('LEVEL ' + me.level); if (window.FX) FX.burst(innerWidth / 2, innerHeight / 3, { n: 420, power: 1200, hue: 50 }); }
+      wrap.append(h('div', { class: 'after ' + (lost ? 'lost' : 'won') }, h('b', null, lost ? 'Defeat' : out.result === 'tamed' ? 'Tamed' : 'Victory'), h('span', null, lines.join(' · ')),
+        h('button', { class: 'btn', onclick: function () { show('map', z.id); } }, '← map')));
+    } });
+  }
+
+  /* ───────────── training ground: a timing drill ───────────── */
+  var TRAIN_COOL = 8000, lastTrain = 0;
+  function drill(skillId) {
+    var s = SYS.skills(me).filter(function (x) { return x.id === skillId; })[0]; if (!s) return;
+    var reps = 5, done = 0, scores = [], ring = h('div', { class: 'ring' }), target = h('div', { class: 'target' }), info = h('p', { class: 'note' }, 'Tap, click or press space when the ring meets the circle.'), res = h('div', { class: 'drill-res' });
+    var arena = h('div', { class: 'drill', style: { '--c': (SCH[s.school] || {}).c || '#ffc53d' } }, target, ring);
+    var box = h('section', { class: 'card drillcard' }, h('div', { class: 'cardhead' }, h('h3', null, 'Training · ' + s.name), chip('LV ' + s.lv)), info, arena, res);
+    mount(h('div', null, box));
+    var t0 = performance.now(), period = Math.max(700, 1300 - s.lv * 6), raf, live = true;
+    function scale(now) { var p = ((now - t0) % period) / period; return 2.6 - 2.4 * p; }
+    function frame(now) { if (!live) return; ring.style.transform = 'translate(-50%,-50%) scale(' + scale(now) + ')'; raf = requestAnimationFrame(frame); }
+    raf = requestAnimationFrame(frame);
+    function hit() {
+      if (!live) return;
+      var sc = scale(performance.now()), acc = Math.max(0, 1 - Math.abs(sc - 1) / .6);
+      scores.push(acc); done++;
+      arena.classList.remove('good', 'meh', 'miss'); void arena.offsetWidth; arena.classList.add(acc > .8 ? 'good' : acc > .4 ? 'meh' : 'miss');
+      res.textContent = scores.map(function (x) { return x > .8 ? '◆' : x > .4 ? '◇' : '·'; }).join(' ');
+      if (done >= reps) finish();
     }
-    function act(atk, def) {
-      if (atk.burn > 0) { var bd = Math.round(atk.d.hp * 0.04); atk.hp -= bd; atk.burn--; say(atk.c.alias + ' burns · ' + fmt(bd)); }
-      if (atk.stunned) { atk.stunned = false; say(atk.c.alias + '’s soul is locked · turn lost', 'dim'); upd(A); upd(B); return; }
-      var usable = atk.c.skills.filter(function (s) { return s.cost <= atk.mp; });
-      var s;
-      s = usable.length ? usable[Math.floor(Math.random() * usable.length)] : { name: 'Strike', power: 8, cost: 0, kind: 'basic' };
-      atk.mp -= s.cost;
-      var eff = s.sovereign ? s.kind : ((SCH[s.school] || {}).effect || 'none');
-      if (s.school) atk.used[s.school] = (atk.used[s.school] || 0) + 1;
-      var stat = Math.max(atk.d.str * (atk.buff ? 1.5 : 1), atk.d.int);
-      if (atk.buff) atk.buff--;
-      var mul = s.school ? mastMul(atk.c, s.school) : 1;
-      if (eff === 'heal') {
-        var heal = Math.round(s.power * mul * (1 + atk.d.int / 50));
-        atk.hp = Math.min(atk.d.hp, atk.hp + heal);
-        say(atk.c.alias + ' · ' + s.name + ' · heals ' + fmt(heal)); upd(A); upd(B); return;
-      }
-      var defence = def.corrode > 0 ? 0 : def.d.agi / 4;
-      var dmg = Math.round(s.power * mul * (1 + stat / 50) * (0.85 + Math.random() * 0.3) - defence);
-      var critChance = atk.d.agi / 400 + (eff === 'crit' ? 0.15 : 0);
-      var crit = Math.random() < critChance; if (crit) dmg = Math.round(dmg * 1.6);
-      if (eff === 'swift') dmg = Math.round(dmg * 1.1);
-      if (eff === 'annihilate') dmg = Math.round(dmg * 1.25);
-      dmg = Math.max(1, dmg);
-      var note = '';
-      if (eff === 'burn') { def.burn = 2; note = ' · burning'; }
-      if (eff === 'corrode') { def.corrode = 2; note = ' · corroded'; }
-      if (eff === 'interrupt' && Math.random() < 0.35) { def.stunned = true; note = ' · soul locked'; }
-      if (eff === 'soulcost') { var sc = Math.round(atk.d.hp * 0.08); atk.hp -= sc; note = ' · the demon feeds (' + fmt(sc) + ')'; }
-      if (def.corrode > 0) def.corrode--;
-      if (s.sovereign) { special(s.kind, atk, def); dmg = Math.max(dmg, def.hp); }
-      else if (window.FX) { var p = center(def.card); FX.burst(p[0], p[1], { n: 50, power: 300, hue: 40 }); }
-      def.hp -= dmg; atk.card.classList.add('hit'); setTimeout(function () { atk.card.classList.remove('hit'); }, 300);
-      say(atk.c.alias + ' · ' + s.name + ' · ' + fmt(dmg) + (crit ? ' crit' : '') + note, s.sovereign ? 'sov' : '');
-      upd(A); upd(B);
+    function key(e) { if (e.code === 'Space') { e.preventDefault(); hit(); } }
+    arena.addEventListener('pointerdown', hit); addEventListener('keydown', key);
+    async function finish() {
+      live = false; cancelAnimationFrame(raf); removeEventListener('keydown', key);
+      var acc = scores.reduce(function (a, b) { return a + b; }, 0) / scores.length;
+      var r = SYS.train(me, skillId, acc); lastTrain = Date.now();
+      await saveKit();
+      box.append(h('div', { class: 'after won' }, h('b', null, Math.round(acc * 100) + '% clean'),
+        h('span', null, s.name + ' LV ' + r.lv + (r.skillUps ? ' (+' + r.skillUps + ')' : '') + ' · +' + fmt(r.xp) + ' xp' + (r.capped ? ' · sealed at the bottleneck' : '') + (me.kit.trained === D.studentAt ? ' · the monks take notice' : '')),
+        h('button', { class: 'btn', onclick: function () { show('map', 'city'); } }, '← City')));
     }
-    async function end(win) {
-      over = true;
-      await opt.onEnd(win, A, say, wrap);
-      if (win && window.FX) FX.burst(innerWidth / 2, innerHeight / 3, { n: 300, power: 1000 });
-    }
-    upd(A); upd(B);
-    (function step() {
-      if (over) return;
-      var first = A.d.agi >= B.d.agi ? [A, B] : [B, A];
-      var atk = first[turn % 2], def = first[(turn + 1) % 2];
-      act(atk, def); turn++;
-      if (B.hp <= 0) return end(true);
-      if (A.hp <= 0) return end(false);
-      if (turn > 40) return end(A.hp / A.d.hp >= B.hp / B.d.hp);
-      setTimeout(step, opt.step || 750);
-    })();
   }
 
   /* ───────────── map: the City of Monks and its forest ───────────── */
@@ -697,43 +967,6 @@
   }
 
   var here = 'city';
-  function rnd(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
-  function spawn(z) {
-    var roll = Math.random(), type = roll < 0.06 ? 'micro' : roll < 0.06 + z.boss ? 'boss' : 'normal';
-    var pool = z.monsters.filter(function (m) { return m.type === type; });
-    if (!pool.length) { type = 'normal'; pool = z.monsters.filter(function (m) { return m.type === 'normal'; }); }
-    var m = pool[(Math.random() * pool.length) | 0];
-    var L = isOwner(me.alias) ? z.lv[1] : me.level, M = Math.max(z.lv[0], Math.min(z.lv[1], L + rnd(-2, 3)));
-    // Tuned by simulation: at equal level a normal unit is won ~90% of the time, a boss ~50% early and ~15% by level 60.
-    var dm = type === 'boss' ? { hp: 1.3, mp: 1, str: 1.04, int: 1.04, agi: 1.02 } : type === 'micro' ? { hp: .25, mp: .5, str: .4, int: .4, agi: 1.2 } : { hp: 1.05, mp: 1, str: .92, int: .92, agi: .95 };
-    var storm = 1 + 0.1 * (world.count || 0); for (var k in dm) dm[k] *= storm;
-    var pw = type === 'boss' ? [20, 32] : type === 'micro' ? [4, 4] : [15, 25];
-    return { id: 'mon', alias: m.name, level: M, stats: { hp: 100, mp: 40, str: 13, int: 13, agi: 13 }, dm: dm, affinity: m.school, glyph: m.g, col: m.c, monster: type, masteries: {}, wins: 0, losses: 0,
-      skills: m.moves.map(function (mv, i) { return { name: mv[0], power: pw[Math.min(i, 1)], cost: 0, kind: 'basic', school: m.school }; }) };
-  }
-  function hunt(z) {
-    var foe = spawn(z);
-    battle(foe, {
-      step: 520,
-      onEnd: async function (win, A, say, wrap) {
-        var owner = isOwner(me.alias), patch = { last_venture: new Date(Date.now() + (win ? 0 : 30000)).toISOString() }, before = me.level;
-        var m = Object.assign({}, me.masteries || {});
-        Object.keys(A.used).forEach(function (k) { m = gainMastery({ masteries: m, species: me.species }, k, A.used[k]); });
-        var gx = 0, gm = 0, gp = 0;
-        if (win && !owner) {
-          gx = huntXp(me, foe.level, foe.monster);
-          gm = Math.round((4 + foe.level * 1.5) * (foe.monster === 'boss' ? 5 : foe.monster === 'micro' ? .2 : 1));
-          gp = foe.monster === 'boss' && Math.random() < .25 ? 1 : 0;
-          Object.assign(patch, { xp: me.xp + gx, manicules: (me.manicules || 0) + gm, prana: (me.prana || 0) + gp, masteries: m });
-        } else if (!owner) patch.masteries = m;
-        try { me = await realm.save(me, patch); } catch (x) { say(x.message, 'dim'); }
-        if (win) say('Victory · +' + fmt(gx) + ' xp · +' + fmt(gm) + ' manicules' + (gp ? ' · +1 prana' : '') + (me.level > before ? ' · LEVEL ' + me.level : ''), 'win');
-        else say('You fall back to the trail, wounded · rest 30s', 'lose');
-        if (me.level > before && window.FX) FX.burst(innerWidth / 2, innerHeight / 3, { n: 420, power: 1200, hue: 50 });
-        wrap.append(h('div', { class: 'after' }, h('button', { class: 'gold', onclick: function () { show('map', z.id); } }, '← map')));
-      }
-    });
-  }
   function mapView(zid) {
     if (zid) here = zid;
     var Z = {}; D.region.zones.forEach(function (z) { Z[z.id] = z; });
@@ -753,26 +986,35 @@
       var you = wrap.querySelector('#you'); you.setAttribute('transform', 'translate(' + p[0] + ' ' + (id === 'city' ? 300 : p[1] - 26) + ')');
       side.innerHTML = '';
       if (z.safe) {
-        var k = D.region.king;
-        side.append(h('h2', null, z.name),
-          h('div', { class: 'king' }, h('span', { class: 'kg' }, '🐉'), h('div', null, h('b', null, k.name), h('span', null, k.title))));
+        var k = D.region.king, sks = SYS.skills(me).filter(function (s) { return !s.sovereign; }), pickS = sks[0] && sks[0].id;
+        var wait = Math.max(0, TRAIN_COOL - (Date.now() - lastTrain));
+        var tb = h('button', { class: 'btn', disabled: !sks.length || wait > 0, onclick: function () { drill(pickS); } }, 'Train');
+        if (wait > 0) setTimeout(function () { tb.disabled = false; }, wait);
+        side.append(h('h2', null, z.name), chip(D.terrain.city.name, 'terr'),
+          h('div', { class: 'king' }, h('span', { class: 'kg' }, '🐉'), h('div', null, h('b', null, k.name), h('span', null, k.title))),
+          owner ? null : h('div', { class: 'train' }, h('h3', null, 'Training ground'), h('p', { class: 'note' }, 'Drill a skill to raise its level. ' + me.kit.trained + ' sessions so far.'),
+            sks.length ? sel(sks.map(function (s) { return { v: s.id, t: s.name + ' · LV ' + s.lv }; }), pickS, function (v) { pickS = v; }) : null, tb),
+          owner ? null : h('button', { class: 'btn ghost', onclick: function () { sub.sheet = 'wardrobe'; show('sheet'); } }, 'Wardrobe'));
         return;
       }
-      var left = me.last_venture ? new Date(me.last_venture) - Date.now() + 15000 : 0;
-      var hb = h('button', { class: 'gold', onclick: function () { hunt(z); } }, 'Hunt');
+      var left = me.last_venture ? new Date(me.last_venture) - Date.now() + HUNT_COOL : 0;
+      var hb = h('button', { class: 'btn big', onclick: function () { hunt(z); } }, 'Hunt');
       if (left > 0) { hb.disabled = true; setTimeout(function () { hb.disabled = false; }, left); }
-      var dg = danger(z);
-      side.append(h('h2', null, z.name), h('p', { class: 'zlv' }, 'lv ' + z.lv[0] + '–' + z.lv[1], dg ? h('span', { class: 'dg ' + dg.split(' ')[0] }, dg) : null),
+      var dg = danger(z), terr = D.terrain[D.zoneTerrain[z.id]];
+      side.append(h('h2', null, z.name), h('div', { class: 'zlv' }, chip('lv ' + z.lv[0] + '–' + z.lv[1]), chip(terr.name, 'terr'), dg ? chip(dg, 'dg ' + dg.split(' ')[0]) : null),
+        terr.boost ? h('p', { class: 'note' }, 'Here ' + Object.keys(terr.boost).map(function (s) { return s + ' +' + Math.round(terr.boost[s] * 100) + '%'; }).join(', ') + (terr.spread ? '; ' + terr.spread + ' spreads' : '') + '.') : null,
         h('ul', { class: 'mons' }, z.monsters.map(function (m) {
-          return h('li', { class: m.type }, h('span', { class: 'mg', style: { '--c': m.c } }, m.g), h('b', null, m.name), h('span', { class: 'mt' }, m.type));
+          var kills = (me.kit.kills || {})[m.name] || 0;
+          return h('li', { class: m.type }, h('span', { class: 'mg' }, m.g), h('b', null, m.name), h('span', { class: 'mt' }, m.type + (kills ? ' · ' + kills + ' slain' : '')));
         })), hb);
     }
     wrap.addEventListener('click', function (e) { var g = e.target.closest('.zone'); if (g) pick(g.dataset.z); });
     wrap.addEventListener('keydown', function (e) { var g = e.target.closest('.zone'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(g.dataset.z); } });
-    var box = h('section', { class: 'panel mappanel' }, h('div', { class: 'maphead' }, h('h2', null, D.region.name), h('span', { class: 'mapsub' }, 'storms ' + (world.count || 0))), h('div', { class: 'maprow' }, wrap, side));
+    var box = h('section', { class: 'card mappanel' }, h('div', { class: 'cardhead' }, h('h3', null, D.region.name), chip('storms ' + (world.count || 0))), h('div', { class: 'maprow' }, wrap, side));
     setTimeout(function () { pick(here); }, 0);
     return box;
   }
+
 
   /* ───────────── common room: players meet, walk and talk (nothing is stored) ───────────── */
   var roomOff = null;
@@ -822,6 +1064,7 @@
     o.push('</svg>');
     return o.join('');
   }
+  function petGlyph(name) { var g = '✦'; D.region.zones.forEach(function (z) { (z.monsters || []).forEach(function (m) { if (m.name === name) g = m.g; }); }); return g; }
   function commonRoom() {
     var stage = h('div', { class: 'room-stage' }); stage.innerHTML = roomSvg();
     var layer = h('div', { class: 'room-layer' }); stage.appendChild(layer);
@@ -831,8 +1074,8 @@
     function avatar(p) {
       var a = people[p.id];
       if (!a) {
-        var c = { alias: p.alias, affinity: p.affinity };
-        a = people[p.id] = { el: h('div', { class: 'avatar' + (p.id === me.id ? ' me' : '') + (isOwner(p.alias) ? ' sov' : '') }, h('span', { class: 'bub' }), sigil(c, 46), h('b', null, p.alias), h('small', null, 'LV ' + fmt(p.level || 1))) };
+        var c = { alias: p.alias, affinity: p.affinity, species: p.species, kit: { look: p.look && typeof p.look === 'object' ? p.look : null } };
+        a = people[p.id] = { el: h('div', { class: 'avatar' + (p.id === me.id ? ' me' : '') + (isOwner(p.alias) ? ' sov' : '') }, h('span', { class: 'bub' }), portrait(c, 50, { round: true }), p.pet ? h('span', { class: 'pet', title: p.pet }, petGlyph(p.pet)) : null, h('b', null, p.alias), h('small', null, 'LV ' + fmt(p.level || 1))) };
         layer.appendChild(a.el);
       }
       a.el.style.left = p.x + '%'; a.el.style.top = p.y + '%'; a.el.style.zIndex = Math.round(p.y);
@@ -884,11 +1127,22 @@
   async function show(t, arg) {
     if (roomOff) roomOff();
     tab = t;
-    var nav = h('nav', { class: 'ely-tabs' }, [['sheet', 'Character'], ['map', 'Map'], ['room', 'Common room'], ['codex', 'Codex'], ['guild', 'Guild'], ['roster', 'Roster'], ['arena', 'Arena']].map(function (x) {
+    var nav = h('nav', { class: 'ely-tabs' }, [['sheet', 'Character'], ['magic', 'Magic'], ['style', 'Style'], ['map', 'Map'], ['room', 'Common room'], ['arena', 'Arena'], ['guild', 'Guild'], ['roster', 'Roster'], ['codex', 'Codex']].filter(function (x) { return !isOwner(me.alias) || (x[0] !== 'magic' && x[0] !== 'style'); }).map(function (x) {
       return h('button', { class: tab === x[0] ? 'on' : '', onclick: function () { show(x[0]); } }, x[1]);
     }));
-    var body = t === 'sheet' ? sheet() : t === 'map' ? mapView(arg) : t === 'room' ? commonRoom() : t === 'codex' ? codex() : t === 'guild' ? await guild(arg) : t === 'roster' ? await roster() : await arena();
+    if (t === 'sheet') await refreshTitles();
+    var body = t === 'sheet' ? sheet() : t === 'magic' ? magic() : t === 'style' ? styleView() : t === 'map' ? mapView(arg) : t === 'room' ? commonRoom() : t === 'codex' ? codex() : t === 'guild' ? await guild(arg) : t === 'roster' ? await roster() : await arena();
     mount(h('div', null, nav, body));
+  }
+  var titlesAt = 0;
+  async function refreshTitles() { // titles are measured against everyone, so refresh now and then
+    if (!me || isOwner(me.alias) || Date.now() - titlesAt < 60000) return;
+    titlesAt = Date.now();
+    try {
+      var roster = (await realm.characters()).map(function (c) { return guard(c); });
+      var k = SYS.kit(me), t = SYS.titles(me, roster), ids = function (a) { return a.map(function (x) { return x.id; }).sort().join('|'); };
+      if (ids(t) !== ids(k.titles)) { t.forEach(function (x) { if (k.everTitles.indexOf(x.id) < 0) k.everTitles.push(x.id); }); k.titles = t; await saveKit(); }
+    } catch (e) {}
   }
   var gateMap = null;
   function atGate(on) {

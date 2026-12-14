@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   {% include head.html %}
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=Manrope:wght@300;400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;800;900&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ '/assets/css/elysium.css' | relative_url }}">
 </head>
 <body class="elysium">
@@ -34,7 +34,8 @@
     window.ELY = {
       url: {{ site.supabase_url | jsonify }},
       key: {{ site.supabase_anon_key | jsonify }},
-      home: {{ '/' | relative_url | jsonify }}
+      home: {{ '/' | relative_url | jsonify }},
+      judge: {{ site.elysium_judge | default: '' | jsonify }}
     };
   </script>
   {% if site.supabase_url != "" and site.supabase_anon_key != "" %}
@@ -44,6 +45,9 @@
   <script src="{{ '/assets/js/fx.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/void.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium-data.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/js/elysium-content.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/js/elysium-sys.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/js/elysium-look.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium.js' | relative_url }}" defer></script>
 </body>
 </html>

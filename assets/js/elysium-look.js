@@ -1,0 +1,104 @@
+/* Elysium portraits: flat colour, ink outlines, a heraldic banner behind. Returns SVG strings. */
+(function (root) {
+  'use strict';
+  var D = root.ELY_DATA, INK = '#1b1b2f';
+  function hash(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function pick(a, n) { return a[n % a.length]; }
+  function shade(hex, k) { // k<1 darker, >1 lighter
+    var n = parseInt(hex.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
+    var f = function (x) { return Math.max(0, Math.min(255, Math.round(k < 1 ? x * k : x + (255 - x) * (k - 1)))); };
+    return '#' + ((1 << 24) + (f(r) << 16) + (f(g) << 8) + f(b)).toString(16).slice(1);
+  }
+  var HAIRC = ['#1b1b2f', '#3d2a1e', '#6b4226', '#a0522d', '#d9a441', '#f3e3b3', '#c8c8d8', '#ffffff', '#ff6b3d', '#7a5cff', '#19b48a', '#ff6bd6'];
+  var EYEC = ['#3d2a1e', '#4fb3ff', '#19b48a', '#8a5a3a', '#7a5cff', '#ffc53d', '#ff4b2b', '#1b1b2f'];
+  function auto(alias, species) {
+    var h = hash(String(alias).toLowerCase()), sk = (D.look.skin[species] || []).concat(D.look.skin.common);
+    return { skin: pick(sk, h), hair: pick(D.look.hair, h >>> 4), hairCol: pick(HAIRC, h >>> 8), eyes: pick(D.look.eyes.slice(0, 5), h >>> 12), eyeCol: pick(EYEC, h >>> 15),
+      outfit: pick(['monk', 'coat', 'scholar', 'leather'], h >>> 18), outCol: pick(D.look.allColours, h >>> 20), trim: pick(['#ffc53d', '#ffffff', '#1b1b2f', '#ff4b2b'], h >>> 23),
+      mark: 'none', acc: 'none', ban: pick(D.look.banner, h >>> 25), banA: pick(['#2f4bff', '#ff4b2b', '#19b48a', '#7a5cff', '#ffc53d'], h >>> 27), banB: '#fffaf0' };
+  }
+  function banner(L, id) {
+    var a = L.banA, b = L.banB, s = '<rect width="100" height="120" fill="' + a + '"/>';
+    if (L.ban === 'stripes') for (var i = -4; i < 8; i++) s += '<path d="M' + (i * 26) + ' 120L' + (i * 26 + 60) + ' 0h13L' + (i * 26 + 13) + ' 120z" fill="' + b + '" opacity=".9"/>';
+    else if (L.ban === 'chevron') s += '<path d="M0 70L50 30L100 70V96L50 56L0 96z" fill="' + b + '"/>';
+    else if (L.ban === 'quarters') s += '<path d="M50 0H100V60H50zM0 60H50V120H0z" fill="' + b + '"/>';
+    else if (L.ban === 'bend') s += '<path d="M0 30L70 0H100L0 60z" fill="' + b + '"/><path d="M0 90L100 40V70L0 120z" fill="' + b + '" opacity=".55"/>';
+    return s;
+  }
+  function svg(look, species, o) {
+    o = o || {};
+    var L = look || auto(o.alias || 'x', species), sp = species || 'Human', st = 'stroke="' + INK + '" stroke-width="1.8" stroke-linejoin="round"';
+    var wide = sp === 'Giant' ? 1.15 : sp === 'Elf-kin' ? .92 : 1, hx = 18 * wide, skin = L.skin, skinD = shade(skin, .82), hc = L.hairCol, out = L.outCol, trim = L.trim;
+    var id = 'p' + hash(JSON.stringify(L) + sp + (o.alias || '')) % 1e8;
+    var s = ['<svg viewBox="0 0 100 120" ' + (o.size ? 'width="' + o.size + '" height="' + Math.round(o.size * 1.2) + '" ' : '') + 'class="portrait" aria-hidden="true"><defs><clipPath id="' + id + '"><rect width="100" height="120" rx="' + (o.round ? 50 : 6) + '"/></clipPath></defs><g clip-path="url(#' + id + ')">'];
+    s.push(o.nobanner ? '' : banner(L, id));
+    // hair behind
+    if (L.hair === 'long') s.push('<path d="M' + (50 - hx - 4) + ' 46Q50 10 ' + (50 + hx + 4) + ' 46V96H' + (50 - hx - 4) + 'z" fill="' + hc + '" ' + st + '/>');
+    if (L.hair === 'braids') s.push('<path d="M' + (50 - hx - 2) + ' 50v40l-5 8l5 6l5-6l-5-8M' + (50 + hx + 2) + ' 50v40l-5 8l5 6l5-6l-5-8" fill="' + hc + '" ' + st + '/>');
+    if (L.hair === 'hood') s.push('<path d="M' + (50 - hx - 10) + ' 100Q' + (50 - hx - 14) + ' 22 50 18T' + (50 + hx + 10) + ' 100z" fill="' + shade(out, .85) + '" ' + st + '/>');
+    if (L.hair === 'coils') s.push('<circle cx="50" cy="40" r="' + (hx + 12) + '" fill="' + hc + '" ' + st + '/>');
+    // body + outfit
+    var bw = 38 * wide;
+    s.push('<path d="M' + (50 - bw) + ' 124Q' + (50 - bw) + ' 86 50 82T' + (50 + bw) + ' 124z" fill="' + out + '" ' + st + '/>');
+    var o2 = L.outfit;
+    if (o2 === 'monk') s.push('<path d="M38 84L50 106L62 84" fill="none" ' + st + '/><path d="M' + (50 - bw + 4) + ' 112H' + (50 + bw - 4) + '" stroke="' + trim + '" stroke-width="5"/>');
+    if (o2 === 'coat') s.push('<path d="M40 84L50 96L60 84L64 92L50 108L36 92z" fill="' + trim + '" ' + st + '/><circle cx="50" cy="112" r="2" fill="' + INK + '"/><circle cx="50" cy="119" r="2" fill="' + INK + '"/>');
+    if (o2 === 'scholar') s.push('<path d="M36 86Q50 96 64 86L62 80Q50 88 38 80z" fill="' + trim + '" ' + st + '/><path d="M50 96V124" ' + st + '/>');
+    if (o2 === 'leather') s.push('<path d="M' + (50 - bw + 6) + ' 96L' + (50 + bw - 10) + ' 124M' + (50 + bw - 6) + ' 96L' + (50 - bw + 10) + ' 124" stroke="' + shade(out, .6) + '" stroke-width="5"/><circle cx="50" cy="110" r="3" fill="' + trim + '" ' + st + '/>');
+    if (o2 === 'pelt') s.push('<path d="M' + (50 - bw - 2) + ' 100l6-10l4 8l5-12l5 10l5-11l5 10l5-11l5 10l5-12l4 8l6-10l4 12" fill="#8a7a6a" ' + st + '/>');
+    if (o2 === 'bark') s.push('<path d="M' + (50 - bw + 4) + ' 98h' + (bw * 2 - 8) + 'M' + (50 - bw + 2) + ' 110h' + (bw * 2 - 4) + 'M44 86v38M56 86v38" stroke="' + shade(out, .55) + '" stroke-width="2.5"/>');
+    if (o2 === 'scale' || o2 === 'wyvern') for (var r = 0; r < 3; r++) for (var c = -3; c <= 3; c++) s.push('<path d="M' + (50 + c * 10 - 5 + (r % 2) * 5) + ' ' + (96 + r * 9) + 'q5 7 10 0" fill="none" stroke="' + shade(out, .6) + '" stroke-width="1.6"/>');
+    if (o2 === 'wyvern') s.push('<path d="M' + (50 - bw) + ' 96l-6-14l12 8l-2-16l10 14M' + (50 + bw) + ' 96l6-14l-12 8l2-16l-10 14" fill="' + trim + '" ' + st + '/>');
+    // neck
+    s.push('<path d="M43 70V86Q50 90 57 86V70z" fill="' + skinD + '" ' + st + '/>');
+    // ears / fins
+    if (sp === 'Elf-kin') s.push('<path d="M' + (50 - hx + 2) + ' 52L' + (50 - hx - 14) + ' 36L' + (50 - hx + 1) + ' 60zM' + (50 + hx - 2) + ' 52L' + (50 + hx + 14) + ' 36L' + (50 + hx - 1) + ' 60z" fill="' + skin + '" ' + st + '/>');
+    else if (sp === 'Mer-folk') s.push('<path d="M' + (50 - hx + 2) + ' 46l-14-6l4 8l-6 2l6 4l-5 5l15-3zM' + (50 + hx - 2) + ' 46l14-6l-4 8l6 2l-6 4l5 5l-15-3z" fill="' + shade(skin, .75) + '" ' + st + '/>');
+    else s.push('<ellipse cx="' + (50 - hx) + '" cy="55" rx="' + (sp === 'Giant' ? 6 : 4.5) + '" ry="6.5" fill="' + skin + '" ' + st + '/><ellipse cx="' + (50 + hx) + '" cy="55" rx="' + (sp === 'Giant' ? 6 : 4.5) + '" ry="6.5" fill="' + skin + '" ' + st + '/>');
+    // head + flat shadow band (Sable-like)
+    var jaw = sp === 'Giant' ? 'M' + (50 - hx) + ' 44Q' + (50 - hx) + ' 76 50 76T' + (50 + hx) + ' 44Q' + (50 + hx) + ' 28 50 28T' + (50 - hx) + ' 44z' : null;
+    s.push(jaw ? '<path d="' + jaw + '" fill="' + skin + '" ' + st + '/>' : '<ellipse cx="50" cy="52" rx="' + hx + '" ry="' + (sp === 'Elf-kin' ? 23 : 21) + '" fill="' + skin + '" ' + st + '/>');
+    s.push('<path d="M' + (50 + hx * .35) + ' 33Q' + (50 + hx + 1) + ' 46 ' + (50 + hx * .55) + ' 68Q' + (50 + hx * .9) + ' 50 ' + (50 + hx * .35) + ' 33z" fill="' + skinD + '" opacity=".75"/>');
+    if (sp === 'Mer-folk') s.push('<path d="M' + (50 - hx + 4) + ' 62l4-2m-4 6l4-2M' + (50 + hx - 4) + ' 62l-4-2m4 6l-4-2" stroke="' + INK + '" stroke-width="1.2"/>');
+    // eyes
+    var ey = 52, ec = L.eyeCol, E = L.eyes;
+    [-1, 1].forEach(function (d) {
+      var x = 50 + d * 7.5;
+      if (E === 'round') s.push('<circle cx="' + x + '" cy="' + ey + '" r="3.6" fill="#fff" ' + st + '/><circle cx="' + x + '" cy="' + (ey + .4) + '" r="2" fill="' + ec + '"/>');
+      else if (E === 'almond') s.push('<path d="M' + (x - 4.5) + ' ' + ey + 'Q' + x + ' ' + (ey - 4.5) + ' ' + (x + 4.5) + ' ' + ey + 'Q' + x + ' ' + (ey + 3.5) + ' ' + (x - 4.5) + ' ' + ey + 'z" fill="#fff" ' + st + '/><circle cx="' + x + '" cy="' + ey + '" r="1.9" fill="' + ec + '"/>');
+      else if (E === 'narrow') s.push('<path d="M' + (x - 4.5) + ' ' + ey + 'h9" stroke="' + INK + '" stroke-width="2.4" stroke-linecap="round"/><circle cx="' + (x + d) + '" cy="' + ey + '" r="1.2" fill="' + ec + '"/>');
+      else if (E === 'sleepy') s.push('<path d="M' + (x - 4) + ' ' + (ey + 1) + 'Q' + x + ' ' + (ey + 4) + ' ' + (x + 4) + ' ' + (ey + 1) + '" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/>');
+      else if (E === 'fierce') s.push('<path d="M' + (x - 4.5) + ' ' + (ey - d * 0 - 1) + 'L' + (x + 4.5) + ' ' + (ey + 1) + 'Q' + x + ' ' + (ey + 4) + ' ' + (x - 4.5) + ' ' + (ey - 1) + 'z" fill="#fff" ' + st + '/><circle cx="' + x + '" cy="' + (ey + 1) + '" r="1.7" fill="' + ec + '"/><path d="M' + (x - 5 * d) + ' ' + (ey - 6) + 'L' + (x + 4 * d) + ' ' + (ey - 3.5) + '" stroke="' + INK + '" stroke-width="2.2" stroke-linecap="round"/>');
+      else if (E === 'glow') s.push('<circle cx="' + x + '" cy="' + ey + '" r="5" fill="' + ec + '" opacity=".35"/><circle cx="' + x + '" cy="' + ey + '" r="3" fill="' + shade(ec, 1.6) + '" ' + st + '/>');
+      if (E !== 'fierce') s.push('<path d="M' + (x - 4) + ' ' + (ey - 6.5) + 'Q' + x + ' ' + (ey - 8) + ' ' + (x + 4) + ' ' + (ey - 6.5) + '" fill="none" stroke="' + (L.hair === 'none' ? INK : shade(hc, .7)) + '" stroke-width="1.8" stroke-linecap="round"/>');
+    });
+    s.push('<path d="M50 56v5l-2 1" fill="none" stroke="' + shade(skin, .6) + '" stroke-width="1.4" stroke-linecap="round"/><path d="M45 67Q50 70 55 67" fill="none" stroke="' + INK + '" stroke-width="1.7" stroke-linecap="round"/>');
+    // marks
+    var M = L.mark;
+    if (M === 'freckles') [[40, 60], [43, 62], [57, 62], [60, 60], [41, 63], [59, 63]].forEach(function (p) { s.push('<circle cx="' + p[0] + '" cy="' + p[1] + '" r=".9" fill="' + shade(skin, .55) + '"/>'); });
+    if (M === 'scar') s.push('<path d="M59 44l6 14" stroke="' + shade(skin, .5) + '" stroke-width="1.6"/><path d="M60 48l3-1m-1 4l3-1" stroke="' + shade(skin, .5) + '" stroke-width="1"/>');
+    if (M === 'lines') s.push('<path d="M37 58l5 1m-5 3l5 1M63 58l-5 1m5 3l-5 1" stroke="' + trim + '" stroke-width="1.8" stroke-linecap="round"/>');
+    if (M === 'dots') s.push('<circle cx="50" cy="38" r="1.6" fill="' + trim + '"/><circle cx="46" cy="40" r="1.2" fill="' + trim + '"/><circle cx="54" cy="40" r="1.2" fill="' + trim + '"/>');
+    if (M === 'sigil') s.push('<path d="M50 34l3 5l-3 5l-3-5z" fill="' + shade(L.eyeCol, 1.5) + '" ' + st + ' stroke-width="1"/><circle cx="50" cy="39" r="7" fill="' + L.eyeCol + '" opacity=".18"/>');
+    // hair front
+    var H = L.hair, top = 'M' + (50 - hx - 1) + ' 48';
+    if (H === 'crop') s.push('<path d="' + top + 'Q' + (50 - hx - 2) + ' 26 50 26T' + (50 + hx + 1) + ' 48Q' + (50 + hx - 4) + ' 36 50 36T' + (50 - hx - 1) + ' 48z" fill="' + hc + '" ' + st + '/>');
+    if (H === 'long' || H === 'braids' || H === 'bob') s.push('<path d="' + top + 'Q' + (50 - hx - 3) + ' 24 50 24T' + (50 + hx + 1) + ' 48Q' + (50 + hx - 2) + ' 34 54 34Q46 40 ' + (50 - hx + 4) + ' 40z" fill="' + hc + '" ' + st + '/>');
+    if (H === 'bob') s.push('<path d="M' + (50 - hx - 2) + ' 44V66H' + (50 - hx + 5) + 'V44zM' + (50 + hx + 2) + ' 44V66H' + (50 + hx - 5) + 'V44z" fill="' + hc + '" ' + st + '/>');
+    if (H === 'curls') { for (var k = 0; k < 7; k++) { var a = Math.PI * (1.05 + k * .15); s.push('<circle cx="' + (50 + Math.cos(a) * (hx + 1)).toFixed(1) + '" cy="' + (46 + Math.sin(a) * 20).toFixed(1) + '" r="7" fill="' + hc + '" ' + st + '/>'); } }
+    if (H === 'coils') s.push('<path d="M' + (50 - hx) + ' 44Q50 30 ' + (50 + hx) + ' 44" fill="none" stroke="' + shade(hc, 1.3) + '" stroke-width="1.2" stroke-dasharray="2 3"/>');
+    if (H === 'topknot') s.push('<path d="' + top + 'Q' + (50 - hx) + ' 28 50 28T' + (50 + hx + 1) + ' 48Q' + (50 + hx - 3) + ' 37 50 37T' + (50 - hx - 1) + ' 48z" fill="' + hc + '" ' + st + '/><circle cx="50" cy="22" r="7" fill="' + hc + '" ' + st + '/><path d="M44 27h12" stroke="' + trim + '" stroke-width="3"/>');
+    if (H === 'mohawk') s.push('<path d="M45 46L44 26L48 18L52 18L56 26L55 46z" fill="' + hc + '" ' + st + '/>');
+    if (H === 'hood') s.push('<path d="M' + (50 - hx - 6) + ' 54Q' + (50 - hx - 6) + ' 24 50 22T' + (50 + hx + 6) + ' 54Q' + (50 + hx) + ' 34 50 33T' + (50 - hx - 6) + ' 54z" fill="' + shade(out, .85) + '" ' + st + '/>');
+    // accessories
+    var A = L.acc;
+    if (A === 'circlet') s.push('<path d="M' + (50 - hx + 1) + ' 40Q50 34 ' + (50 + hx - 1) + ' 40" fill="none" stroke="#ffc53d" stroke-width="2.6"/><circle cx="50" cy="36.5" r="2.4" fill="' + L.eyeCol + '" ' + st + ' stroke-width="1"/>');
+    if (A === 'hoops') s.push('<circle cx="' + (50 - hx) + '" cy="64" r="3" fill="none" stroke="#ffc53d" stroke-width="1.8"/><circle cx="' + (50 + hx) + '" cy="64" r="3" fill="none" stroke="#ffc53d" stroke-width="1.8"/>');
+    if (A === 'eyepatch') s.push('<path d="M' + (50 - hx) + ' 44L' + (50 + hx) + ' 50" stroke="' + INK + '" stroke-width="1.5"/><ellipse cx="57.5" cy="52" rx="5.5" ry="5" fill="' + INK + '"/>');
+    if (A === 'flower') s.push('<g transform="translate(' + (50 + hx - 4) + ' 34)"><circle r="3.2" cx="0" cy="-3" fill="#ff9ec4" ' + st + ' stroke-width="1"/><circle r="3.2" cx="3" cy="0" fill="#ff9ec4" ' + st + ' stroke-width="1"/><circle r="3.2" cx="0" cy="3" fill="#ff9ec4" ' + st + ' stroke-width="1"/><circle r="3.2" cx="-3" cy="0" fill="#ff9ec4" ' + st + ' stroke-width="1"/><circle r="1.8" fill="#ffc53d"/></g>');
+    if (A === 'mask') s.push('<path d="M' + (50 - hx + 1) + ' 48Q50 44 ' + (50 + hx - 1) + ' 48L' + (50 + hx - 3) + ' 57Q50 54 ' + (50 - hx + 3) + ' 57z" fill="' + trim + '" ' + st + '/><ellipse cx="42.5" cy="52" rx="2.6" ry="2" fill="' + INK + '"/><ellipse cx="57.5" cy="52" rx="2.6" ry="2" fill="' + INK + '"/>');
+    s.push('</g>' + (o.frame === false ? '' : '<rect x="1" y="1" width="98" height="118" rx="' + (o.round ? 49 : 6) + '" fill="none" stroke="' + INK + '" stroke-width="2.5"/>') + '</svg>');
+    return s.join('');
+  }
+  root.ELY_LOOK = { svg: svg, auto: auto, HAIRC: HAIRC, EYEC: EYEC, hash: hash };
+})(window);
