@@ -1,33 +1,62 @@
----
-layout: default
----
-{% assign wf = 'worlds/' | append: page.world | append: '.html' %}
-<section class="world-hero">
-  <div class="world-big">{% include {{ wf }} %}</div>
-  <h1>{{ page.title }}</h1>
-</section>
-<article class="post page world-page">
-  {% if page.academies %}
-  <div class="academies">
-    {% for a in page.academies %}
-    <a class="academy ac-{{ a.style | default: 'stone' }}" href="{{ a.url | relative_url }}">
-      <span class="ac-crest" aria-hidden="true"></span>
-      <strong>{{ a.name }}</strong>
-    </a>
-    {% endfor %}
+<!doctype html>
+<html lang="en">
+<head>
+  {% include head.html %}
+  {% case page.world %}
+    {% when 'office' %}{% assign realm_font = 'Courier+Prime:ital,wght@0,400;0,700;1,400' %}
+    {% when 'future' %}{% assign realm_font = 'Fraunces:ital,opsz,wght@0,9..144,300..800;1,9..144,300..700' %}
+    {% when 'games' %}{% assign realm_font = 'Press+Start+2P' %}
+    {% when 'hobbies' %}{% assign realm_font = 'Caveat:wght@500..700' %}
+    {% when 'learning' %}{% assign realm_font = 'Cinzel:wght@500..800&family=IM+Fell+English:ital@0;1' %}
+    {% when 'stories' %}{% assign realm_font = 'IM+Fell+English+SC&family=IM+Fell+English:ital@0;1' %}
+  {% endcase %}
+  {% if realm_font %}<link href="https://fonts.googleapis.com/css2?family={{ realm_font }}&display=swap" rel="stylesheet">{% endif %}
+  <link rel="stylesheet" href="{{ '/assets/css/main.css' | relative_url }}">
+  <link rel="stylesheet" href="{{ '/assets/css/worlds.css' | relative_url }}">
+  <link rel="stylesheet" href="{{ '/assets/css/realm.css' | relative_url }}">
+</head>
+<body class="realm r-{{ page.world }}">
+  {% assign wf = 'worlds/' | append: page.world | append: '.html' %}
+  <canvas class="bg-gl" data-bg="{{ page.world }}" aria-hidden="true"></canvas>
+  <canvas class="realm-fx" id="realm-fx" aria-hidden="true"></canvas>
+  <div class="realm-veil" aria-hidden="true"></div>
+  <div class="realm-wrap">
+    <header class="rbar">
+      <a href="{{ '/' | relative_url }}">← zebedi.co.uk</a>
+      <span class="rbar-x" id="rbar-x"></span>
+    </header>
+    <section class="r-hero">
+      <div class="r-medal">{% include {{ wf }} %}</div>
+      <h1 class="r-title" data-text="{{ page.title }}">{{ page.title }}</h1>
+    </section>
+    {% assign body_text = content | strip_html | strip %}
+    {% assign entries = nil %}
+    {% if page.list %}{% assign entries = site.categories[page.list] %}{% endif %}
+    {% if page.academies or body_text != '' or entries and entries.size > 0 %}
+    <article class="r-panel">
+      {% if page.academies %}
+      <div class="academies">
+        {% for a in page.academies %}
+        <a class="academy ac-{{ a.style | default: 'stone' }}" href="{{ a.url | relative_url }}">
+          <span class="ac-crest" aria-hidden="true"></span>
+          <strong>{{ a.name }}</strong>
+        </a>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% if body_text != '' %}<div class="prose">{{ content }}</div>{% endif %}
+      {% if entries and entries.size > 0 %}
+      <ul class="list big r-list">
+        {% for p in entries %}
+        <li><a href="{{ p.url | relative_url }}"><time>{{ p.date | date: "%d %b %y" }}</time><span>{{ p.title }}{% if p.description %}<small>{{ p.description }}</small>{% endif %}</span></a></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </article>
+    {% endif %}
   </div>
-  {% endif %}
-  <div class="prose">
-    {{ content }}
-  </div>
-  {% if page.list %}
-  {% assign entries = site.categories[page.list] %}
-  {% if entries and entries.size > 0 %}
-  <ul class="list big">
-    {% for p in entries %}
-    <li><a href="{{ p.url | relative_url }}"><time>{{ p.date | date: "%d %b %y" }}</time><span>{{ p.title }}{% if p.description %}<small>{{ p.description }}</small>{% endif %}</span></a></li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {% endif %}
-</article>
+  {% include footer.html %}
+  <script src="{{ '/assets/js/bg.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/js/realm.js' | relative_url }}" defer></script>
+</body>
+</html>

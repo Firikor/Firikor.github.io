@@ -1,0 +1,140 @@
+/* ── immersive world pages: one themed realm per world ── */
+body.realm { background: #000; color: var(--ink); min-height: 100vh; overflow-x: hidden; }
+body.realm::before { z-index: 30; }
+.realm .bg-gl { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.realm .bg-gl.nogl { background: var(--fallback, #111); }
+.realm-fx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+.realm-veil { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+.realm-wrap { position: relative; z-index: 3; max-width: 900px; margin: 0 auto; padding: 18px 22px 60px; flex: 1; width: 100%; }
+.rbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-family: var(--mono); font-size: 12px; letter-spacing: .14em; padding-bottom: 12px; color: var(--bar); border-bottom: 1px solid var(--barline); }
+.rbar a { color: var(--bar); text-decoration: none; }
+.rbar a:hover { color: var(--accent); }
+.r-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: clamp(40px, 9vh, 90px) 0 clamp(30px, 6vh, 60px); }
+.r-medal { width: clamp(120px, 22vw, 170px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; position: relative; }
+.r-title { margin-top: 26px; line-height: 1; position: relative; text-transform: lowercase; }
+.r-panel { position: relative; padding: clamp(22px, 4vw, 44px); margin-bottom: 30px; }
+.r-panel .prose { margin-top: 0; }
+.r-panel .prose > :first-child { margin-top: 0; }
+.r-panel .academies { margin-top: 0; }
+.r-panel .academies + .prose, .r-panel .prose + .r-list, .r-panel .academies + .r-list { margin-top: 30px; }
+.realm .foot { position: relative; z-index: 3; border-top-color: var(--barline); color: var(--bar); }
+.realm .foot a { color: var(--bar); }
+.realm .fb { z-index: 60; }
+
+/* ── professional: the backrooms, on a worn VHS tape ── */
+.r-office {
+  --ink: #2b2615; --bg: #f3edd2; --card: #fbf6e2; --muted: #6d6440; --line: #cfc396; --accent: #b0731a;
+  --bar: #f1e6a8; --barline: rgba(241, 230, 168, .3); --fallback: #8a7a3a;
+}
+.r-office .rbar { font-family: 'VT323', monospace; font-size: 22px; letter-spacing: .08em; text-shadow: 2px 0 rgba(255, 40, 60, .5), -2px 0 rgba(40, 200, 255, .5); }
+.r-office .rbar-x::before { content: '▶ '; }
+.r-office .realm-veil {
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .18) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 55%, rgba(20, 16, 4, .7) 100%);
+  animation: vhs-flick 7s infinite steps(1);
+}
+@keyframes vhs-flick { 0%, 100% { opacity: 1; } 41% { opacity: .75; } 42% { opacity: 1; } 77% { opacity: .85; } 78% { opacity: 1; } }
+.r-office .r-medal { border-radius: 8px; box-shadow: 0 0 0 6px #d9cfb4, 0 0 0 9px #6e6a5a, 0 0 40px rgba(255, 245, 200, .5); }
+.r-office .r-title { font-family: 'VT323', monospace; font-weight: 400; font-size: clamp(64px, 14vw, 150px); color: #fff8d6; letter-spacing: .02em;
+  text-shadow: 4px 0 rgba(255, 30, 60, .65), -4px 0 rgba(30, 200, 255, .65), 0 0 30px rgba(255, 240, 180, .6); animation: vhs-jit 4s infinite steps(1); }
+@keyframes vhs-jit { 0%, 100% { transform: none; } 61% { transform: translate(3px, -1px) skewX(-4deg); } 62% { transform: none; } 88% { transform: translate(-2px, 1px); } 89% { transform: none; } }
+.r-office .r-panel {
+  font-family: 'Courier Prime', monospace; font-size: 18px; background: var(--bg) repeating-linear-gradient(0deg, transparent 0 31px, rgba(120, 150, 200, .25) 31px 32px);
+  box-shadow: 0 2px 0 #e2d9b8, 0 4px 0 #d6cca7, 0 20px 50px rgba(0, 0, 0, .5); transform: rotate(-.4deg); border-left: 3px double rgba(200, 80, 80, .45);
+}
+.r-office .prose { font-size: 18px; line-height: 32px; }
+.r-office .prose h2, .r-office .prose h3 { font-family: 'Courier Prime', monospace; text-transform: uppercase; letter-spacing: .06em; }
+.r-office.jolt .realm-wrap { transform: translateX(6px) skewX(-1.5deg); filter: hue-rotate(20deg); }
+
+/* ── future: golden hour over the probability tree ── */
+.r-future {
+  --ink: #2e2818; --bg: #f6ecd6; --card: #fbf4e3; --muted: #6e6448; --line: #d8c9a2; --accent: #b4761c;
+  --bar: #fff6dc; --barline: rgba(255, 246, 220, .4); --fallback: linear-gradient(#6aa6a3, #f3c98f);
+}
+.r-future .realm-veil { background: radial-gradient(ellipse at 75% 40%, rgba(255, 210, 140, .22), transparent 60%), radial-gradient(ellipse at center, transparent 60%, rgba(60, 40, 10, .35) 100%); mix-blend-mode: soft-light; }
+.r-future .r-medal { box-shadow: 0 0 0 3px rgba(255, 246, 220, .85), 0 0 0 9px rgba(143, 191, 90, .35), 0 0 50px rgba(255, 215, 106, .6); }
+.r-future .r-title { font-family: 'Fraunces', serif; font-style: italic; font-weight: 300; font-size: clamp(70px, 15vw, 170px); letter-spacing: -.03em; color: #fffaf0;
+  text-shadow: 0 2px 0 rgba(120, 80, 30, .25), 0 0 40px rgba(255, 215, 106, .75); }
+.r-future .r-panel { background: rgba(250, 242, 224, .72); backdrop-filter: blur(12px) saturate(1.2); -webkit-backdrop-filter: blur(12px) saturate(1.2); border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, .6); box-shadow: 0 30px 80px rgba(70, 50, 10, .3); font-family: 'Fraunces', serif; }
+.r-future .prose h2, .r-future .prose h3 { font-family: 'Fraunces', serif; font-style: italic; font-weight: 500; }
+
+/* ── games: a voxel island with the storm closing in ── */
+.r-games {
+  --ink: #f2f4ff; --bg: #0d1020; --card: #151a30; --muted: #9aa3d6; --line: #2c3566; --accent: #ffd43b;
+  --bar: #fff; --barline: rgba(255, 255, 255, .25); --fallback: #3b7bd8;
+}
+.r-games .rbar { font-family: 'Press Start 2P', monospace; font-size: 10px; letter-spacing: .05em; text-shadow: 2px 2px 0 #000; border-bottom: 0; }
+.r-games .realm-veil { background: radial-gradient(ellipse at center, transparent 60%, rgba(10, 0, 30, .45) 100%); }
+.r-games .r-medal { border-radius: 0; image-rendering: pixelated; box-shadow: 0 0 0 4px #fff, 0 0 0 8px #000, 8px 8px 0 8px rgba(0, 0, 0, .35); animation: bob 2.4s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-8px); } }
+.r-games .r-title { font-family: 'Press Start 2P', monospace; font-size: clamp(34px, 8vw, 84px); letter-spacing: .02em; color: #fff; margin-top: 40px;
+  text-shadow: 3px 3px 0 #ff4fd8, 6px 6px 0 #6b2bd9, 9px 9px 0 #1a0b45, 12px 12px 0 rgba(0, 0, 0, .4); }
+.r-games .r-panel { background: rgba(10, 13, 30, .88); font-family: 'VT323', monospace; font-size: 24px;
+  box-shadow: 0 0 0 4px #fff, 0 0 0 8px #000, 12px 12px 0 8px rgba(0, 0, 0, .35); margin: 8px; }
+.r-games .prose { font-size: 24px; line-height: 1.45; }
+.r-games .prose h2, .r-games .prose h3 { font-family: 'Press Start 2P', monospace; font-size: 16px; line-height: 1.5; color: var(--accent); }
+.r-games .prose li::marker { content: '▶ '; color: var(--accent); }
+.r-games .fb-open, .r-games .fb, .r-games .fb button[type=submit] { border-radius: 0; }
+
+/* ── hobbies: a painted summer meadow ── */
+.r-hobbies {
+  --ink: #2a2620; --bg: #fffdf6; --card: #fffdf6; --muted: #776d60; --line: #e6dccb; --accent: #ff5d8f;
+  --bar: #fff; --barline: rgba(255, 255, 255, .5); --fallback: linear-gradient(#5aa0f0, #9fd07a);
+}
+.r-hobbies .rbar { text-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+.r-hobbies .r-medal { border-radius: 4px; padding: 10px 10px 34px; background: #fff; box-shadow: 0 14px 30px rgba(0, 0, 0, .25); transform: rotate(-4deg); aspect-ratio: auto; width: clamp(140px, 24vw, 190px); }
+.r-hobbies .r-medal .world { aspect-ratio: 1; height: auto; }
+.r-hobbies .r-title { font-family: 'Caveat', cursive; font-weight: 700; font-size: clamp(80px, 17vw, 180px); line-height: .9;
+  background: linear-gradient(90deg, #ff5d8f, #ffb03b, #ffe14d, #5fd068, #3fb8ff, #a86bff); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(3px 4px 0 rgba(255, 255, 255, .9)) drop-shadow(0 8px 14px rgba(0, 0, 0, .2)); animation: wobble 5s ease-in-out infinite; }
+@keyframes wobble { 50% { transform: rotate(-2deg) translateY(-4px); } }
+.r-hobbies .r-panel { background: var(--bg) repeating-linear-gradient(0deg, transparent 0 33px, rgba(100, 160, 230, .18) 33px 34px); border-radius: 3px; box-shadow: 0 20px 50px rgba(0, 0, 0, .22); transform: rotate(.5deg); }
+.r-hobbies .r-panel::before, .r-hobbies .r-panel::after { content: ''; position: absolute; top: -12px; width: 110px; height: 28px; opacity: .78; }
+.r-hobbies .r-panel::before { left: 26px; background: repeating-linear-gradient(45deg, #ffb3c8 0 8px, #ffd0dc 8px 16px); transform: rotate(-5deg); }
+.r-hobbies .r-panel::after { right: 30px; background: repeating-linear-gradient(-45deg, #a8e2b1 0 8px, #c9f0cf 8px 16px); transform: rotate(4deg); }
+.r-hobbies .prose h2, .r-hobbies .prose h3 { font-family: 'Caveat', cursive; font-size: 40px; font-weight: 700; color: var(--accent); }
+
+/* ── learning: an academy above a moonlit lake ── */
+.r-learning {
+  --ink: #efe6d0; --bg: #120d24; --card: #1a1433; --muted: #b6a98a; --line: rgba(216, 180, 106, .3); --accent: #e9c46a;
+  --bar: #e9d8a6; --barline: rgba(233, 196, 106, .3); --fallback: #0b0b24;
+}
+.r-learning .rbar { font-family: 'Cinzel', serif; letter-spacing: .2em; }
+.r-learning .realm-veil { background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 10, .6) 100%); }
+.r-learning .r-medal { box-shadow: 0 0 0 2px #e9c46a, 0 0 0 7px rgba(18, 13, 36, .8), 0 0 0 8px rgba(233, 196, 106, .5), 0 0 60px rgba(233, 196, 106, .45); }
+.r-learning .r-title { font-family: 'Cinzel', serif; font-weight: 700; font-size: clamp(52px, 11vw, 130px); letter-spacing: .12em; text-transform: uppercase;
+  background: linear-gradient(180deg, #fff3c4 10%, #e9c46a 50%, #9c7a2c 90%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 18px rgba(233, 196, 106, .45)); }
+.r-learning .r-panel { background: rgba(14, 10, 30, .78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(233, 196, 106, .55); outline: 1px solid rgba(233, 196, 106, .25); outline-offset: 6px; border-radius: 4px; font-family: 'IM Fell English', serif; }
+.r-learning .prose { font-size: 21px; }
+.r-learning .prose h2, .r-learning .prose h3 { font-family: 'Cinzel', serif; color: var(--accent); letter-spacing: .06em; }
+
+/* ── stories: dusk over the mountains ── */
+.r-stories {
+  --ink: #2a1d10; --bg: #f1e3c4; --card: #f6ead0; --muted: #6e5a3c; --line: #c9ae7c; --accent: #8c2f1c;
+  --bar: #ffd9b0; --barline: rgba(255, 217, 176, .3); --fallback: linear-gradient(#1a1030, #c85a3a);
+}
+.r-stories .rbar { font-family: 'IM Fell English SC', serif; font-size: 15px; letter-spacing: .12em; }
+.r-stories .realm-veil { background: radial-gradient(ellipse at center, transparent 50%, rgba(10, 0, 15, .55) 100%); }
+.r-stories .r-medal { box-shadow: 0 0 0 3px #d9b36c, 0 0 0 6px #2a1530, 0 0 0 8px #d9b36c, 0 0 50px rgba(255, 140, 70, .5); }
+.r-stories .r-title { font-family: 'IM Fell English SC', serif; font-weight: 400; font-size: clamp(66px, 14vw, 160px); letter-spacing: .04em; color: #ffe8c2;
+  text-shadow: 0 0 2px #000, 0 4px 20px rgba(0, 0, 0, .6), 0 0 50px rgba(255, 140, 70, .5); animation: ink-in 2.4s cubic-bezier(.3, .7, .2, 1) both; }
+@keyframes ink-in { from { clip-path: inset(0 100% 0 0); filter: blur(6px); } to { clip-path: inset(0 0 0 0); filter: none; } }
+.r-stories .r-panel { background: radial-gradient(ellipse at center, #f6ead0 40%, #e2cc9f 100%); color: var(--ink); font-family: 'IM Fell English', serif;
+  box-shadow: inset 0 0 60px rgba(120, 80, 30, .35), 0 25px 60px rgba(0, 0, 0, .5); border-radius: 2px; }
+.r-stories .prose { font-size: 21px; }
+.r-stories .prose > p:first-child::first-letter { font-family: 'IM Fell English SC', serif; float: left; font-size: 4.2em; line-height: .8; padding: 6px 10px 0 0; color: var(--accent); }
+.r-stories .prose h2, .r-stories .prose h3 { font-family: 'IM Fell English SC', serif; font-weight: 400; }
+.r-stories .r-list { counter-reset: ch; }
+.r-stories .r-list li a { grid-template-columns: 70px 1fr auto; }
+.r-stories .r-list li a time { display: none; }
+.r-stories .r-list li a::before { counter-increment: ch; content: counter(ch, upper-roman); font-family: 'IM Fell English SC', serif; font-size: 26px; color: var(--accent); }
+.r-stories .r-list span { font-family: 'IM Fell English', serif; font-weight: 400; }
+
+@media (prefers-reduced-motion: reduce) {
+  .r-office .realm-veil, .r-office .r-title, .r-games .r-medal, .r-hobbies .r-title, .r-stories .r-title { animation: none; }
+}
+@media (max-width: 560px) {
+  .realm-wrap { padding: 14px 16px 50px; }
+  .r-games .r-panel { margin: 8px 4px; }
+}
