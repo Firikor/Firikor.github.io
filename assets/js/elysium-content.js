@@ -138,6 +138,15 @@
     { id: 'strength', stat: 'str', names: ['Strongarm', 'Ruler of Strength', 'Strength God'], buff: 'might' },
     { id: 'control', stat: 'int', names: ['Adept', 'Ruler of Control', 'Control God'], buff: 'control' }
   ];
+  /* Sparring monks: practice partners at your level, each with a style worth learning to counter. */
+  D.monks = [
+    { alias: 'Monk of the Still Palm', school: 'Manipulation', tree: 'spellbreaker', look: { skin: '#d39a6a', hair: 'none', hairCol: '#1b1b2f', eyes: 'sleepy', eyeCol: '#3d2a1e', outfit: 'monk', outCol: '#ff8a3d', trim: '#ffc53d', mark: 'dots', acc: 'none', ban: 'plain', banA: '#ffc53d', banB: '#fffaf0' },
+      style: [{ c: 'foeCharging', a: 'interrupt' }, { c: 'foeLacks', v: 'weaken', a: 'cheapest' }, { c: 'always', a: 'strongest' }] },
+    { alias: 'Monk of the Ember', school: 'Thermal', tree: 'flame', look: { skin: '#9a5e3a', hair: 'topknot', hairCol: '#1b1b2f', eyes: 'fierce', eyeCol: '#ff4b2b', outfit: 'monk', outCol: '#ff4b2b', trim: '#1b1b2f', mark: 'lines', acc: 'none', ban: 'stripes', banA: '#ff4b2b', banB: '#ffc53d' },
+      style: [{ c: 'foeLacks', v: 'burn', a: 'cheapest' }, { c: 'selfMp<', v: 20, a: 'guard' }, { c: 'always', a: 'strongest' }] },
+    { alias: 'Monk of the Wall', school: 'Healing', tree: 'mender', look: { skin: '#f6cfa6', hair: 'crop', hairCol: '#c8c8d8', eyes: 'round', eyeCol: '#19b48a', outfit: 'monk', outCol: '#19b48a', trim: '#fffaf0', mark: 'none', acc: 'circlet', ban: 'quarters', banA: '#19b48a', banB: '#fffaf0' },
+      style: [{ c: 'selfHp<', v: 50, a: 'heal' }, { c: 'selfMp<', v: 30, a: 'guard' }, { c: 'always', a: 'strongest' }] }
+  ];
   D.studentAt = 25;
   /* Spirits met while exploring: one bond per soul, at little cost. */
   D.spirits = {

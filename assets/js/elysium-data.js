@@ -72,7 +72,21 @@ window.ELY_DATA = {
       text: 'Magic energy rises in density: manicules, ambient everywhere; then mana; then prana, which most spirits\u2019 souls are made of; then the stuff that makes the souls of the gods.' },
     { title: 'Mana storms', unlock: 40,
       text: 'One of the primordial gods used Mugi\u2019s allies to trap Mugi in the sun. When he tries to escape he releases a massive pulse of extremely dense mana: a mana storm. The first one destroyed the large, delicate souls of the Oegis, leaving only survivors with simple souls, reinforced and charred. That is why a soul can only safely hold one or two magic types.' },
+    { title: 'The City of Monks', unlock: 1,
+      text: 'The only king in the area is the dragon monk Azarius. Around the city is a forest home to ent beasts, giant wolf monsters and other jungle-like evil monsters.' },
+    { title: 'Kings', unlock: 5,
+      text: 'Kings are beings who can protect other people\u2019s souls during a storm by expanding their stronger souls around them. A storm reinforces whatever soul you already have, so some cultures make standing out in one a coming-of-age ceremony.' },
+    { title: 'Healing', unlock: 12,
+      text: 'Healing is a type of soul magic. You read the image of how someone\u2019s soul says they should look and use it as a blueprint, slowly creating matter while an antimatter filter removes the antimatter produced. It takes time.' },
+    { title: 'The Oegis', unlock: 20,
+      text: 'The Oegis are the great common ancestor species of Elysium. When they learnt any type of magic they slowly improved at it: their souls cycled mana through themselves, and manicules rubbing inefficiently against the part of the soul converting them made them better at it. For them there was no limit.' },
+    { title: 'Deviants', unlock: 25,
+      text: 'Deviants are people whose souls are a bit backwards: instead of turning manicules into other forms of energy, they convert other forms of energy into magic. A frost dragon is one.' },
     { title: 'Demons, spirits and angels', unlock: 30,
       text: 'Purely soul entities, mostly created by a god. A demon feeds on part of your soul for energy, often as a deal to fight for you. A spirit doesn\u2019t eat souls and binds to people at little cost. An angel is a spirit or demon with a good reputation.' }
+    ,{ title: 'What souls cannot do', unlock: 50,
+      text: 'Teleporting is much closer to a godly thing than anything a mortal soul can do. Spatial magic can only aid movement, by encouraging a change in potential energy and reversing entropy in a strange way.' },
+    { title: 'Dragons', unlock: 60,
+      text: 'Dragons are very strong beings, but nowhere near god level. Most strong characters cap off at dragon level.' }
   ]
 };

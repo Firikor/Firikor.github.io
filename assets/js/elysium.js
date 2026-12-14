@@ -801,14 +801,41 @@
   /* ───────────── arena: duels between players' styles ───────────── */
   async function arena() {
     var list = (await realm.characters()).filter(function (c) { return c.id !== me.id; }), owner = isOwner(me.alias);
-    return h('section', { class: 'card arena' }, h('h3', null, 'Arena'), h('p', { class: 'note' }, 'Duels pit your fighting style against theirs. Nothing is lost but pride.'),
+    var monks = isOwner(me.alias) ? [] : D.monks.map(monkAt);
+    return h('div', { class: 'stack' }, monks.length ? h('section', { class: 'card' }, h('h3', null, 'Sparring monks'), h('p', { class: 'note' }, 'Practice partners at your level. Each fights with a style worth learning to counter.'),
+      h('ul', { class: 'foes' }, monks.map(function (m) { var tr = D.trees[m.kit.nodes ? Object.keys(m.kit.nodes)[0] : ''];
+        return h('li', null, portrait(m, 48, { round: true, frame: false }), h('div', null, h('b', null, m.alias), h('small', null, 'LV ' + m.level + ' · ' + m.affinity + (tr ? ' · ' + tr.name : ''))), h('span'),
+          h('button', { class: 'btn', onclick: function () { spar(m); } }, 'Spar')); }))) : null,
+      h('section', { class: 'card arena' }, h('h3', null, 'Arena'), h('p', { class: 'note' }, 'Duels pit your fighting style against theirs. Nothing is lost but pride.'),
       h('ul', { class: 'foes' }, list.length ? list.map(function (c) {
         guard(c);
         return h('li', { class: isOwner(c.alias) ? 'sov' : '' }, portrait(c, 48, { round: true, frame: false }), h('div', null, h('b', null, c.alias), h('small', null, 'LV ' + fmt(c.level) + ' · ' + (c.species || '') + ' · ' + c.affinity)),
           owner ? sel([{ v: '', t: 'gift…' }, { v: 'godly', t: 'a godly gift' }, { v: 'eden', t: 'Blessing of Eden' }], '', async function (v) {
             if (!v) return; try { await realm.gift(c.id, v); toast('Gift given to ' + c.alias + '.'); } catch (x) { toast(x.message, 'bad'); } }) : null,
           h('button', { class: 'btn', onclick: function () { duel(c); } }, 'Duel'));
-      }) : h('li', { class: 'empty' }, 'No one else has arrived yet.')));
+      }) : h('li', { class: 'empty' }, 'No one else has arrived yet.'))));
+  }
+  function monkAt(m) {
+    var c = newCharacter(m.alias, { species: 'Human', origin: 'The Main Continent', school: m.school, tree: m.tree, look: m.look });
+    c.id = 'monk:' + m.alias; c.level = me.level; c.xp = SYS.xpFor(me.level); c.masteries = {}; c.masteries[m.school] = Math.min(10000, me.level * 12);
+    var k = SYS.kit(c); k.habits = m.style.map(function (x) { return Object.assign({ on: true }, x); });
+    for (var i = 1; i < 5; i++) SYS.buyNode(c, m.tree, i);
+    while (SYS.sp(c).free > 0) SYS.spendBody(c);
+    var st = 0, guardN = 0; while (SYS.pointsFree(c) > 0 && guardN++ < 5000) { SYS.alloc(c, SYS.STATS[st % 5], 1); st++; }
+    SYS.skills(c).forEach(function (s) { k.sk[s.id] = { lv: Math.max(1, Math.round(me.level * .8)), xp: 0 }; });
+    return c;
+  }
+  function spar(m) {
+    var out = SYS.fight(JSON.parse(JSON.stringify(me)), JSON.parse(JSON.stringify(m)), { terrain: 'city' });
+    playback(me, m, out, { terrain: 'city', onEnd: async function (wrap) {
+      var win = out.result === 'win', r = { xp: 0 };
+      var mm = Object.assign({}, me.masteries || {}); Object.keys(out.A.schoolUse).forEach(function (s) { mm[s] = Math.min(10000, (mm[s] || 0) + out.A.schoolUse[s]); }); me.masteries = mm;
+      Object.keys(out.A.used).forEach(function (id) { SYS.skillXp(me, id, out.A.used[id] * SYS.skNeed((me.kit.sk[id] || { lv: 1 }).lv) / 14); });
+      if (win) r = SYS.addXp(me, SYS.needAt(me.level) * .04);
+      await saveKit();
+      wrap.append(h('div', { class: 'after ' + (win ? 'won' : 'lost') }, h('b', null, win ? 'You win the bout' : 'The monk bows'), h('span', null, win ? '+' + fmt(r.gained) + ' xp' : 'Study their style, then adjust yours.'),
+        h('button', { class: 'btn', onclick: function () { spar(m); } }, 'Again'), h('button', { class: 'linkish', onclick: function () { show('arena'); } }, '← arena')));
+    } });
   }
   function duel(foe) {
     var out = SYS.fight(JSON.parse(JSON.stringify(me)), JSON.parse(JSON.stringify(foe)), { terrain: 'city' });
@@ -1168,7 +1195,7 @@
   function codex() {
     var god = isOwner(me.alias);
     return h('section', { class: 'panel codex' }, h('h2', null, 'Codex'),
-      D.codex.map(function (e) {
+      D.codex.slice().sort(function (a, b) { return a.unlock - b.unlock; }).map(function (e) {
         var open = god || me.level >= e.unlock;
         return h('article', { class: 'entry' }, h('h3', null, e.title),
           open ? h('div', { class: 'layer truth' }, h('p', null, e.text))
