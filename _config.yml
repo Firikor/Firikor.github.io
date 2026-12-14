@@ -21,7 +21,7 @@ web3forms_key: ""
 # Create a free project at https://supabase.com, run supabase/schema.sql,
 # then paste the Project URL and the anon public key here.
 supabase_url: "https://jfhtwwjiqtyxnhsybzcr.supabase.co"
-supabase_anon_key: ""
+supabase_anon_key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpmaHR3d2ppcXR5eG5oc3liemNyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyNTk3MjEsImV4cCI6MjExMjgzNTcyMX0.lJ_hGkKOSrgJak9tJymOZQZ8lfgyU0gUi1AW0NcydCM"
 
 # ─────────────────────────────────────────────
 #  Don't need to touch anything below
