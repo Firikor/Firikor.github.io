@@ -156,6 +156,7 @@ export function animate(model, dt, st) {
     if (st.roll > 0) { model.children[0].rotation.x = (1 - st.roll) * Math.PI * 2; } else model.children[0].rotation.x = 0;
     model.children[0].rotation.z = st.sidestep || 0;
     model.rotation.z = 0;
+    if (st.pose && st.pose(u, model, dt) === false) st.pose = null; // v6 moves: a move of your own design overrides the joints (world/moves3d.js)
     if (st.dead) { u.hips.rotation.x = Math.min(1.45, (u.dead = (u.dead || 0) + dt * 2.2)); u.hips.position.y = Math.max(0.15, u.hips.position.y - u.dead * 0.4); }
     else { u.dead = 0; u.hips.rotation.x = 0; }
     return;

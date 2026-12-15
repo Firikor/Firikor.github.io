@@ -144,7 +144,7 @@
       if (x.r) fail('Improvised spells are attempts now, not fight moves. Bind it first.');
       var s = null, holdMp = 0, tid = x.k != null ? String(x.k) : typeof x.s === 'string' && /^t:/.test(x.s) ? x.s.slice(2) : null;
       if (tid != null) {
-        s = TECH().knows(c, tid) ? byId['t:' + tid] || TECH().skill(c, tid) : null;
+        s = /^m:/.test(tid) ? byId[tid] || null /* v6 moves: recomputed from its stored keyframes (elysium-moves.js) */ : TECH().knows(c, tid) ? byId['t:' + tid] || TECH().skill(c, tid) : null;
         if (!s) fail('A move in that fight is a technique you do not know.');
         if (s.hold) { var hms = clamp(+x.hold || 0, 0, 120000); holdMp = (s.mps || 0) * hms / 1000; }
       } else if (x.s != null) s = byId[String(x.s)] && !/^t:/.test(x.s) ? byId[String(x.s)] : null;
