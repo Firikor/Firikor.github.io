@@ -8,8 +8,8 @@
   var S = null, root = null, st = { item: null, qty: 1, side: 'buy', res: null, line: '', voice: 'scripted', turn: 0 };
   var VOICE_URL = 'https://text.pollinations.ai/openai', VOICE_GAP = 45e3, VOICE_MS = 6000, lastVoice = 0;
   var voiceOn = function () { try { return localStorage.getItem('ely.pellVoice') !== 'off'; } catch (e) { return true; } };
-  var MOOD_WORD = { calm: 'calm', pleased: 'pleased', wary: 'wary', stubborn: 'stubborn', sweating: 'sweating', weeping: 'weeping', insulted: 'insulted', tired: 'tired', deal: 'pleased' };
-  var LADDER = ['calm', 'wary', 'stubborn', 'sweating', 'weeping'];
+  var MOOD_WORD = { calm: 'calm', pleased: 'pleased', wary: 'wary', stubborn: 'stubborn', sweating: 'sweating', sad: 'sad', desperate: 'desperate', weeping: 'weeping', deal: 'pleased' };
+  var LADDER = ['calm', 'wary', 'stubborn', 'sweating', 'sad', 'desperate', 'weeping'];
 
   function me() { return S.me(); }
   function kit() { return (me() && me().kit) || {}; }
@@ -20,12 +20,13 @@
   function face(mood) {
     var m = mood || 'calm', mouth = {
       calm: 'M15 29 Q24 35 33 29', pleased: 'M14 27 Q24 39 34 27', deal: 'M14 27 Q24 39 34 27', wary: 'M16 31 L32 30', stubborn: 'M16 32 Q24 29 32 32',
-      sweating: 'M16 32 Q20 29 24 32 Q28 35 32 31', weeping: 'M15 34 Q24 26 33 34', insulted: 'M16 33 Q24 28 32 33', tired: 'M18 31 Q24 32 30 31' }[m] || 'M16 31 L32 30';
+      sweating: 'M16 32 Q20 29 24 32 Q28 35 32 31', sad: 'M16 33 Q24 29 32 33', desperate: 'M15 34 Q19 29 24 32 Q29 29 33 34', weeping: 'M15 34 Q24 26 33 34', tired: 'M18 31 Q24 32 30 31' }[m] || 'M16 31 L32 30';
     var eyes = m === 'tired' ? '<path d="M14 20 h7 M27 20 h7" stroke="#2a1c14" stroke-width="2"/>' : '<circle cx="17.5" cy="20" r="2.2" fill="#2a1c14"/><circle cx="30.5" cy="20" r="2.2" fill="#2a1c14"/>';
-    var brows = m === 'insulted' ? '<path d="M13 14 L21 17 M35 14 L27 17" stroke="#2a1c14" stroke-width="2.2"/>' : m === 'weeping' || m === 'sweating' ? '<path d="M13 16 L21 13 M35 16 L27 13" stroke="#2a1c14" stroke-width="2"/>' : m === 'stubborn' ? '<path d="M13 15 h8 M27 15 h8" stroke="#2a1c14" stroke-width="2"/>' : '';
+    var brows = m === 'weeping' || m === 'sweating' || m === 'sad' || m === 'desperate' ? '<path d="M13 16 L21 13 M35 16 L27 13" stroke="#2a1c14" stroke-width="2"/>' : m === 'stubborn' ? '<path d="M13 15 h8 M27 15 h8" stroke="#2a1c14" stroke-width="2"/>' : '';
     var extra = m === 'sweating' ? '<path class="drop" d="M38 9 q3 5 0 7 q-3 -2 0 -7z" fill="#8fd3ff"/><path class="drop d2" d="M9 12 q2.4 4 0 5.6 q-2.4 -1.6 0 -5.6z" fill="#8fd3ff"/>' :
-      m === 'weeping' ? '<path class="tear" d="M16 23 q-1 8 0 14" stroke="#8fd3ff" stroke-width="2.4" fill="none"/><path class="tear t2" d="M32 23 q1 8 0 14" stroke="#8fd3ff" stroke-width="2.4" fill="none"/>' :
-      m === 'insulted' ? '<path d="M40 6 l2 4 l4 -1 l-3 3 l2 4 l-4 -2 l-3 3 l1 -4 l-4 -2 h4z" fill="#ff5a5a"/>' : '';
+      m === 'sad' ? '<path class="tear" d="M16 23 q-0.5 4 0 6" stroke="#8fd3ff" stroke-width="2" fill="none"/>' :
+      m === 'weeping' || m === 'desperate' ? '<path class="tear" d="M16 23 q-1 8 0 14" stroke="#8fd3ff" stroke-width="2.4" fill="none"/><path class="tear t2" d="M32 23 q1 8 0 14" stroke="#8fd3ff" stroke-width="2.4" fill="none"/>' :
+      '';
     return '<svg viewBox="0 0 48 48" class="tr-face m-' + m + '" aria-hidden="true"><circle cx="24" cy="25" r="18" fill="#e0a878" stroke="#6b3a1e" stroke-width="1.5"/>' +
       '<path d="M7 19 Q10 4 24 5 Q38 4 41 19 Q36 11 24 11 Q12 11 7 19z" fill="#6b3a1e"/>' + brows + eyes +
       '<path d="' + mouth + '" stroke="#5a2418" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="12" cy="27" r="1" fill="#b06b4a"/><circle cx="36" cy="27" r="1" fill="#b06b4a"/>' + extra + '</svg>';
@@ -94,7 +95,6 @@
   function draw() {
     if (!root) return;
     var T = TR(), c = me(), k = kit(), res = st.res || {}, lot = lotNow(), hg = live(), now = Date.now();
-    var sulk = k.trade && k.trade.sulk > now ? Math.ceil((k.trade.sulk - now) / 1000) : 0;
     var mood = res.mood || (hg && hg.mood) || 'calm';
     var ask = hg ? hg.ask : lot ? lot.list : null, rounds = hg ? hg.rounds : 0;
     root.innerHTML = '';
@@ -104,7 +104,7 @@
     var head = h('div', { class: 'tr-who' }, por ? h('div', { class: 'tr-por' }, por) : null,
       h('div', { class: 'tr-id' }, h('b', null, T.TRADER.name), h('small', null, T.TRADER.title + ' · stall on the well plaza'),
         h('div', { class: 'tr-mood' }, faceBox(mood), h('em', { class: 'm-' + mood }, MOOD_WORD[mood] || mood), rounds ? h('small', null, ' · round ' + rounds) : null), ladder));
-    var bubble = h('div', { class: 'tr-line in' + (mood === 'weeping' ? ' wet' : '') }, (function () { var q = h('q'); paint(q, st.line || '…'); return q; })(), h('small', { class: 'tr-voice' }, st.voice === 'scripted' ? 'scripted' : 'voiced by ' + st.voice));
+    var bubble = h('div', { class: 'tr-line in' + (mood === 'weeping' || mood === 'desperate' ? ' wet' : mood === 'sad' ? ' sad' : '') }, (function () { var q = h('q'); paint(q, st.line || '…'); return q; })(), h('small', { class: 'tr-voice' }, st.voice === 'scripted' ? 'scripted' : 'voiced by ' + st.voice));
     // the desk
     var desk;
     if (!lot) desk = h('p', { class: 'note' }, 'Choose something from his wares or your goods to start haggling.');
@@ -124,11 +124,11 @@
           h('label', null, h('small', null, 'your offer (total)'), offer)),
         words,
         h('div', { class: 'tr-btns' },
-          h('button', { type: 'button', class: 'btn', disabled: !!sulk, onclick: doOffer }, 'Offer'),
-          h('button', { type: 'button', class: 'btn big', disabled: !hg || !!sulk || (st.side === 'buy' && (c.manicules || 0) < ask), title: hg ? '' : 'Haggle first, or pay his list price', onclick: function () { act('deal'); } }, 'Deal' + (hg ? ' at ' + ask : '')),
-          h('button', { type: 'button', class: 'btn ghost', disabled: !!sulk || lot.list == null || (st.side === 'buy' && (c.manicules || 0) < lot.list), onclick: function () { act(st.side, { item: lot.item, qty: st.qty }); } }, (st.side === 'buy' ? 'Pay list ' : 'Take list ') + n(lot.list)),
+          h('button', { type: 'button', class: 'btn', onclick: doOffer }, 'Offer'),
+          h('button', { type: 'button', class: 'btn big', disabled: !hg || (st.side === 'buy' && (c.manicules || 0) < ask), title: hg ? '' : 'Haggle first, or pay his list price', onclick: function () { act('deal'); } }, 'Deal' + (hg ? ' at ' + ask : '')),
+          h('button', { type: 'button', class: 'btn ghost', disabled: lot.list == null || lot.list == null || (st.side === 'buy' && (c.manicules || 0) < lot.list), onclick: function () { act(st.side, { item: lot.item, qty: st.qty }); } }, (st.side === 'buy' ? 'Pay list ' : 'Take list ') + n(lot.list)),
           h('button', { type: 'button', class: 'btn ghost', onclick: function () { act('walkAway').then(function () { st.item = null; draw(); }); } }, 'Walk away')),
-        sulk ? h('p', { class: 'tr-sulk' }, 'Pell is not speaking to you for another ' + sulk + ' s.') : h('p', { class: 'note' }, 'Offer a total for the lot. He comes down as you go up; below what it cost him he will weep, not sell. Kind words help a little. Insults do not.'));
+        h('p', { class: 'note' }, st.side === 'buy' ? 'Offer a total for the lot and keep at it: he comes down every round, all the way to nothing if you are patient. Below what it cost him he comes down slowly, and his family suffers loudly. Kind or pitiful words soften him; rudeness costs.' : 'Ask a total for the lot and keep at it: he goes up every round, up to what it is worth. Past what he can sell it on for, he comes up slowly and weeps. Kind words soften him; rudeness costs.'));
     }
     var hist = (k.trade && k.trade.hist) || [];
     var histLine = h('p', { class: 'tr-hist' }, hist.length ? ['Last deals: '].concat(hist.slice(0, 3).map(function (x, i) { return (i ? ' · ' : '') + (x.side === 'buy' ? 'bought ' : 'sold ') + T.lotName(c, x.item, x.qty).replace(/^the item:\S+$/, x.name) + ' for ' + x.price; })).join('') : 'No deals yet. He remembers every one.');
@@ -153,13 +153,13 @@
       '.tr-mood{display:flex;align-items:center;gap:8px;margin-top:6px}.tr-mood em{font-family:var(--disp);font-size:17px;font-style:italic;color:var(--bone)}.tr-mood>small{color:var(--mute)}',
       '.tr-facebox svg{width:44px;height:44px;display:block}.tr-face .tear{stroke-dasharray:4 3;animation:trtear .7s linear infinite}.tr-face .t2{animation-delay:.35s}.tr-face .drop{animation:trdrop 1.4s ease-in infinite}.tr-face .d2{animation-delay:.6s}',
       '@keyframes trtear{to{stroke-dashoffset:-14}}@keyframes trdrop{0%{transform:translateY(0);opacity:1}100%{transform:translateY(10px);opacity:0}}',
-      '.tr-mood em.m-weeping{color:#8fd3ff}.tr-mood em.m-insulted{color:var(--blood)}.tr-mood em.m-sweating{color:#ffc26b}.tr-mood em.m-pleased,.tr-mood em.m-deal{color:var(--jade)}',
-      '.tr-id{min-width:0}.tr-ladder{display:flex;flex-wrap:wrap;gap:3px;margin-top:6px}.tr-ladder span{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;padding:1px 6px;border:1px solid var(--hair);color:var(--mute);opacity:.6}.tr-ladder span.on{opacity:1;color:#1a1208;background:var(--gold2);border-color:var(--gold2)}.tr-ladder span.on.m-weeping{background:#8fd3ff;border-color:#8fd3ff}.tr-ladder span.on.m-sweating{background:#ffc26b}',
+      '.tr-mood em.m-weeping,.tr-mood em.m-desperate,.tr-mood em.m-sad{color:#8fd3ff}.tr-mood em.m-sweating{color:#ffc26b}.tr-mood em.m-pleased,.tr-mood em.m-deal{color:var(--jade)}',
+      '.tr-id{min-width:0}.tr-ladder{display:flex;flex-wrap:wrap;gap:3px;margin-top:6px}.tr-ladder span{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;padding:1px 6px;border:1px solid var(--hair);color:var(--mute);opacity:.6}.tr-ladder span.on{opacity:1;color:#1a1208;background:var(--gold2);border-color:var(--gold2)}.tr-ladder span.on.m-weeping,.tr-ladder span.on.m-desperate,.tr-ladder span.on.m-sad{background:#8fd3ff;border-color:#8fd3ff}.tr-ladder span.on.m-sweating{background:#ffc26b}',
       '.tr-line{position:relative;margin:14px 0 12px;padding:12px 16px 10px;background:rgba(233,182,92,.06);border:1px solid rgba(233,182,92,.35);border-radius:2px}',
       '.tr-line:before{content:"";position:absolute;left:34px;top:-7px;width:12px;height:12px;background:#1d1729;border-left:1px solid rgba(233,182,92,.35);border-top:1px solid rgba(233,182,92,.35);transform:rotate(45deg)}',
       '.tr-line q{display:block;font-family:var(--disp);font-size:20px;line-height:1.35;color:#efe3ca;quotes:"\\201C" "\\201D"}.tr-line.in q{animation:trin .35s ease-out}',
       '.tr-line q i{color:#bfe6ff;font-style:italic}.tr-line q.act{quotes:none;font-style:italic;color:var(--mute)}.tr-line q.act i{color:var(--mute)}',
-      '.tr-line.wet{border-color:rgba(143,211,255,.45);background:rgba(143,211,255,.05)}',
+      '.tr-line.sad{border-color:rgba(143,211,255,.3)}.tr-line.wet{border-color:rgba(143,211,255,.45);background:rgba(143,211,255,.05)}',
       '@keyframes trin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}',
       '.tr-voice{display:block;text-align:right;color:var(--mute);font-size:11px;letter-spacing:.14em;text-transform:uppercase;margin-top:4px}',
       '.tr-lot{margin:4px 0 8px;color:var(--mute)}.tr-lot b{color:var(--bone);font-weight:500}',
@@ -167,7 +167,7 @@
       '.tr-price{display:flex;flex-direction:column;min-width:110px}.tr-price b{font-family:var(--disp);font-size:38px;line-height:1;color:var(--gold2)}',
       '.tr-nums input{width:110px;font-size:18px}.tr-say{width:100%;margin:2px 0 10px}',
       '.tr-btns{display:flex;gap:8px;flex-wrap:wrap}.tr-btns .btn{padding:8px 14px;font-size:14px}',
-      '.tr-sulk{color:var(--blood);margin:10px 0 0}.tr-hist{color:var(--mute);font-size:13.5px;margin:12px 0 4px;font-style:italic}',
+      '.tr-hist{color:var(--mute);font-size:13.5px;margin:12px 0 4px;font-style:italic}',
       '.tr-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:6px 0 0;font-size:14px;color:var(--mute)}.tr-foot b{color:var(--gold2)}',
       '.tr-lists{display:grid;gap:14px}.tr-list h3{margin-top:0}',
       '.tr-row{display:flex;width:100%;justify-content:space-between;align-items:baseline;gap:10px;padding:7px 10px;margin:0 0 4px;background:transparent;border:1px solid transparent;color:var(--bone);text-align:left;font:inherit;cursor:pointer}',
@@ -191,8 +191,7 @@
         say(T.say({ event: 'back', side: hg.side, lot: T.lotName(me(), hg.item, hg.qty), item: T.nameOf(me(), hg.item), ask: hg.ask, seed: hg.at + 'b' }));
       } else {
         st.item = null; draw();
-        if (k.trade && k.trade.sulk > now) say(T.say({ event: 'sulk', secs: Math.ceil((k.trade.sulk - now) / 1000), seed: String(now) }));
-        else say(T.say({ event: 'greet', seed: String(Math.floor(now / 60000)) }));
+        say(T.say({ event: 'greet', seed: String(Math.floor(now / 60000)) }));
       }
     },
     _state: st
