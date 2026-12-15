@@ -404,7 +404,7 @@ html.at-gate .isles { opacity: 0; transition: opacity 1s; }
 
 /* landing after falling */
 .landing { position: fixed; inset: 0; z-index: 1001; display: grid; place-items: center; background: var(--paper); animation: land-bg 3.6s ease forwards; pointer-events: none; }
-.landing span { font-family: var(--disp); font-weight: 900; font-size: clamp(70px, 16vw, 200px); color: var(--paper); -webkit-text-stroke: 4px var(--ink); text-shadow: 10px 10px 0 var(--red); transform: skewX(-12deg); animation: land-text 3.6s ease forwards; }
+.landing:not(.godly) span { font-family: var(--disp); font-weight: 900; font-size: clamp(70px, 16vw, 200px); color: var(--paper); -webkit-text-stroke: 4px var(--ink); text-shadow: 10px 10px 0 var(--red); transform: skewX(-12deg); animation: land-text 3.6s ease forwards; }
 @keyframes land-bg { 0% { background: var(--paper); } 35% { background: rgba(255, 250, 240, 0); } 100% { background: transparent; } }
 @keyframes land-text { 0% { opacity: 0; letter-spacing: .6em; } 30% { opacity: 1; } 70% { opacity: 1; letter-spacing: .05em; } 100% { opacity: 0; transform: skewX(-12deg) translateY(-40px); } }
 html.landed .ely { animation: descend 2.2s cubic-bezier(.2, .8, .2, 1) both .8s; }
@@ -440,3 +440,25 @@ html.night .ely-who .linkish { color: var(--paper); }
 .blist b { font-family: var(--disp); font-weight: 900; font-size: 18px; }
 .bounties.pulse { animation: flashm .6s 2; }
 .snd { min-width: 30px; }
+
+/* the verse after falling through the cracks */
+.landing.godly { pointer-events: auto; cursor: pointer; animation: none; overflow: hidden; background: radial-gradient(ellipse at 50% 46%, #2b2556 0%, #0c0b1d 55%, #000 100%); }
+.landing.godly .rays { position: absolute; inset: -60%; background: repeating-conic-gradient(from 0deg, rgba(255, 214, 120, .13) 0deg 5deg, transparent 5deg 16deg);
+  -webkit-mask-image: radial-gradient(circle, #000 0%, transparent 55%); mask-image: radial-gradient(circle, #000 0%, transparent 55%);
+  opacity: 0; animation: rays-in 3s ease forwards, rays 90s linear infinite; }
+@keyframes rays-in { to { opacity: 1; } } @keyframes rays { to { transform: rotate(360deg); } }
+.landing.godly .verse { position: relative; display: grid; gap: clamp(10px, 2.6vh, 28px); padding: 0 20px; text-align: center; animation: verse-out 1s cubic-bezier(.6, 0, .4, 1) forwards; animation-delay: var(--out); }
+@keyframes verse-out { to { opacity: 0; transform: translateY(-40px); filter: blur(10px); } }
+.landing.godly .vl { font-family: var(--disp); font-weight: 800; text-transform: uppercase; letter-spacing: .07em; line-height: 1.05; font-size: clamp(26px, 5.4vw, 66px); color: #fff6dc; }
+.landing.godly .vl:last-child { color: var(--sun); }
+.landing.godly .vl span { display: inline-block; opacity: 0; filter: blur(16px); transform: translateY(20px) scale(1.3);
+  text-shadow: 0 0 16px rgba(255, 214, 120, .95), 0 0 60px rgba(255, 160, 50, .55); animation: word-in 1.2s cubic-bezier(.2, .8, .2, 1) forwards;
+  animation-delay: calc(var(--d) + var(--w) * .17s); }
+@keyframes word-in { 60% { filter: blur(0); } to { opacity: 1; filter: none; transform: none; } }
+.landing.godly .ttl { position: absolute; font-family: var(--disp); font-weight: 900; font-size: clamp(70px, 16vw, 200px); color: var(--paper); -webkit-text-stroke: 4px var(--ink);
+  text-shadow: 10px 10px 0 var(--red), 0 0 80px rgba(255, 214, 120, .6); transform: skewX(-12deg) scale(1.8); opacity: 0; animation: ttl-in .9s cubic-bezier(.2, 1.4, .4, 1) forwards; animation-delay: var(--in); }
+@keyframes ttl-in { to { opacity: 1; transform: skewX(-12deg) scale(1); } }
+.landing.godly .skiphint { position: absolute; bottom: 22px; font-family: var(--disp); font-weight: 700; letter-spacing: .3em; text-transform: uppercase; font-size: 12px; color: rgba(255, 246, 220, .45); }
+.landing.godly.out { animation: godly-out 1.25s ease forwards; }
+@keyframes godly-out { to { opacity: 0; transform: scale(1.08); filter: blur(6px); } }
+html.landed .ely { animation: descend 2.2s cubic-bezier(.2, .8, .2, 1) both; }

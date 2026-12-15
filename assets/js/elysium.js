@@ -1299,9 +1299,29 @@
   try {
     if (sessionStorage.getItem('fell')) {
       sessionStorage.removeItem('fell');
-      var L = document.getElementById('landing'); L.hidden = false;
-      document.documentElement.classList.add('landed');
-      setTimeout(function () { L.remove(); document.documentElement.classList.remove('landed'); }, 4200);
+      // the verse that greets anyone who falls through the cracks
+      var VERSE = ['Why did you go and do that', 'Now you\u2019ve fallen through the cracks', 'Curiosity killed the cat', 'but your curiosity has left you trapped'];
+      var L = document.getElementById('landing'); L.hidden = false; L.className = 'landing godly'; L.innerHTML = '';
+      var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, step = reduce ? 0.9 : 2.3;
+      var verse = h('div', { class: 'verse' });
+      VERSE.forEach(function (t, i) {
+        var line = h('p', { class: 'vl' });
+        t.split(' ').forEach(function (w, j) { line.append(h('span', { style: { '--d': (0.8 + i * step) + 's', '--w': String(j) } }, w), ' '); });
+        verse.append(line);
+      });
+      var outAt = (0.8 + VERSE.length * step + 1.2);
+      verse.style.setProperty('--out', outAt + 's');
+      L.append(h('div', { class: 'rays' }), verse, h('span', { class: 'ttl', style: { '--in': (outAt + .5) + 's' } }, 'ELYSIUM'), h('small', { class: 'skiphint' }, 'tap to continue'));
+      var done = false;
+      var finish = function () {
+        if (done) return; done = true;
+        L.classList.add('out'); document.documentElement.classList.add('landed');
+        setTimeout(function () { L.remove(); }, 1300);
+        setTimeout(function () { document.documentElement.classList.remove('landed'); }, 3200);
+      };
+      setTimeout(finish, (outAt + 2.6) * 1000);
+      L.addEventListener('pointerdown', finish);
+      addEventListener('keydown', function k() { removeEventListener('keydown', k); finish(); });
     }
   } catch (e) {}
 
