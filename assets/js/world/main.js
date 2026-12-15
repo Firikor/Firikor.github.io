@@ -6,6 +6,7 @@ import * as M from './models.js';
 import * as I3 from './items3d.js';
 import { createDig } from './dig.js'; // digging and the pack's weight (v5-dig)
 import { createManifest } from './manifest.js';
+import * as MV3 from './moves3d.js'; // moves of your own design (v6)
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -696,7 +697,9 @@ export function createWorld(opt) {
     if (tgt && tgt !== player) player.yaw = Math.atan2(tgt.pos.x - player.pos.x, tgt.pos.z - player.pos.z); // square up to what you strike
     if (holding && !holding.sense) holdEnd(); // striking drops the guard and breaks the light held at the skin
     const castMs = SYS().RT.castMs(s);
-    castState = { s, n, tgt, until: now + castMs, start: now, slot };
+    // v6 moves: your own move costs breath, plays its recorded keyframes, lands at the end of its strike keyframe (hitMs); castMs is the whole move
+    if (s.move) { if (!owner && player.stamina < s.stamina) { emit('toast', 'Too winded for ' + s.name + ': it takes ' + s.stamina + ' breath.'); return false; } if (!owner) player.stamina -= s.stamina; player.st.pose = MV3.driver(s, () => gms, me.species); }
+    castState = { s, n, tgt, until: now + (s.move ? s.hitMs : castMs), start: now, slot };
     player.st.charge = !!s.charge;
     if (n.kind === 'strike' && !s.weapon) { punchSide ^= 1; player.st.pside = player.model.userData.held ? 1 : punchSide; }
     gcdUntil = now + castMs + SYS().RT.gcdMs(meSys().agi);
@@ -711,6 +714,7 @@ export function createWorld(opt) {
     const s = cs.s; if (s.weapon) return blow(cs);
     const n = cs.n || norm(s), t = cs.tgt && !cs.tgt.dead ? cs.tgt : null, E = n.E, tech = n.tech || s.id;
     player.st.charge = false;
+    if (s.move && s.stagger > 0 && !SYS().isOwner(me)) { player.status.stun = Math.max(player.status.stun || 0, s.stagger); MF.stagger(player, s.stagger); emit('float', { text: s.balance, pos: player.pos.clone().setY(player.pos.y + player.H + 0.2), col: '#c99' }); } // v6 moves: off balance
     if (n.kind === 'strike') player.st.recoil = 0.3; else { player.st.cast = 0.35; player.st.castCol = SCHOOL_COL[s.school] || '#ffd98a'; if (s.school === 'Kinetic' || n.kind === 'move' || !s.school) player.st.cast = 0; } // matter moved by the body shows no light in the hand
     if (enc && !s.improv && (!t || t === enc.foe || t === player)) enc.casts.push(s.tech ? { t: Math.round(performance.now() - enc.t0), k: s.tech } : { t: Math.round(performance.now() - enc.t0), s: s.id });
     if (s.improv) emit('did', 'improv');

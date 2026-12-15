@@ -20,6 +20,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8ae
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-trade.js"; // Pell the trader (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-dig.js"; // digging and the pack (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-party.js"; // parties and the Rootwarden (v6): load before elysium-act.js
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-moves.js"; // moves of your own design (v6): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-act.js";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 

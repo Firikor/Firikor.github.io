@@ -171,16 +171,19 @@
     if (isOwner(c)) {
       var god = (c.skills || []).map(function (s, i) { return { id: 'god' + i, name: s.name, p: s.power, mp: 0, kind: s.kind, sovereign: true, lv: 999 }; });
       var tk = T ? T.skills(c) : [];
+      if (root.ELY_MOVES) tk = root.ELY_MOVES.withMoves(c, tk); /* v6 moves: your own moves follow your strikes */
       return tk.slice(0, 1).concat(god, tk.slice(1), k.forged.map(function (f, i) { return Object.assign({ id: 'f:' + i, forged: true, lv: 999 }, f); }));
     }
     if (T) out = T.skills(c);
+    if (root.ELY_MOVES) out = root.ELY_MOVES.withMoves(c, out); /* v6 moves (elysium-moves.js): your own moves follow your strikes */
     k.forged.forEach(function (f, i) { var r = k.sk['f:' + i]; out.push(Object.assign({ id: 'f:' + i, forged: true }, f, { lv: r ? r.lv : 1 })); });
     return out;
   }
-  function skLv(c, id) { var T = root.ELY_TECH; if (/^t:/.test(id)) return T ? Math.max(1, T.lvOf(c, id.slice(2))) : 1; return (kit(c).sk[id] || { lv: 1 }).lv; }
+  function skLv(c, id) { var T = root.ELY_TECH; if (/^m:/.test(id)) return root.ELY_MOVES ? root.ELY_MOVES.lvOf(c, id) : 1; /* v6 moves */ if (/^t:/.test(id)) return T ? Math.max(1, T.lvOf(c, id.slice(2))) : 1; return (kit(c).sk[id] || { lv: 1 }).lv; }
   function skillXp(c, id, amount) {
     var T = root.ELY_TECH;
     if (/^t:/.test(id)) return T ? T.gain(c, id.slice(2), amount) : 0; // a technique: its mastery
+    if (/^m:/.test(id)) return root.ELY_MOVES ? root.ELY_MOVES.gain(c, id, amount) : 0; /* v6 moves: a move of your own, its mastery */
     var k = kit(c), r = k.sk[id] = k.sk[id] || { lv: 1, xp: 0 }, ups = 0;
     r.xp += amount * (1 + titleBuff(c, 'skillXp'));
     while (r.xp >= skNeed(r.lv)) { r.xp -= skNeed(r.lv); r.lv++; ups++; }
@@ -481,7 +484,8 @@
     if (T && T.BY[skillId]) skillId = 't:' + skillId;
     var s = skills(c).filter(function (x) { return x.id === skillId; })[0]; if (!s) return null;
     var acc = clamp(accuracy, 0, 1), ups, lv;
-    if (s.tech) { ups = T.gain(c, s.tech, T.worth(c, s.tech, 0.55 * acc)); lv = k.tech[s.tech].lv; } // a drill is worth at most what your level allows
+    if (s.move && root.ELY_MOVES) { var MV = root.ELY_MOVES; ups = MV.gain(c, s.id, MV.worth(c, s.id, 0.55 * acc)); lv = MV.lvOf(c, s.id); } /* v6 moves */
+    else if (s.tech) { ups = T.gain(c, s.tech, T.worth(c, s.tech, 0.55 * acc)); lv = k.tech[s.tech].lv; } // a drill is worth at most what your level allows
     else { ups = skillXp(c, skillId, skNeed(s.lv) * 0.55 * acc); lv = k.sk[skillId].lv; }
     k.trained++; bountyTick(c, 'train');
     var gx = addXp(c, needAt(c.level) * 0.05 * acc * (1 + titleBuff(c, 'allXp')));
