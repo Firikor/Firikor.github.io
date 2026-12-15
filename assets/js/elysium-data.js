@@ -14,12 +14,26 @@
   },
   sealed: ['Spatial'], // wanted in the lore, too difficult to learn for now
 
+  /* v5: one in-game day is an hour of real time. Free-magic attempts are counted per game day (elysium-tech.js). */
+  gameDayMs: 3600000,
+  attemptsAt: [[1000, 3], [100, 2], [1, 1]],   // [from level, attempts per game day]
+  /* who teaches techniques (the ids are the world's NPC ids; aka = other names the client may send) */
+  teachers: {
+    guide:       { name: 'Brother Ilo' },
+    dojo:        { name: 'the Sparring Hall master', aka: ['master', 'sparring'] },
+    librarian:   { name: 'the Archivist', aka: ['library', 'archivist'] },
+    spellwright: { name: 'Spellwright Oru' },
+    smith:       { name: 'Smith Ogan' }
+  },
+
   /* Playable species. lean = how souls of each species tend to fall, as a share of everyone born (per cent).
      It is only a statistic: anyone can be born to any magic. Giants are the exception that proves it: their souls
      almost always convert kinetic energy, because they never stop holding their own huge bodies up. */
   species: {
     'Human':    { s: { hp: 100, mp: 44, str: 13, int: 14, agi: 13 }, lean: { Electromagnetic: 14, Kinetic: 15, Thermal: 15, Chemistry: 14, Antimatter: 6, Healing: 14, Manipulation: 14, Demon: 8 } },
-    'Giant':    { s: { hp: 150, mp: 34, str: 20, int: 9,  agi: 8  }, lean: { Kinetic: 94, Thermal: 2, Electromagnetic: 1, Chemistry: 1, Healing: 1, Manipulation: 1, Antimatter: 0, Demon: 0 }, innate: 'Kinetic' },
+    'Giant':    { s: { hp: 150, mp: 34, str: 20, int: 9,  agi: 8  }, lean: { Kinetic: 94, Thermal: 2, Electromagnetic: 1, Chemistry: 1, Healing: 1, Manipulation: 1, Antimatter: 0, Demon: 0 }, innate: 'Kinetic',
+                  // a giant's soul never stops holding its body up: pushing that body about comes easier (mastery XP ×1.5)
+                  techXp: { 'push-off': 1.5, spring: 1.5, brace: 1.5 } },
     'Elf-kin':  { s: { hp: 88,  mp: 54, str: 10, int: 18, agi: 17 }, lean: { Electromagnetic: 24, Healing: 22, Manipulation: 14, Chemistry: 10, Thermal: 9, Kinetic: 8, Antimatter: 8, Demon: 5 } },
     'Mer-folk': { s: { hp: 104, mp: 50, str: 12, int: 15, agi: 16 }, lean: { Chemistry: 25, Manipulation: 20, Healing: 15, Electromagnetic: 12, Thermal: 9, Kinetic: 9, Antimatter: 5, Demon: 5 } }
   },
