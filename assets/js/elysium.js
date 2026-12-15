@@ -19,7 +19,7 @@
     { name: 'Deletion Protocol', power: 999999999, cost: 0, kind: 'delete', sovereign: true },
     { name: 'Power Steal', power: 50000, cost: 0, kind: 'steal', sovereign: true }
   ];
-  var GOD_LOOK = { skin: '#fff6d6', hair: 'none', hairCol: '#ffc53d', eyes: 'glow', eyeCol: '#ffc53d', outfit: 'monk', outCol: '#fffaf0', trim: '#ffc53d', mark: 'sigil', acc: 'circlet', ban: 'stripes', banA: '#ffc53d', banB: '#fffaf0' };
+  var GOD_LOOK = { skin: '#fff6d6', hair: 'none', hairCol: '#ffc53d', eyes: 'glow', eyeCol: '#ffc53d', outfit: 'monk', outCol: '#fffaf0', trim: '#ffc53d', mark: 'sigil', acc: 'circlet', hab: 'grove' };
   var schoolOf = function (c) { return SCH[c.affinity] || { c: '#ffc53d', g: '✦', effect: 'none', skills: [] }; };
 
   function hash(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -334,8 +334,7 @@
         h('div', { class: 'lr' }, h('b', null, 'Trim'), swatches(D.look.allColours, L.trim, function (c) { set('trim', c); })),
         h('div', { class: 'lr' }, h('b', null, 'Marks'), chips(D.look.marks, L.mark, function (v) { set('mark', v); })),
         h('div', { class: 'lr' }, h('b', null, 'Accessory'), chips(D.look.acc, L.acc, function (v) { set('acc', v); })),
-        h('div', { class: 'lr' }, h('b', null, 'Banner'), chips(D.look.banner, L.ban, function (v) { set('ban', v); })),
-        h('div', { class: 'lr' }, h('b', null, 'Banner colours'), swatches(D.look.allColours, L.banA, function (c) { set('banA', c); }), swatches(D.look.allColours, L.banB, function (c) { set('banB', c); })));
+        h('div', { class: 'lr' }, h('b', null, 'Habitat'), chips(LOOK.HAB, L.hab || 'meadow', function (v) { set('hab', v); })));
       box.innerHTML = '';
       box.append(h('div', { class: 'look-side' }, prev, h('button', { type: 'button', class: 'btn ghost', onclick: function () {
         var r = LOOK.auto(Math.random().toString(36), state.species); r.outfit = state.look.outfit; state.look = r; draw(); if (opts.onchange) opts.onchange(r); } }, 'Randomise')), rows);

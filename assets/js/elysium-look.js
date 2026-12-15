@@ -1,4 +1,4 @@
-/* Elysium portraits: flat colour, ink outlines, a heraldic banner behind. Returns SVG strings. */
+/* Elysium portraits: flat colour, ink outlines, a green natural habitat behind. Returns SVG strings. */
 (function (root) {
   'use strict';
   var D = root.ELY_DATA, INK = '#1b1b2f';
@@ -15,14 +15,63 @@
     var h = hash(String(alias).toLowerCase()), sk = (D.look.skin[species] || []).concat(D.look.skin.common);
     return { skin: pick(sk, h), hair: pick(D.look.hair, h >>> 4), hairCol: pick(HAIRC, h >>> 8), eyes: pick(D.look.eyes.slice(0, 5), h >>> 12), eyeCol: pick(EYEC, h >>> 15),
       outfit: pick(['monk', 'coat', 'scholar', 'leather'], h >>> 18), outCol: pick(D.look.allColours, h >>> 20), trim: pick(['#ffc53d', '#ffffff', '#1b1b2f', '#ff4b2b'], h >>> 23),
-      mark: 'none', acc: 'none', ban: pick(D.look.banner, h >>> 25), banA: pick(['#2f4bff', '#ff4b2b', '#19b48a', '#7a5cff', '#ffc53d'], h >>> 27), banB: '#fffaf0' };
+      mark: 'none', acc: 'none', hab: pick(HAB, h >>> 25) };
   }
-  function banner(L, id) {
-    var a = L.banA, b = L.banB, s = '<rect width="100" height="120" fill="' + a + '"/>';
-    if (L.ban === 'stripes') for (var i = -4; i < 8; i++) s += '<path d="M' + (i * 26) + ' 120L' + (i * 26 + 60) + ' 0h13L' + (i * 26 + 13) + ' 120z" fill="' + b + '" opacity=".9"/>';
-    else if (L.ban === 'chevron') s += '<path d="M0 70L50 30L100 70V96L50 56L0 96z" fill="' + b + '"/>';
-    else if (L.ban === 'quarters') s += '<path d="M50 0H100V60H50zM0 60H50V120H0z" fill="' + b + '"/>';
-    else if (L.ban === 'bend') s += '<path d="M0 30L70 0H100L0 60z" fill="' + b + '"/><path d="M0 90L100 40V70L0 120z" fill="' + b + '" opacity=".55"/>';
+  // Natural habitats behind the portrait: flat greens with ink lines, like the rest of the game.
+  var HAB = ['meadow', 'forest', 'hills', 'riverbank', 'grove'];
+  function tree(x, y, r, c) { // a round flat tree with a trunk
+    return '<rect x="' + (x - r * .12) + '" y="' + (y) + '" width="' + (r * .24) + '" height="' + (r * .9) + '" fill="#6b4f36" stroke="' + INK + '" stroke-width="1.2"/>' +
+      '<circle cx="' + x + '" cy="' + (y - r * .2) + '" r="' + r + '" fill="' + c + '" stroke="' + INK + '" stroke-width="1.4"/>' +
+      '<circle cx="' + (x - r * .35) + '" cy="' + (y - r * .55) + '" r="' + (r * .32) + '" fill="#ffffff" opacity=".18"/>';
+  }
+  function pine(x, y, h, c) {
+    return '<rect x="' + (x - 1.2) + '" y="' + y + '" width="2.4" height="' + (h * .22) + '" fill="#6b4f36"/>' +
+      '<path d="M' + x + ' ' + (y - h) + 'L' + (x + h * .32) + ' ' + y + 'H' + (x - h * .32) + 'z" fill="' + c + '" stroke="' + INK + '" stroke-width="1.3" stroke-linejoin="round"/>';
+  }
+  function habitat(L, seed) {
+    var hb = HAB.indexOf(L.hab) >= 0 ? L.hab : 'meadow', r = seed, rnd = function () { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return r / 4294967296; };
+    var sky = '<rect width="100" height="120" fill="#d8f0ff"/><rect y="0" width="100" height="18" fill="#c4e6ff"/><rect y="18" width="100" height="14" fill="#cdeaff"/>';
+    var cloud = function (x, y, w) { return '<path d="M' + x + ' ' + y + 'q' + (w * .15) + ' -' + (w * .35) + ' ' + (w * .4) + ' -' + (w * .15) + 'q' + (w * .2) + ' -' + (w * .3) + ' ' + (w * .42) + ' 0q' + (w * .2) + ' 0 ' + (w * .18) + ' ' + (w * .15) + 'z" fill="#ffffff" stroke="' + INK + '" stroke-width="1.1"/>'; };
+    var s = sky + cloud(6 + rnd() * 20, 20 + rnd() * 6, 22) + cloud(58 + rnd() * 20, 14 + rnd() * 8, 18);
+    var tuft = function (x, y) { return '<path d="M' + x + ' ' + y + 'l-1.5 -5M' + x + ' ' + y + 'l0 -6M' + x + ' ' + y + 'l1.8 -5" stroke="#2f6b2a" stroke-width="1.1" stroke-linecap="round"/>'; };
+    var flower = function (x, y, c) { return '<circle cx="' + x + '" cy="' + y + '" r="1.6" fill="' + c + '" stroke="' + INK + '" stroke-width=".6"/>'; };
+    var i;
+    if (hb === 'meadow') {
+      s += '<circle cx="82" cy="16" r="7" fill="#ffd85a" stroke="' + INK + '" stroke-width="1.3"/>';
+      s += '<path d="M0 64Q30 52 60 60T100 56V120H0z" fill="#b5e08a" stroke="' + INK + '" stroke-width="1.4"/>';
+      s += tree(12, 58, 6, '#7cc45a') + tree(90, 56, 5, '#6db54f');
+      s += '<path d="M0 78Q40 70 100 76V120H0z" fill="#7fcf5a" stroke="' + INK + '" stroke-width="1.4"/>';
+      for (i = 0; i < 9; i++) s += tuft(4 + rnd() * 92, 84 + rnd() * 30);
+      for (i = 0; i < 10; i++) s += flower(3 + rnd() * 94, 82 + rnd() * 34, ['#ffffff', '#ffd85a', '#ff9ec4', '#c9a6ff'][i % 4]);
+    } else if (hb === 'forest') {
+      s += '<rect y="34" width="100" height="86" fill="#cfe9c8"/>';
+      for (i = 0; i < 7; i++) s += pine(6 + i * 15 + rnd() * 4, 64, 26 + rnd() * 10, '#7fb48a');
+      for (i = 0; i < 6; i++) s += pine(-2 + i * 19 + rnd() * 6, 80, 34 + rnd() * 12, '#3f8f5a');
+      s += '<path d="M0 84Q50 78 100 84V120H0z" fill="#4f9a4a" stroke="' + INK + '" stroke-width="1.4"/>';
+      for (i = 0; i < 6; i++) s += '<path d="M' + (5 + rnd() * 90) + ' ' + (96 + rnd() * 20) + 'q3 -6 6 0" fill="#2f6b2a"/>';
+      s += '<g opacity=".35" fill="#ffffe0">' + '<path d="M20 0L34 0L52 120H40z"/><path d="M62 0L70 0L84 120H76z"/></g>';
+    } else if (hb === 'hills') {
+      s += '<path d="M0 52Q20 40 40 50T80 44T100 48V120H0z" fill="#cfe6b0" stroke="' + INK + '" stroke-width="1.2"/>';
+      s += '<path d="M0 66Q25 54 55 64T100 60V120H0z" fill="#9fd27a" stroke="' + INK + '" stroke-width="1.3"/>';
+      s += tree(72, 56, 4.5, '#5aa84a');
+      s += '<path d="M0 82Q35 70 70 80T100 78V120H0z" fill="#6fbf4f" stroke="' + INK + '" stroke-width="1.4"/>';
+      for (i = 0; i < 4; i++) s += '<path d="M' + (8 + i * 26) + ' ' + (92 + (i % 2) * 8) + 'q6 -3 12 0" fill="none" stroke="#3f7f35" stroke-width="1.2"/>';
+      for (i = 0; i < 7; i++) s += tuft(4 + rnd() * 92, 92 + rnd() * 24);
+    } else if (hb === 'riverbank') {
+      s += '<path d="M0 58Q50 50 100 58V120H0z" fill="#a8da86" stroke="' + INK + '" stroke-width="1.3"/>';
+      s += tree(14, 54, 7, '#5fb05a') + tree(84, 52, 6, '#4f9a4a');
+      s += '<path d="M40 62Q60 76 44 92T62 120H96Q78 104 88 88T64 62z" fill="#8fd3ef" stroke="' + INK + '" stroke-width="1.4"/>';
+      s += '<path d="M58 76q6 2 10 0M52 96q8 2 14 0M70 108q6 2 12 0" stroke="#ffffff" stroke-width="1.4" fill="none" stroke-linecap="round"/>';
+      for (i = 0; i < 6; i++) { var rx = 30 + rnd() * 10; s += '<path d="M' + rx + ' ' + (100 + rnd() * 14) + 'v-14" stroke="#3f7f35" stroke-width="1.4"/><ellipse cx="' + rx + '" cy="' + (88 + rnd() * 12) + '" rx="1.2" ry="3" fill="#8a5a3a"/>'; }
+      for (i = 0; i < 5; i++) s += flower(4 + rnd() * 26, 80 + rnd() * 36, ['#ffffff', '#ffd85a'][i % 2]);
+    } else { // grove: under a canopy, dappled light
+      s = '<rect width="100" height="120" fill="#bfe3b0"/>';
+      s += '<path d="M0 92Q50 84 100 92V120H0z" fill="#5aa84a" stroke="' + INK + '" stroke-width="1.4"/>';
+      s += '<rect x="4" y="20" width="9" height="78" fill="#7a5a3e" stroke="' + INK + '" stroke-width="1.3"/><rect x="86" y="14" width="10" height="84" fill="#6b4f36" stroke="' + INK + '" stroke-width="1.3"/>';
+      for (i = 0; i < 9; i++) s += '<circle cx="' + (i * 13 - 2 + rnd() * 6) + '" cy="' + (6 + rnd() * 14) + '" r="' + (12 + rnd() * 6) + '" fill="' + ['#3f8f5a', '#4f9a4a', '#5fb05a'][i % 3] + '" stroke="' + INK + '" stroke-width="1.3"/>';
+      for (i = 0; i < 8; i++) s += '<circle cx="' + (rnd() * 100) + '" cy="' + (40 + rnd() * 60) + '" r="' + (2 + rnd() * 3) + '" fill="#fffbd0" opacity=".55"/>';
+      for (i = 0; i < 4; i++) { var fx = 6 + i * 26 + rnd() * 6; s += '<path d="M' + fx + ' 112q-6 -10 -10 -12M' + fx + ' 112q0 -12 2 -16M' + fx + ' 112q6 -9 11 -10" stroke="#2f6b2a" stroke-width="1.6" fill="none" stroke-linecap="round"/>'; }
+    }
     return s;
   }
   function svg(look, species, o) {
@@ -31,7 +80,7 @@
     var wide = sp === 'Giant' ? 1.15 : sp === 'Elf-kin' ? .92 : 1, hx = 18 * wide, skin = L.skin, skinD = shade(skin, .82), hc = L.hairCol, out = L.outCol, trim = L.trim;
     var id = 'p' + hash(JSON.stringify(L) + sp + (o.alias || '')) % 1e8;
     var s = ['<svg viewBox="0 0 100 120" ' + (o.size ? 'width="' + o.size + '" height="' + Math.round(o.size * 1.2) + '" ' : '') + 'class="portrait" aria-hidden="true"><defs><clipPath id="' + id + '"><rect width="100" height="120" rx="' + (o.round ? 50 : 6) + '"/></clipPath></defs><g clip-path="url(#' + id + ')">'];
-    s.push(o.nobanner ? '' : banner(L, id));
+    s.push(o.nobanner ? '' : habitat(L, hash(String(o.alias || '') + (L.hab || ''))));
     // hair behind
     if (L.hair === 'long') s.push('<path d="M' + (50 - hx - 4) + ' 46Q50 10 ' + (50 + hx + 4) + ' 46V96H' + (50 - hx - 4) + 'z" fill="' + hc + '" ' + st + '/>');
     if (L.hair === 'braids') s.push('<path d="M' + (50 - hx - 2) + ' 50v40l-5 8l5 6l5-6l-5-8M' + (50 + hx + 2) + ' 50v40l-5 8l5 6l5-6l-5-8" fill="' + hc + '" ' + st + '/>');
@@ -100,5 +149,5 @@
     s.push('</g>' + (o.frame === false ? '' : '<rect x="1" y="1" width="98" height="118" rx="' + (o.round ? 49 : 6) + '" fill="none" stroke="' + INK + '" stroke-width="2.5"/>') + '</svg>');
     return s.join('');
   }
-  root.ELY_LOOK = { svg: svg, auto: auto, HAIRC: HAIRC, EYEC: EYEC, hash: hash };
+  root.ELY_LOOK = { svg: svg, auto: auto, HAIRC: HAIRC, EYEC: EYEC, hash: hash, HAB: HAB };
 })(window);
