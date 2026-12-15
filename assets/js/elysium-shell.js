@@ -580,7 +580,7 @@
   }
   function openHelp() {
     var keys = phone ? [['Left thumb', 'walk (push far to run)'], ['Anywhere else', 'drag to look, tap to target'], ['Jump · Roll · Use', 'the round buttons'], ['✧ Spell', 'speak a spell of your own'], ['Hotbar', 'cast your skills'], ['✦ Status', 'your body, skills, magic, style, look'], ['◈ Map', 'what you have seen']]
-      : [['W A S D', 'walk'], ['Shift', 'run (stamina)'], ['Space', 'jump'], ['Drag the mouse', 'look around (arrow keys turn; L captures the mouse)'], ['Scroll', 'zoom'], ['F', 'speak a spell of your own'], ['1–8', 'cast from your hotbar'], ['Tab or click', 'choose a target'], ['Q or a quick right click', 'roll: a moment where nothing can touch you'], ['R', 'strike with the weapon in your hand'], ['T', 'tame a weakened beast'], ['E', 'talk, lift, read, gather, enter'], ['C', 'status sheet'], ['M', 'map'], ['Enter', 'talk to everyone']];
+      : [['W A S D', 'walk'], ['Shift', 'run (stamina)'], ['Space', 'jump'], ['Drag the mouse', 'look around (arrow keys turn; L captures the mouse)'], ['Scroll', 'zoom'], ['R, or click a foe in reach', 'punch (or strike with what you hold)'], ['Hold X', 'guard: Block, or Brace once you know it'], ['Q or a quick right click', 'dodge (a sidestep until you learn Dodge)'], ['1–8', 'use a technique; hold it for held ones'], ['F', 'try something in your own words'], ['Tab', 'choose a target'], ['R', 'strike with the weapon in your hand'], ['T', 'tame a weakened beast'], ['E', 'talk, lift, read, gather, enter'], ['C', 'status sheet'], ['M', 'map'], ['Enter', 'talk to everyone']];
     openPanel('help', 'How to move through Elysium', null, null, h('section', { class: 'card' }, h('div', { class: 'kv keys' }, keys.map(function (k) { return [h('span', null, k[0]), h('b', null, k[1])]; }))));
   }
   /* ───────────── the smithy: forge arms from real materials; every number from the recipe ───────────── */
@@ -852,7 +852,7 @@
       { id: 'dodge', title: 'Get out of the way', text: function () { return 'Talk to Ilo: he will show you how to dodge. Then dodge ' + key('(Q)', '(Roll)') + ' twice.'; },
         to: { npc: 'guide', label: 'Brother Ilo' }, progress: function () { return know('dodge') ? 'Dodges ' + Math.min(2, seen['use:dodge'] || 0) + ' of 2' : 'Talk to Ilo'; }, done: function () { return know('dodge') && (seen['use:dodge'] || 0) >= 2; },
         line: 'Whatever you can take, you can also not be there for. Watch me, then do it.' },
-      { id: 'block', title: 'Take a blow well', text: function () { return 'Learn Block from Ilo, then use it once.'; },
+      { id: 'block', title: 'Take a blow well', text: function () { return 'Learn Block from Ilo, then hold ' + key('X', 'the Block slot') + ' to raise your guard.'; },
         to: { npc: 'guide', label: 'Brother Ilo' }, progress: function () { return know('block') ? 'Block ' + Math.min(1, seen['use:block'] || 0) + ' of 1' : 'Talk to Ilo'; }, done: function () { return know('block') && (seen['use:block'] || 0) >= 1; },
         line: 'Now the other way: let the arms take it, over a longer distance. The same energy, spread out, does less harm.' },
       { id: 'soul', title: function () { var f = schoolFirst(); return f ? f.name : 'Your soul'; },

@@ -77,7 +77,7 @@ export function humanoid(look, species, o = {}) {
     arms.push({ sh, el });
   }
   // a hand-light for casting
-  const castLight = mesh(sph(0.05 * H, 8, 6), glow('#ffd98a', 4)); castLight.visible = false; arms[1].el.add(castLight); castLight.position.y = -H * 0.2;
+  const castLight = mesh(sph(0.028 * H, 8, 6), glow('#ffd98a', 1.5)); castLight.visible = false; arms[1].el.add(castLight); castLight.position.y = -H * 0.2;
   root.userData = { kind: 'humanoid', H, legs, arms, hips, chest, head, castLight, phase: Math.random() * 6 };
   compact(root);
   root.traverse((m) => { if (m.isMesh) m.userData.owner = root; });
@@ -109,7 +109,11 @@ export function compact(root) {
   return root;
 }
 
-/* walk / run / idle / jump / cast / hurt / dead, driven every frame */
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+/* walk / run / idle / jump / cast / punch / guard / hurt / dead, driven every frame.
+   st.punch: 0 → 1 over the cast (wind-up, then the fist drives out; contact at 1); st.recoil: seconds of pull-back left (0.3); st.pside: which fist;
+   st.guard: 0 → 1 the guard raised; st.sidestep: a lean for a plain sidestep */
 export function animate(model, dt, st) {
   const u = model.userData; if (!u) return;
   const sp = st.speed || 0, t = (u.t = (u.t || 0) + dt);
@@ -123,13 +127,34 @@ export function animate(model, dt, st) {
     u.chest.rotation.x = 0.12 * s + (st.hurt || 0) * -0.35;
     u.chest.rotation.y = sw * 0.08 * s;
     const breathe = Math.sin(t * 1.6) * 0.02;
-    let aL = sw * 0.7 * s + breathe, aR = -sw * 0.7 * s - breathe, eR = 0.25 + 0.4 * s;
+    let aL = sw * 0.7 * s + breathe, aR = -sw * 0.7 * s - breathe, eL = 0.25 + 0.4 * s, eR = 0.25 + 0.4 * s, zL = 0, zR = 0, twist = 0, lean = 0;
     if (st.cast > 0) { aR = -1.4 - st.cast * 0.3; eR = 0.1; }
     if (st.charge) { aR = -2.6; aL = -2.4; eR = 0; }
-    u.arms[0].sh.rotation.x = aL; u.arms[1].sh.rotation.x = aR; u.arms[0].el.rotation.x = -(0.25 + 0.4 * s); u.arms[1].el.rotation.x = -eR;
+    // the guard: forearms up before the face (block, brace), and the off hand while punching
+    const pun = st.punch != null || st.recoil > 0, ps = st.pside ? 1 : 0, gd = Math.max(st.guard || 0, pun ? 1 : 0);
+    if (gd > 0) {
+      if (!(pun && ps === 0)) { aL = lerp(aL, -1.1, gd); eL = lerp(eL, 2.05, gd); zL = 0.32 * gd; }
+      if (!(pun && ps === 1)) { aR = lerp(aR, -1.15, gd); eR = lerp(eR, 2.0, gd); zR = -0.32 * gd; }
+      lean += 0.08 * (st.guard || 0);
+    }
+    // a punch: wind up (elbow back, shoulder turned away), drive the fist out straight with the hips turning in, recoil to the guard
+    if (pun) {
+      const side = ps ? 1 : -1; let sh, el, tw, z;
+      if (st.punch != null) {
+        const p = st.punch;
+        if (p < 0.4) { const k = ease(p / 0.4); sh = lerp(-1.1, -0.5, k); el = lerp(2.05, 2.45, k); tw = lerp(0, 0.38, k); z = 0.32; }
+        else { const k = (p - 0.4) / 0.6, k2 = Math.pow(k, 1.4); sh = lerp(-0.5, -1.62, k2); el = lerp(2.45, 0.05, k2); tw = lerp(0.38, -0.42, k2); z = lerp(0.32, 0.12, k2); lean += 0.14 * k2; }
+      } else { const f = ease(st.recoil / 0.3); sh = lerp(-1.1, -1.62, f); el = lerp(2.05, 0.05, f); tw = -0.42 * f; z = lerp(0.32, 0.12, f); lean += 0.14 * f; }
+      if (ps) { aR = sh; eR = el; zR = -z; } else { aL = sh; eL = el; zL = z; }
+      twist = side * tw;
+    }
+    u.chest.rotation.x += lean; u.chest.rotation.y += twist;
+    u.arms[0].sh.rotation.x = aL; u.arms[1].sh.rotation.x = aR; u.arms[0].el.rotation.x = -eL; u.arms[1].el.rotation.x = -eR;
+    u.arms[0].sh.rotation.z = -0.12 + zL; u.arms[1].sh.rotation.z = 0.12 + zR;
     u.castLight.visible = !!(st.cast > 0 || st.charge);
-    if (st.castCol) u.castLight.material = glow(st.castCol, 4);
+    if (st.castCol) u.castLight.material = glow(st.castCol, 1.5);
     if (st.roll > 0) { model.children[0].rotation.x = (1 - st.roll) * Math.PI * 2; } else model.children[0].rotation.x = 0;
+    model.children[0].rotation.z = st.sidestep || 0;
     model.rotation.z = 0;
     if (st.dead) { u.hips.rotation.x = Math.min(1.45, (u.dead = (u.dead || 0) + dt * 2.2)); u.hips.position.y = Math.max(0.15, u.hips.position.y - u.dead * 0.4); }
     else { u.dead = 0; u.hips.rotation.x = 0; }
@@ -243,7 +268,7 @@ export function hall(w, d, h, o = {}) {
   g.add(mesh(box(3.6, 0.35, 0.4), mat(GOLD, { metalness: 0.7, roughness: 0.35 }), 0, 1.2 + 4.4, d / 2 + 0.1));
   const rf = roof(w + 3, d + 3, o.roofH || h * 0.55); rf.position.y = 1.2 + h + 0.2; g.add(rf);
   if (o.tiers) { const r2 = roof(w * 0.6, d * 0.6, h * 0.35); r2.position.y = 1.2 + h + (o.roofH || h * 0.55) * 0.8; g.add(r2); }
-  if (o.banner) { const b = mesh(box(2.2, 6, 0.1), glow(o.banner, 0.5), w / 2 - 1.5, 1.2 + h - 3.5, d / 2 + 0.8); g.add(b); const b2 = b.clone(); b2.position.x = -w / 2 + 1.5; g.add(b2); }
+  if (o.banner) { const b = mesh(box(2.2, 6, 0.1), mat(o.banner), w / 2 - 1.5, 1.2 + h - 3.5, d / 2 + 0.8); g.add(b); const b2 = b.clone(); b2.position.x = -w / 2 + 1.5; g.add(b2); }
   return g;
 }
 export function pagoda(tiers = 5, base = 18) {
@@ -291,7 +316,7 @@ export function torii(w = 14, h = 11) {
   for (const s of [-1, 1]) g.add(mesh(cyl(0.55, 0.65, h, 10), L, s * w / 2, h / 2, 0));
   g.add(mesh(box(w + 4, 0.9, 1.2), Bk, 0, h + 0.2, 0));
   g.add(mesh(box(w + 1, 0.6, 0.8), L, 0, h - 2, 0));
-  g.add(mesh(box(2.4, 2.2, 0.3), glow('#ffd98a', 1.2), 0, h - 0.9, 0.45));
+  g.add(mesh(box(2.4, 2.2, 0.3), mat(GOLD, { metalness: 0.7, roughness: 0.35 }), 0, h - 0.9, 0.45));
   return g;
 }
 export function lantern() {
@@ -304,26 +329,26 @@ export function lantern() {
 export function well(kind = 'well') {
   const g = new THREE.Group();
   for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, b = mesh(box(1.2, 0.9, 0.6), mat(BASALT2), Math.cos(a) * 1.9, 0.45, Math.sin(a) * 1.9); b.rotation.y = -a + Math.PI / 2; g.add(b); }
-  g.add(mesh(cyl(1.7, 1.7, 0.2, 18), glow('#5effc8', 1.4), 0, 0.75, 0));
-  const col = mesh(cyl(0.25, 0.6, 9, 10, 1), glow('#5effc8', 1.2, { transparent: true, opacity: 0.35, fog: false }), 0, 5, 0); g.add(col);
-  g.userData.column = col;
+  g.add(mesh(cyl(1.7, 1.7, 0.2, 18), glow('#2f7f6c', 0.32, { roughness: 0.12, metalness: 0.3 }), 0, 0.75, 0)); // water, faintly lit by the mana in it
   return g;
 }
 export function shrine() {
   const g = new THREE.Group(), S = mat(BASALT2);
   for (const s of [-1, 1]) g.add(mesh(box(0.9, 5, 0.9), S, s * 2, 2.5, 0));
   g.add(mesh(box(5.6, 0.8, 1.2), S, 0, 5.2, 0));
-  const orb = mesh(sph(0.55, 10, 8), glow('#c9f7ff', 3, { fog: false }), 0, 2.6, 0); g.add(orb); g.userData.orb = orb;
+  // a bronze bell hung from the lintel
+  const bronze = mat('#6e5a34', { metalness: 0.75, roughness: 0.4 });
+  g.add(mesh(cyl(0.03, 0.03, 0.9, 5), mat('#120e14'), 0, 4.35, 0)); g.add(mesh(cyl(0.22, 0.55, 0.9, 12), bronze, 0, 3.5, 0)); g.add(mesh(cyl(0.56, 0.58, 0.08, 12), bronze, 0, 3.05, 0));
   return g;
 }
 export function tablet() {
   const g = new THREE.Group();
   const s = mesh(box(1.8, 3.2, 0.5), mat(BASALT), 0, 1.5, 0); s.rotation.z = 0.06; g.add(s);
-  g.add(mesh(box(1.1, 1.6, 0.05), glow('#ffd98a', 0.9), 0, 1.8, 0.27));
+  g.add(mesh(box(1.1, 1.6, 0.05), mat(GOLD, { metalness: 0.7, roughness: 0.35 }), 0, 1.8, 0.27));
   return g;
 }
 export function cache() {
-  const g = new THREE.Group(), m = glow('#7dffb0', 1.2);
+  const g = new THREE.Group(), m = mat('#5fae8a', { roughness: 0.18, metalness: 0.1, emissive: new THREE.Color('#5fae8a'), emissiveIntensity: 0.12 });
   for (let i = 0; i < 5; i++) { const c = mesh(new THREE.OctahedronGeometry(0.35 + (i % 2) * 0.2, 0), m, Math.cos(i * 1.3) * 0.5, 0.4 + (i % 3) * 0.2, Math.sin(i * 1.3) * 0.5); c.scale.y = 2; c.rotation.z = (i - 2) * 0.25; g.add(c); }
   g.add(mesh(new THREE.DodecahedronGeometry(0.7, 0), mat(BASALT2), 0, 0.2, 0));
   return g;
@@ -334,7 +359,7 @@ export function dummy() {
   g.add(mesh(box(1.4, 0.18, 0.18), mat('#3b2a1c'), 0, 1.5, 0));
   g.add(mesh(sph(0.35, 8, 6), mat('#6b5236'), 0, 2.25, 0));
   const t = mesh(cyl(0.6, 0.6, 0.1, 18), mat('#e7dcc4'), 0, 1.4, 0.2); t.rotation.x = Math.PI / 2; g.add(t);
-  const r = mesh(cyl(0.38, 0.38, 0.12, 18), glow('#ff4b4b', 0.6), 0, 1.4, 0.22); r.rotation.x = Math.PI / 2; g.add(r);
+  const r = mesh(cyl(0.38, 0.38, 0.12, 18), mat('#a42828'), 0, 1.4, 0.22); r.rotation.x = Math.PI / 2; g.add(r);
   return g;
 }
 export function stone(kg) {
@@ -368,8 +393,8 @@ export function obelisk(h = 14) {
   const g = new THREE.Group();
   g.add(mesh(box(2.4, 1, 2.4), mat(BASALT2), 0, 0.5, 0));
   const o = mesh(new THREE.CylinderGeometry(0.55, 1.05, h, 4), mat('#2a2632', { roughness: 0.6 }), 0, h / 2 + 1, 0); o.rotation.y = Math.PI / 4; g.add(o);
-  for (let i = 0; i < 5; i++) g.add(mesh(box(0.12, 0.9, 1.5 - i * 0.12), glow(GOLD, 1.2), 0.62 - i * 0.05, 3 + i * 2.2, 0));
-  g.add(mesh(new THREE.OctahedronGeometry(0.5, 0), glow('#ffd98a', 2.5, { fog: false }), 0, h + 2, 0));
+  for (let i = 0; i < 5; i++) g.add(mesh(box(0.12, 0.9, 1.5 - i * 0.12), mat(GOLD, { metalness: 0.7, roughness: 0.35 }), 0.62 - i * 0.05, 3 + i * 2.2, 0));
+  g.add(mesh(new THREE.OctahedronGeometry(0.5, 0), mat(GOLD, { metalness: 0.8, roughness: 0.3 }), 0, h + 1.4, 0));
   return g;
 }
 export function banner(col) {
@@ -377,7 +402,7 @@ export function banner(col) {
   g.add(mesh(cyl(0.08, 0.1, 9, 6), mat('#120e14'), 0, 4.5, 0));
   g.add(mesh(box(1.8, 0.12, 0.12), mat(GOLD, { metalness: 0.7 }), 0, 8.6, 0));
   g.add(mesh(box(1.5, 5.2, 0.06), mat(col, { side: THREE.DoubleSide }), 0, 5.9, 0.05));
-  g.add(mesh(box(0.6, 0.6, 0.07), glow(GOLD, 0.9), 0, 6.6, 0.1));
+  g.add(mesh(box(0.6, 0.6, 0.07), mat(GOLD, { metalness: 0.7, roughness: 0.35 }), 0, 6.6, 0.1));
   return g;
 }
 export function brazier() {
