@@ -264,6 +264,7 @@
       case 'haste': fx.push('haste'); break;
       case 'regen': fx.push('regen'); break;
     }
+    if (c && c.species === 'Giant' && m.self && school === 'Kinetic' && mp > 1) { mp = Math.max(1, Math.ceil(mp / 2)); facts.push('A giant’s soul is always holding its body up, so enhancing that body costs it half the mana.'); }
     var charge = ratio >= 0.6 && r.mech !== 'pact' ? 1 : r.mech === 'pact' && r.soul >= 8 ? 1 : 0;
     if (charge) facts.push('That much energy takes a turn to gather: it is charged, then released (and can be interrupted).');
     facts.push('Costs ' + (r.mech === 'pact' ? r.soul + '% of your life' : mp + ' mana') + ' · power ' + (p || '—'));

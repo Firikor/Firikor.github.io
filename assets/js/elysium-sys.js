@@ -164,6 +164,8 @@
   /* ───── skills: starter spells, tree spells, forged spells; each has its own level ───── */
   var EFFECT_FX = { burn: ['burn'], corrode: ['corrode'], swift: ['shock'], interrupt: ['stun'] };
   function skNeed(s) { return Math.round(12 * Math.pow(2, (s - 1) / 10)); }
+  // what every kinetic giant can do from birth: the body-holding their souls never stop doing, turned outward
+  var GIANT_INNATE = [{ name: 'Bear the Weight', p: 0, mp: 3, self: 1, fx: ['shield'] }, { name: 'Mountain Stride', p: 0, mp: 3, self: 1, fx: ['haste'] }];
   function skills(c) {
     var k = kit(c), out = [];
     if (isOwner(c)) return (c.skills || []).map(function (s, i) { return { id: 'god' + i, name: s.name, p: s.power, mp: 0, kind: s.kind, sovereign: true, lv: 999 }; });
@@ -173,6 +175,7 @@
         fx: EFFECT_FX[e] || [], crit: e === 'crit' ? .2 : 0, mul: e === 'annihilate' ? 1.25 : 1,
         heal: e === 'heal' && i === 1 ? 1 : 0, self: e === 'heal' && i === 1 ? 1 : 0, phys: s.school === 'Kinetic' || (e === 'heal' && i !== 1) ? 1 : 0, soul: e === 'soulcost' ? .04 : 0, unique: s.kind === 'unique' });
     });
+    if (c.species === 'Giant' && schoolsOf(c).indexOf('Kinetic') >= 0) GIANT_INNATE.forEach(function (g) { out.push(Object.assign({ id: 'g:' + g.name, school: 'Kinetic', innate: 1 }, g)); });
     Object.keys(k.nodes).forEach(function (tid) {
       var t = D.trees[tid]; if (!t) return;
       for (var i = 0; i < k.nodes[tid]; i++) { var n = t.nodes[i], d = n[1];

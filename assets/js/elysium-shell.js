@@ -77,14 +77,17 @@
     H.banner = h('div', { class: 'h-banner', hidden: true });
     H.dialog = h('div', { class: 'h-dialog', hidden: true });
     H.spell = h('div', { class: 'h-spellbar', hidden: true });
+    H.ctl = h('div', { class: 'h-ctl', hidden: true });
     H.hint = h('div', { class: 'h-hint' }, phone ? 'Drag anywhere to look around' : 'Drag with the mouse to look · arrow keys turn · scroll to zoom · F to speak a spell');
     var menu = h('div', { class: 'h-menu' },
       h('button', { class: 'h-btn spell', title: 'Speak a spell (F)', onclick: function () { spellBar(); } }, h('span', null, '✧'), h('small', null, 'Spell')),
       h('button', { class: 'h-btn', title: 'Status (C)', onclick: function () { openStatus(); } }, h('span', null, '✦'), h('small', null, 'Status')),
       h('button', { class: 'h-btn', title: 'Map (M)', onclick: function () { openMap(); } }, h('span', null, '◈'), h('small', null, 'Map')),
+      h('button', { class: 'h-btn', title: 'How you move (K)', onclick: function () { controlsCard(); } }, h('span', null, '⚙'), h('small', null, 'Move')),
       h('button', { class: 'h-btn', title: 'Help', onclick: function () { openHelp(); } }, h('span', null, '?'), h('small', null, 'Help')));
-    hud.append(who, h('div', { class: 'h-top' }, H.compass, H.zone, H.target), menu, H.tut, H.prompt, H.cast, H.bar, H.phys, h('div', { class: 'h-talk' }, H.chat, H.say), H.floats, H.banner, H.dialog, H.spell, H.hint);
+    hud.append(who, h('div', { class: 'h-top' }, H.compass, H.zone, H.target), menu, H.tut, H.prompt, H.cast, H.bar, H.phys, h('div', { class: 'h-talk' }, H.chat, H.say), H.floats, H.banner, H.dialog, H.spell, H.ctl, H.hint);
     setTimeout(function () { if (H.hint) H.hint.classList.add('gone'); }, 9000);
+    if (!localStorage.getItem('ely.ctl') && !isOwner()) setTimeout(function () { controlsCard(true); }, 1200);
     if (phone) buildTouch();
     drawHotbar(W && W.hotbar ? W.hotbar : SYS.skills(m).slice(0, 6));
   }
@@ -221,7 +224,7 @@
     practice: function (p) { if (!practiceOn) return; H.prompt.hidden = false; H.prompt.innerHTML = 'Practice · ' + p.hits + ' hits of ' + p.shots + ' casts' + (p.shots >= 5 ? '' : ' · cast at the dummy'); if (p.shots >= 5) finishPractice(); },
     combat: function (o) { combatOn = o.on; },
     inspect: function (e) { if (e.kind === 'remote') toast(e.name + ' · LV ' + (e.level || '?') + ' · ' + (e.species || '')); },
-    menu: function (m) { if (m === 'spell') spellBar(); else if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
+    menu: function (m) { if (m === 'controls') controlsCard(); else if (m === 'spell') spellBar(); else if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
     presence: function (p) { if (room) room.pos(p); },
     hurt: function () { hud.classList.remove('hit'); void hud.offsetWidth; hud.classList.add('hit'); }
   };
@@ -291,6 +294,30 @@
 
   /* ───────────── speak a spell: any spell, in your own words, priced by physics ───────────── */
   var spellDraft = { text: '', res: null };
+  /* ───────────── how you move: chosen in a few taps, kept on this device ───────────── */
+  function closeCtl() { H.ctl.hidden = true; if ((!panel || panel.hidden) && H.dialog.hidden && H.spell.hidden) W && W.pause(false); }
+  function controlsCard(first) {
+    if (!W) return; W.pause(true); H.ctl.hidden = false; if (H.hint) H.hint.classList.add('gone');
+    var c = W.controls;
+    function row(label, key, opts, note) {
+      return h('div', { class: 'c-row' }, h('span', { class: 'c-l' }, label), h('div', { class: 'c-seg' }, opts.map(function (o) {
+        return h('button', { type: 'button', class: c[key] === o[0] ? 'on' : '', title: o[2] || '', onclick: function () { var x = {}; x[key] = o[0]; W.setControls(x); c = W.controls; draw(); } }, o[1]);
+      })), note ? h('small', { class: 'c-n' }, note) : null);
+    }
+    function draw() {
+      H.ctl.innerHTML = '';
+      var tips = { keys: phone ? 'The stick on the left walks you.' : 'W A S D walks you.', click: phone ? 'Tap the ground to walk there; the stick still works.' : 'Click the ground to walk there; W A S D still work.' };
+      var cams = { free: phone ? 'Drag anywhere to look; it stays where you leave it.' : 'Drag to look; it stays where you leave it.', follow: 'It swings back behind you whenever you walk.', mouse: 'Click once and the mouse turns the camera, like a shooter. Esc lets go.' };
+      H.ctl.append(h('div', { class: 's-head' }, h('b', null, first ? 'How do you like to move?' : 'How you move'), h('button', { class: 'linkish', onclick: closeCtl }, 'close')),
+        row('Walk', 'move', [['keys', phone ? 'Stick' : 'Keys'], ['click', phone ? 'Tap to move' : 'Click to move']], tips[c.move]),
+        row('Camera', 'cam', phone ? [['free', 'Free'], ['follow', 'Follows you']] : [['free', 'Free'], ['follow', 'Follows you'], ['mouse', 'Mouse look']], cams[c.cam]),
+        phone ? null : row('A and D', 'ad', [['strafe', 'Step sideways'], ['turn', 'Turn']]),
+        row('Running', 'run', phone ? [['hold', 'Push the stick far'], ['always', 'Always run']] : [['hold', 'Hold Shift'], ['toggle', 'Shift switches'], ['always', 'Always (Shift walks)']]),
+        row('Looking up', 'invertY', [[false, 'Normal'], [true, 'Inverted']]),
+        h('div', { class: 's-btns' }, h('button', { class: 'btn big', onclick: function () { W.setControls({}); closeCtl(); } }, first ? 'Play' : 'Done'), h('small', { class: 'note' }, 'Change this any time with ⚙ Move' + (phone ? '' : ' or K') + '.')));
+    }
+    draw();
+  }
   function closeSpell() { H.spell.hidden = true; if ((!panel || panel.hidden) && H.dialog.hidden) W && W.pause(false); }
   function spellBar() {
     if (!W) return; if (isOwner()) { /* the god may speak anything */ }
@@ -439,6 +466,7 @@
     var q = localStorage.getItem('ely.q') || (phone ? 'low' : 'high');
     return h('section', { class: 'card' }, h('h3', null, 'Settings'),
       h('div', { class: 'row' }, h('span', null, 'Quality'), ['high', 'low'].map(function (x) { return h('button', { class: 'btn' + (x === q ? '' : ' ghost'), onclick: function () { localStorage.setItem('ely.q', x); closePanel(); start(); } }, x); })),
+      h('div', { class: 'row' }, h('span', null, 'How you move'), h('button', { class: 'btn ghost', onclick: function () { closePanel(); controlsCard(); } }, 'Walking and camera')),
       h('div', { class: 'row' }, h('span', null, 'Look speed'), [0.6, 1, 1.5, 2.2].map(function (v) { var cur = +(localStorage.getItem('ely.sens') || 1); return h('button', { class: 'btn' + (v === cur ? '' : ' ghost'), onclick: function () { W && W.setSensitivity(v); openStatus('settings'); } }, v === 1 ? 'normal' : v < 1 ? 'slow' : v < 2 ? 'fast' : 'faster'); })),
       h('div', { class: 'row' }, h('span', null, 'Sound'), h('button', { class: 'btn ghost', onclick: function (e) { e.target.textContent = X.SFX.toggle() ? 'on' : 'off'; } }, X.SFX.on ? 'on' : 'off')),
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: function () { openHelp(); } }, 'Controls'), tutorial.done() ? h('button', { class: 'btn ghost', onclick: function () { tutorial.restart(); closePanel(); } }, 'Walk the novice’s path again') : null),
@@ -724,7 +752,7 @@
     if (!W || !hud || hud.hidden) return;
     var t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
     var open = panel && !panel.hidden;
-    if (e.code === 'Escape') { if (open) { closePanel(); e.preventDefault(); } else if (!H.spell.hidden) closeSpell(); else if (!H.dialog.hidden) closeDialog(); return; }
+    if (e.code === 'Escape') { if (open) { closePanel(); e.preventDefault(); } else if (!H.spell.hidden) closeSpell(); else if (!H.ctl.hidden) closeCtl(); else if (!H.dialog.hidden) closeDialog(); return; }
     if (typing || !open) return;
     if ((e.code === 'KeyC' || e.code === 'KeyI') && panel.dataset.v === 'status') closePanel();
     else if (e.code === 'KeyM' && panel.dataset.v === 'map') closePanel();

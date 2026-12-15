@@ -363,16 +363,19 @@
     function draw() {
       if (!validPick(st.species, st.origin)) st.origin = Object.keys(D.origins).filter(function (o) { return validPick(st.species, o); })[0];
       var trees = D.treesBySchool[st.school] || []; if (trees.indexOf(st.tree) < 0) st.tree = trees[0];
-      var tend = D.species[st.species].tend;
+      var lean = D.species[st.species].lean || {};
+      var top = function (k) { var l = D.species[k].lean || {}; if (D.species[k].innate) return 'almost always ' + D.species[k].innate; return Object.keys(l).sort(function (a, b) { return l[b] - l[a]; }).slice(0, 2).map(function (x) { return x + ' ' + l[x] + '%'; }).join(' · '); };
+      var share = function (k) { var v = lean[k]; if (v == null) return null; return v === 0 ? 'unheard of in ' + st.species : v < 2 ? 'rare: under 1 in 50 ' + st.species : v + '% of ' + st.species; };
       box.innerHTML = '';
       box.append.apply(box, [].concat(
-        choiceRow('Species', Object.keys(D.species), st.species, { info: function (k) { return { note: D.species[k].tend.length ? D.species[k].tend.join(' · ') : 'no lean' }; } }, function (k) {
-          st.species = k; var sk = (D.look.skin[k] || []).concat(D.look.skin.common); if (sk.indexOf(st.look.skin) < 0) st.look.skin = sk[0]; draw(); }),
+        choiceRow('Species', Object.keys(D.species), st.species, { info: function (k) { return { note: top(k) }; } }, function (k) {
+          st.species = k; if (D.species[k].innate) st.school = D.species[k].innate; var sk = (D.look.skin[k] || []).concat(D.look.skin.common); if (sk.indexOf(st.look.skin) < 0) st.look.skin = sk[0]; draw(); }),
         choiceRow('Starting location', Object.keys(D.origins).filter(function (o) { return validPick(st.species, o); }), st.origin, { wide: true }, function (k) { st.origin = k; draw(); }),
         choiceRow('Magic type', Object.keys(SCH).concat(D.sealed), st.school, { info: function (k) {
           if (D.sealed.indexOf(k) >= 0) return { sealed: true, g: '⌖', note: 'sealed' };
-          return { c: SCH[k].c, g: SCH[k].g, note: tend.indexOf(k) >= 0 ? 'your soul leans here' : null };
+          return { c: SCH[k].c, g: SCH[k].g, note: share(k) };
         } }, function (k) { st.school = k; draw(); }),
+        st.species === 'Giant' ? h('p', { class: 'note' }, st.school === 'Kinetic' ? 'A giant’s soul never stops holding its body up. Kinetic giants are born with Bear the Weight and Mountain Stride, and enhance their own bodies at half the mana.' : 'A giant whose soul is not kinetic is almost unheard of. It can be done; their bodies will not thank them.') : null,
         choiceRow('First magic tree', trees, st.tree, { wide: true, info: function (k) { var t = D.trees[k]; return { c: t.c, t: t.name, note: t.nodes.filter(function (n) { return n[1] && n[1].p != null; }).map(function (n) { return n[0]; }).slice(0, 2).join(' · ') + ' …' }; } }, function (k) { st.tree = k; draw(); }),
         h('div', { class: 'lbl' }, 'Your face'), lookBox));
       if (!le) { le = lookEditor({ look: st.look, species: st.species }, { onchange: function (l) { st.look = l; } }); lookBox.append(le.el); }

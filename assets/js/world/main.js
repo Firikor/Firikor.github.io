@@ -363,6 +363,11 @@ export function createWorld(opt) {
   /* ───────────── input ───────────── */
   const keys = {}; let lookDrag = null, yawCam = player.yaw + Math.PI, pitch = 0.32, dist = phone ? 7.5 : 6.5, locked = null;
   const joy = { x: 0, y: 0, active: false };
+  // how this player likes to move (kept on this device): walk with keys or by clicking the ground; a free, following or captured camera; A/D strafe or turn; running held, toggled or always
+  const CTL = Object.assign({ move: 'keys', cam: 'free', ad: 'strafe', run: 'hold', invertY: false }, (() => { try { return JSON.parse(localStorage.getItem('ely.ctl') || '{}'); } catch (e) { return {}; } })());
+  let moveTo = null, runToggle = false;
+  const moveMark = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.55, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: 0.8, fog: false, depthWrite: false }));
+  moveMark.visible = false; scene.add(moveMark);
   const canvas = renderer.domElement;
   let enabled = opt.mode !== 'flyover', paused = false;
   function onKey(e, down) {
@@ -371,7 +376,8 @@ export function createWorld(opt) {
     const k = e.code; keys[k] = down;
     if (!down) return;
     if (k === 'Space') { e.preventDefault(); jump(); }
-    else if (k === 'KeyQ' || (k === 'ShiftLeft' && keys.KeyW && false)) roll();
+    else if (k === 'KeyQ') roll();
+    else if ((k === 'ShiftLeft' || k === 'ShiftRight') && CTL.run === 'toggle') runToggle = !runToggle;
     else if (k === 'KeyE') interact();
     else if (k === 'KeyF') emit('menu', 'spell');
     else if (k === 'KeyL') { if (document.pointerLockElement) document.exitPointerLock(); else if (canvas.requestPointerLock) canvas.requestPointerLock(); }
@@ -381,6 +387,7 @@ export function createWorld(opt) {
     else if (k === 'KeyR') strikeKey();
     else if (k === 'KeyC' || k === 'KeyI') emit('menu', 'status');
     else if (k === 'KeyM') emit('menu', 'map');
+    else if (k === 'KeyK') emit('menu', 'controls');
     else if (k === 'Enter') emit('menu', 'chat');
     else if (k === 'Escape') { if (document.pointerLockElement) document.exitPointerLock(); emit('menu', 'escape'); }
   }
@@ -391,24 +398,33 @@ export function createWorld(opt) {
   canvas.addEventListener('pointerdown', (e) => {
     if (!enabled || paused) return;
     if (document.pointerLockElement === canvas) { if (e.button === 0) cast(selSlot); else if (e.button === 2) roll(); return; }
+    if (CTL.cam === 'mouse' && e.pointerType === 'mouse' && canvas.requestPointerLock) { canvas.requestPointerLock(); return; }
     lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, button: e.button, touch: e.pointerType !== 'mouse' };
     try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (document.pointerLockElement === canvas) { yawCam -= e.movementX * 0.0032 * sens; pitch = clamp(pitch + e.movementY * 0.0026 * sens, -0.7, 1.3); lastLook = performance.now(); return; }
+    const iy = CTL.invertY ? -1 : 1;
+    if (document.pointerLockElement === canvas) { yawCam -= e.movementX * 0.0032 * sens; pitch = clamp(pitch + e.movementY * 0.0026 * sens * iy, -0.7, 1.3); lastLook = performance.now(); return; }
     if (lookDrag && e.pointerId === lookDrag.id) {
       const dx = e.clientX - lookDrag.x, dy = e.clientY - lookDrag.y, k = (lookDrag.touch ? 0.009 : 0.0055) * sens;
-      lookDrag.moved += Math.abs(dx) + Math.abs(dy); yawCam -= dx * k; pitch = clamp(pitch + dy * k * 0.85, -0.7, 1.3);
+      lookDrag.moved += Math.abs(dx) + Math.abs(dy); yawCam -= dx * k; pitch = clamp(pitch + dy * k * 0.85 * iy, -0.7, 1.3);
       lookDrag.x = e.clientX; lookDrag.y = e.clientY; lastLook = performance.now(); emit('did', 'look');
     }
   });
   canvas.addEventListener('pointerup', (e) => {
     if (!lookDrag || e.pointerId !== lookDrag.id) return;
     const quick = lookDrag.moved < 8 && performance.now() - lookDrag.t < 350, b = lookDrag.button; lookDrag = null;
-    if (quick) { if (b === 2) roll(); else pickAt(e); }
+    if (quick) { if (b === 2) roll(); else if (!pickAt(e) && CTL.move === 'click') walkTo(e); }
   });
   canvas.addEventListener('wheel', (e) => { dist = clamp(dist + Math.sign(e.deltaY) * 0.8, 2.6, 16); }, { passive: true });
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  // click or tap the ground to walk there
+  function walkTo(e) {
+    const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera); ray.far = 160;
+    const hit = ray.intersectObject(terrain, false)[0]; ray.far = Infinity; if (!hit) return;
+    moveTo = hit.point.clone(); moveMark.position.set(moveTo.x, moveTo.y + 0.08, moveTo.z); moveMark.visible = true; emit('did', 'walkto');
+  }
   function pickAt(e) {
     const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
@@ -434,7 +450,14 @@ export function createWorld(opt) {
   }
   const tmpV = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   function moveDir() {
-    const fx = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + joy.y, sx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x;
+    const turn = CTL.ad === 'turn' && !phone;
+    const fx = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + joy.y, sx = turn ? joy.x : (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x;
+    if (Math.abs(fx) + Math.abs(sx) > 0.05 || (turn && (keys.KeyA || keys.KeyD))) { if (moveTo) { moveTo = null; moveMark.visible = false; } }
+    else if (moveTo) {
+      const v = new THREE.Vector3(moveTo.x - player.pos.x, 0, moveTo.z - player.pos.z), d = v.length();
+      if (d < 0.7) { moveTo = null; moveMark.visible = false; return new THREE.Vector3(); }
+      return v.multiplyScalar(1 / d);
+    }
     const fwd = new THREE.Vector3(-Math.sin(yawCam), 0, -Math.cos(yawCam)), right = new THREE.Vector3().crossVectors(fwd, up);
     const v = fwd.multiplyScalar(clamp(fx, -1, 1)).add(right.multiplyScalar(clamp(sx, -1, 1)));
     if (v.lengthSq() > 1) v.normalize();
@@ -785,8 +808,9 @@ export function createWorld(opt) {
       camera.position.lerp(camPos, 0.05); camera.lookAt(G.CITY.x, G.CITY.top + 20, G.CITY.z - 30); return;
     }
     if (keys.ArrowLeft) yawCam += dt * 2.2 * sens; if (keys.ArrowRight) yawCam -= dt * 2.2 * sens;
+    if (CTL.ad === 'turn' && !phone && enabled && !paused) { const tr = ((keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0)) * dt * 2.4; if (tr) { yawCam += tr; player.yaw += tr; lastLook = 0; } }
     // walking forward, the camera drifts back behind you unless you have just looked around yourself
-    if (player.st.speed > 1 && performance.now() - lastLook > 1200 && !lookDrag && !(locked && enc) && !keys.KeyS && !(joy.y < -0.2)) {
+    if (player.st.speed > 1 && performance.now() - lastLook > (CTL.cam === 'follow' ? 350 : 1200) && CTL.cam !== 'mouse' && !lookDrag && !(locked && enc) && !keys.KeyS && !(joy.y < -0.2)) {
       const behind = player.yaw + Math.PI; yawCam = lerpAngle(yawCam, behind, 1 - Math.pow(0.35, dt));
     }
     const head = player.pos.clone().setY(player.pos.y + player.H * 0.86);
@@ -863,7 +887,9 @@ export function createWorld(opt) {
     // the player
     if (player.dead) { player.vel.multiplyScalar(0.9); }
     let want = player.dead || castState && castState.s.charge || player.status.stun > 0 || player.status.freeze > 0 ? new THREE.Vector3() : moveDir();
-    const sprint = (keys.ShiftLeft || keys.ShiftRight || joy.sprint) && want.lengthSq() > 0.1 && player.stamina > 1;
+    const shift = keys.ShiftLeft || keys.ShiftRight, wantRun = CTL.run === 'always' ? !shift : CTL.run === 'toggle' ? runToggle : shift;
+    if (player.stamina <= 1 && CTL.run === 'toggle') runToggle = false;
+    const sprint = (wantRun || joy.sprint) && want.lengthSq() > 0.1 && player.stamina > 1;
     let speed = (4.2 + s.agi * 0.02) * (sprint ? 1.65 : 1) * (player.status.haste > 0 ? 1.3 : 1) * (player.status.slow > 0 || player.status.shock > 0 ? 0.6 : 1) * (player.swim ? 0.45 : 1) * (SYS().isOwner(me) ? 2.2 : 1);
     if (player.rollT > 0) { player.rollT -= dt; want = player.rollDir.clone(); speed = 10; player.st.roll = 1 - player.rollT / 0.5; } else player.st.roll = 0;
     if (player.iframes > 0) player.iframes -= dt;
@@ -1018,6 +1044,8 @@ export function createWorld(opt) {
     get state() { return hud(); },
     setMode(m) { opt.mode = m; enabled = m !== 'flyover'; },
     pause(p) { paused = !!p; for (const k in keys) keys[k] = false; if (p && document.pointerLockElement) document.exitPointerLock(); },
+    get controls() { return Object.assign({}, CTL); },
+    setControls(o) { Object.assign(CTL, o || {}); try { localStorage.setItem('ely.ctl', JSON.stringify(CTL)); } catch (e) {} if (CTL.cam !== 'mouse' && document.pointerLockElement) document.exitPointerLock(); if (CTL.move !== 'click') { moveTo = null; moveMark.visible = false; } },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
     jump, roll, interact, cast, cycleTarget, tame, strike: strikeKey, get hotbar() { return skills; },
     get _scene() { return scene; },
