@@ -858,7 +858,7 @@
       { id: 'soul', title: function () { var f = schoolFirst(); return f ? f.name : 'Your soul'; },
         text: function () { var f = schoolFirst(); if (!f) return 'Open Techniques ' + key('(C)', '(✦ Status)') + ' and see what your soul can learn first.'; if (f.state === 'known') return 'Use ' + f.name + ' three times.';
           var miss = f.needs.filter(function (n) { return n.have < n.lv; }); if (miss.length) return 'Your soul is nearly ready for ' + f.name + '. First: ' + miss.map(function (n) { return n.name + ' ' + n.lv + ' (yours ' + n.have + ')'; }).join(', ') + '. Keep practising at the posts.';
-          return f.teacherName + ' teaches ' + f.name + '. Go to them and learn it, then use it three times.'; },
+          var tn = String(f.teacherName || 'A teacher'); return tn.charAt(0).toUpperCase() + tn.slice(1) + ' teaches ' + f.name + '. Go and learn it, then use it three times.'; },
         to: function () { var f = schoolFirst(); if (!f || f.state === 'known' || f.needs.some(function (n) { return n.have < n.lv; })) return { place: 'training', label: 'Training yard' }; var pl = TEACH_PLACE[f.teacher]; return f.teacher === 'guide' ? { npc: 'guide', label: 'Brother Ilo' } : { npc: TEACH_NPC[f.teacher], label: f.teacherName, place: pl }; },
         progress: function () { var f = schoolFirst(); return f && f.state === 'known' ? f.name + ' ' + Math.min(3, seen['use:' + f.id] || 0) + ' of 3' : ''; },
         done: function () { var f = schoolFirst(); return !f || (f.state === 'known' && (seen['use:' + f.id] || 0) >= 3); },
