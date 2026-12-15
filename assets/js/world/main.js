@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import G from './geo.js';
 import * as M from './models.js';
 import * as I3 from './items3d.js';
+import { createManifest } from './manifest.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -38,7 +39,7 @@ export function createWorld(opt) {
   function resize() { const w = container.clientWidth || innerWidth, h = container.clientHeight || innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (composer) { composer.setSize(w, h); } }
   if (HQ) {
     composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
-    bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.6, 0.82); composer.addPass(bloom); composer.addPass(new OutputPass());
+    bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.45, 1.0); composer.addPass(bloom); composer.addPass(new OutputPass()); // only what emits light blooms: fire, hot metal, arcs, lanterns, the sun
   }
   const ro = new ResizeObserver(resize); ro.observe(container); resize();
 
@@ -82,7 +83,7 @@ export function createWorld(opt) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 16), skyMat); sky.renderOrder = -1; sky.frustumCulled = false; scene.add(sky);
 
   /* ───── light ───── */
-  scene.add(new THREE.HemisphereLight('#8f84d6', '#3a2a30', 1.7));
+  const hemi = new THREE.HemisphereLight('#8f84d6', '#3a2a30', 1.7); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ffc98a', 3.4); sun.position.copy(SUN_DIR).multiplyScalar(200);
   sun.castShadow = HQ; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 10, far: 500 }); sun.shadow.bias = -0.0006;
@@ -315,13 +316,6 @@ export function createWorld(opt) {
     function mt0(m) { return m.material.uuid + (m.castShadow ? 'c' : '') + (m.receiveShadow ? 'r' : ''); }
   }
 
-  /* ───── motes of mana in the air around you ───── */
-  const MOTES = HQ ? 900 : 360, mg = new THREE.BufferGeometry(), mpos = new Float32Array(MOTES * 3), mseed = new Float32Array(MOTES);
-  for (let i = 0; i < MOTES; i++) { mpos[i * 3] = (Math.random() - 0.5) * 120; mpos[i * 3 + 1] = Math.random() * 40; mpos[i * 3 + 2] = (Math.random() - 0.5) * 120; mseed[i] = Math.random(); }
-  mg.setAttribute('position', new THREE.BufferAttribute(mpos, 3));
-  const motes = new THREE.Points(mg, new THREE.PointsMaterial({ color: '#ffe2a6', map: dotTex(), size: HQ ? 0.45 : 0.6, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
-  scene.add(motes);
-
   /* ───────────── bodies ───────────── */
   const me = opt.me, meSys = () => SYS().stats(me), body = G.bodyOf(me.species);
   const entities = [];
@@ -369,12 +363,16 @@ export function createWorld(opt) {
   const moveMark = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.55, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: 0.8, fog: false, depthWrite: false }));
   moveMark.visible = false; scene.add(moveMark);
   const canvas = renderer.domElement;
-  let enabled = opt.mode !== 'flyover', paused = false;
+  let enabled = opt.mode !== 'flyover', paused = false, frozen = false;
   function onKey(e, down) {
     if (!enabled || paused) return;
     const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
     const k = e.code; keys[k] = down;
-    if (!down) return;
+    if (!down) { // letting go of a held technique
+      if (/^Digit[1-8]$/.test(k)) { const i = +k.slice(5) - 1; if (holding && holding.byKey && holding.slot === i) holdEnd(); }
+      else if (k === 'KeyX') guardKey(false);
+      return;
+    }
     if (k === 'Space') { e.preventDefault(); jump(); }
     else if (k === 'KeyQ') roll();
     else if ((k === 'ShiftLeft' || k === 'ShiftRight') && CTL.run === 'toggle') runToggle = !runToggle;
@@ -382,7 +380,12 @@ export function createWorld(opt) {
     else if (k === 'KeyF') emit('menu', 'spell');
     else if (k === 'KeyL') { if (document.pointerLockElement) document.exitPointerLock(); else if (canvas.requestPointerLock) canvas.requestPointerLock(); }
     else if (k === 'Tab') { e.preventDefault(); cycleTarget(); }
-    else if (/^Digit[1-8]$/.test(k)) cast(+k.slice(5) - 1);
+    else if (/^Digit[1-8]$/.test(k)) { // held techniques last while the key is down
+      if (e.repeat) return; const i = +k.slice(5) - 1, s = skills[i];
+      if (s && s.hold) { selSlot = i; emit('slot', i); if (!holding || holding.s !== s) { holdStart(s, i); if (holding) holding.byKey = true; } }
+      else cast(i);
+    }
+    else if (k === 'KeyX') { if (!e.repeat) guardKey(true); }
     else if (k === 'KeyT') tame();
     else if (k === 'KeyR') strikeKey();
     else if (k === 'KeyC' || k === 'KeyI') emit('menu', 'status');
@@ -397,7 +400,7 @@ export function createWorld(opt) {
   let sens = +(localStorage.getItem('ely.sens') || 1), lastLook = 0;
   canvas.addEventListener('pointerdown', (e) => {
     if (!enabled || paused) return;
-    if (document.pointerLockElement === canvas) { if (e.button === 0) cast(selSlot); else if (e.button === 2) roll(); return; }
+    if (document.pointerLockElement === canvas) { if (e.button === 0) strikeKey(); else if (e.button === 2) roll(); return; }
     if (CTL.cam === 'mouse' && e.pointerType === 'mouse' && canvas.requestPointerLock) { canvas.requestPointerLock(); return; }
     lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, button: e.button, touch: e.pointerType !== 'mouse' };
     try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
@@ -433,7 +436,7 @@ export function createWorld(opt) {
     if (!hits.length) return false;
     let o = hits[0].object; while (o && !o.userData.ent) o = o.parent;
     const ent = o && o.userData.ent; if (!ent) return false;
-    if (ent.kind === 'monster' || ent.kind === 'foe') { setTarget(ent); return true; }
+    if (ent.kind === 'monster' || ent.kind === 'foe') { setTarget(ent); if (flatDist(ent, player) - (ent.r || 0.5) <= touchR(punchDesc()) + 0.3) strikeKey(); return true; } // click what you can reach: punch it
     if (ent.kind === 'npc' && ent.pos.distanceTo(player.pos) < 6) { emit('talk', ent.talk); return true; }
     emit('inspect', ent); return true;
   }
@@ -442,11 +445,19 @@ export function createWorld(opt) {
   const g = G.g;
   function jumpHeight() { const s = meSys(); return 0.55 + s.str / 140 + (SYS().isOwner(me) ? 6 : 0); }
   function jump() { if (player.dead) return; if (player.onGround || player.swim) { player.vel.y = Math.sqrt(2 * g * jumpHeight()); player.onGround = false; player.jumped = true; emit('did', 'jump'); } }
-  function roll() {
-    if (player.dead || player.rollT > 0 || player.stamina < 22) return;
-    player.stamina -= 22; player.rollT = 0.5; player.iframes = 0.38;
+  function roll() { // Dodge, once learnt, is a roll nothing can touch; untaught, it is a plain sidestep
+    if (player.dead || player.rollT > 0) return;
+    const dz = techs.get('dodge'), can = !!dz || legacy(), cost = can ? 22 : 12;
+    if (player.stamina < cost) return;
+    player.stamina -= cost;
     const f = moveDir(); if (f.lengthSq() < 0.01) f.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
-    player.rollDir = f.normalize(); emit('did', 'roll');
+    player.rollDir = f.normalize(); player.rolling = can; player.rollT = player.rollLen = can ? 0.5 : 0.24;
+    player.sideSign = Math.sign(-Math.cos(player.yaw) * f.x + Math.sin(player.yaw) * f.z) || 1;
+    if (can) player.iframes = dz && dz.iframes ? dz.iframes / 1000 : 0.38;
+    if (dz && enc) enc.casts.push({ t: Math.round(performance.now() - enc.t0), k: 'dodge' });
+    if (holding && holding.pose) holdEnd();
+    MF.dust(player.pos.x, player.pos.y, player.pos.z, can ? 8 : 4, 0.5, 1.2, G.zoneAt(player.pos.x, player.pos.z), _q.set(-f.x, 0, -f.z), 0.2);
+    emit('did', 'roll'); if (dz) emit('did', 'use:dodge');
   }
   const tmpV = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   function moveDir() {
@@ -466,7 +477,8 @@ export function createWorld(opt) {
   function groundAt(x, z) { return G.height(x, z); }
   function stepBody(e, want, speed, dt, o = {}) {
     // horizontal: steer towards the wanted velocity (less control in the air)
-    const ctrl = e.onGround ? 12 : e.swim ? 4 : 2;
+    let ctrl = e.onGround ? 12 : e.swim ? 4 : 2;
+    if (e.slide > 0) { e.slide -= dt; ctrl = Math.min(ctrl, 1.2); } // momentum from a blow or a push-off carries the body before its legs take over again
     e.vel.x += (want.x * speed - e.vel.x) * Math.min(1, ctrl * dt);
     e.vel.z += (want.z * speed - e.vel.z) * Math.min(1, ctrl * dt);
     if (!o.fly) e.vel.y -= g * dt;
@@ -491,12 +503,37 @@ export function createWorld(opt) {
   }
 
   /* ───────────── fights ───────────── */
-  let skills = [], selSlot = 0, gcdUntil = 0, castState = null, enc = null, lastManual = 0, combatT = 0;
-  const projectiles = [];
+  // Techniques come from the engine as hotbar descriptors (elysium-tech.js): { id: 't:punch', tech, kind: strike|move|guard|sense|spell|heal, mech, tier: self|touch|thrown|reach|field,
+  // E (joules), p, mp, castMs, range, fx, self, hold, mps, and per technique m, v, dv, h, guard, iframes, jpm, dT, P, sense }. Bound spells ('f:…') carry a recipe; weapons a {weapon} strike.
+  // The fight log: {t, k: techId} per use, {t, k, hold: ms} for held techniques, {t, s} bound spells, {t, w} weapon strikes. Times in t are wall-clock ms from the encounter's start;
+  // everything else here runs on the game clock `gms` (which only advances while the world runs), so a stepped or paused world stays consistent.
+  let skills = [], allSk = [], selSlot = 0, gcdUntil = 0, castState = null, enc = null, lastManual = 0, combatT = 0, holding = null, gms = 0, punchSide = 0;
+  const techs = new Map();
+  const MF = createManifest({ scene, camera, renderer, container, HQ, float: (o) => emit('float', o), fmtJ: (j) => fmtJ(j), lights: { hemi, hemiI: hemi.intensity, sun, sunI: sun.intensity, bloom, bloomS: bloom ? bloom.strength : 0 } });
+  const fmtJ = (j) => PHYS() ? PHYS().fmtJ(j) : Math.round(j) + ' J';
+  const SCHOOL_MECH = { Thermal: 'heat', Kinetic: 'launch', Electromagnetic: 'current', Chemistry: 'react', Antimatter: 'annihilate', Healing: 'heal', Manipulation: 'disrupt', Demon: 'pact', Divine: 'light' };
+  const THROWN_MECH = { launch: 1, react: 1, annihilate: 1 };
+  /* what a skill physically is: a technique says so itself; a bound spell, a forged spell or an old skill is read as a spell (the dev fallback until every skill is a descriptor) */
+  function norm(s) {
+    if (s._n) return s._n;
+    let kind = s.sovereign ? null : s.kind, mech = s.mech !== undefined ? s.mech : null, tier = s.tier, E = s.E;
+    if (!kind) {
+      const r = s.recipe; mech = r ? r.mech : SCHOOL_MECH[s.school] || 'press';
+      kind = s.heal ? 'heal' : 'spell';
+      tier = s.self ? 'self' : r ? (r.shape === 'touch' ? 'touch' : r.shape === 'wave' ? 'field' : THROWN_MECH[mech] ? 'thrown' : 'reach') : THROWN_MECH[mech] ? 'thrown' : 'reach';
+      E = s.joules;
+    }
+    if (!(E > 0)) E = s.joules > 0 ? s.joules : blowJ(s);
+    return (s._n = { kind, mech, tier, E, tech: s.tech || null });
+  }
+  const blowJ = (s) => s.E > 0 ? s.E : s.joules > 0 ? s.joules : 20 + 2000 * Math.pow(Math.max(0, ((s.p || 6) - 6) / 54), 2); // the energy a power stands for (2 kJ at power 60)
+  const legacy = () => !allSk.some((x) => x.kind && !x.sovereign);
   function refreshSkills() {
-    const all = SYS().skills(me), forged = all.filter((x) => x.forged), rest = all.filter((x) => !x.forged);
+    allSk = SYS().skills(me); techs.clear(); allSk.forEach((x) => { if (x.tech) techs.set(x.tech, x); });
+    const forged = allSk.filter((x) => x.forged), rest = allSk.filter((x) => !x.forged);
     skills = rest.slice(0, Math.max(3, 8 - forged.length)).concat(forged).slice(0, 8);
     const w = armsOf(); if (w) skills = [w].concat(skills).slice(0, 8); // a forged weapon's strike leads the hotbar
+    if (holding && !skills.includes(holding.s) && !allSk.includes(holding.s)) holdEnd();
     emit('skills', skills);
   }
   /* forged arms: what you hold is drawn in your hands, and its strike is a skill like any other (elysium-items.js) */
@@ -505,16 +542,39 @@ export function createWorld(opt) {
     I3.attach(player.model, IT.equipped(me, 'main'), IT.equipped(me, 'off'));
     return IT.strike(me);
   }
+  // everyone can punch; until the engine lists it, this is the same physics (elysium-tech.js: fist 0.6 kg at a speed set by Might)
+  function punchDesc() {
+    if (techs.has('punch')) return techs.get('punch');
+    const st = meSys(), m = 0.6 * player.mass / 70, v = 10.5 * Math.pow(Math.max(1, st.str) / 13, 0.4);
+    return { id: 't:punch', tech: 'punch', name: 'Punch', lv: 1, kind: 'strike', mech: null, tier: 'touch', E: 0.5 * m * v * v, m, v, p: 6, mp: 0, castMs: 300, range: 1.5 * player.H / 1.76, fx: [], phys: 1 };
+  }
+  const flatDist = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
+  const touchR = (s) => (s.range > 0 && s.range < 4 ? s.range : 1.5 * player.H / 1.76);
+  const dirTo = (a, b, out) => { out.set(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z); const l = out.length(); return l > 1e-4 ? out.multiplyScalar(1 / l) : out.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); };
+  function knock(e, dir, dv, up) { // momentum handed to a body: it slides rather than walks for a moment
+    if (!e || e.practice || e.dead || !(dv > 0)) return;
+    dv = Math.min(dv, 14); e.vel.x += dir.x * dv; e.vel.z += dir.z * dv; if (up) { e.vel.y += up; e.onGround = false; }
+    e.slide = Math.max(e.slide || 0, clamp(dv / 6, 0.12, 0.9));
+  }
   function blow(cs) {
     const s = cs.s, t = cs.tgt; player.st.follow = 0.35;
     if (enc && t === enc.foe) enc.casts.push({ t: Math.round(performance.now() - enc.t0), w: s.item });
     if (practice && t && t.practice) { practice.shots++; practice.skill = s.id; emit('practice', practice); }
-    if (!t || t.dead || t.pos.distanceTo(player.pos) - (t.r || 0.5) > s.reach + 0.6) { emit('float', { text: 'missed', pos: player.pos.clone().setY(player.pos.y + 2), col: '#999' }); return; }
-    burst(t.pos.clone().setY(t.pos.y + Math.min(1.3, (t.H || 1.6) * 0.6)), s.hit === 'blunt' ? '#ffd9a0' : '#fff2c8', 18, 3);
+    emit('did', 'use:arms');
+    if (!t || t.dead || flatDist(t, player) - (t.r || 0.5) > s.reach + 0.6) { emit('float', { text: 'missed', pos: player.pos.clone().setY(player.pos.y + 2), col: '#999' }); return; }
+    const E = s.joules || blowJ(s), dir = dirTo(player, t, new THREE.Vector3());
+    MF.punch(t, dir, E, s.hit === 'blunt' && E > 600);
+    knock(t, dir, Math.sqrt(2 * 1.5 * E) / (t.mass || 70));
     shake = Math.max(shake, s.hit === 'blunt' ? 0.18 : 0.08);
-    applyHit(player, t, s, 1);
+    hitT(t, s, 1, { J: E, tech: 'arms' });
   }
-  function strikeKey() { const i = skills.findIndex((x) => x.weapon); if (i >= 0) cast(i); else emit('toast', 'Nothing in your hand. The smith in the City forges arms.'); }
+  function strikeKey() { const i = skills.findIndex((x) => x.weapon); if (i >= 0) return cast(i); const pd = punchDesc(), j = skills.indexOf(pd); if (j >= 0) { selSlot = j; emit('slot', j); } fire(pd, false); }
+  function guardKey(down) {
+    const d = techs.get('brace') || techs.get('block');
+    if (!down) { if (holding && holding.key) holdEnd(); return; }
+    if (!d) { emit('toast', legacy() ? 'Blocking is learnt from Brother Ilo.' : 'You have not learnt to block yet: Brother Ilo teaches it once your punch is at 2.'); return; }
+    if (!holding || holding.s !== d) { holdStart(d, skills.indexOf(d)); if (holding) holding.key = true; }
+  }
   refreshSkills();
   function setTarget(t) { locked = t; emit('target', t ? targetInfo(t) : null); if (t && t.kind === 'monster' && !t.engaged && !t.dead && !t.practice) engage(t); }
   function cycleTarget() {
@@ -535,109 +595,273 @@ export function createWorld(opt) {
     combatT = 0; emit('combat', { on: true, foe: targetInfo(t) });
   }
   function statsFor(src) { const st = src.st || SYS().stats(src); return { maxHp: st.hp, hp: st.hp, mp: st.mp, maxMp: st.mp, agi: st.agi }; }
-  function skillById(id) { return skills.find((s) => s.id === id) || SYS().skills(me).find((s) => s.id === id); }
-  function cast(slot, auto, improv) {
+  function skillById(id) { return skills.find((s) => s.id === id) || allSk.find((s) => s.id === id); }
+  /* a hotbar slot (or a descriptor): held techniques toggle from a click, everything else is fired */
+  function cast(slot, auto, desc) {
     if (player.dead || paused) return;
-    const s = improv || skills[slot]; if (!s) return;
-    if (!improv) { selSlot = slot; emit('slot', slot); }
-    const now = performance.now(); if (now < gcdUntil || castState) return;
-    if (player.status.stun > 0 || player.status.freeze > 0) { emit('toast', player.status.freeze > 0 ? 'Frozen.' : 'Stunned.'); return; }
-    const owner = SYS().isOwner(me);
-    if (!s.self && !locked) cycleTarget();
-    const tgt = s.self ? player : locked;
-    if (!tgt) { emit('toast', 'No target. Press Tab, or tap one.'); return; }
-    if (s.weapon) { if (tgt.pos.distanceTo(player.pos) - (tgt.r || 0.5) > s.reach) { if (!auto) emit('toast', 'Too far for a blow: it reaches ' + s.reach.toFixed(1) + ' m.'); return; } }
-    else if (!s.self && tgt.pos.distanceTo(player.pos) > PHYS().reach(me) * (s.charge ? 1 : 1)) { emit('toast', 'Beyond your soul’s reach (' + Math.round(PHYS().reach(me)) + ' m).'); return; }
+    const s = desc || skills[slot]; if (!s) return;
+    if (!desc) { selSlot = slot; emit('slot', slot); }
+    if (s.hold) { if (holding && holding.s === s) holdEnd(); else holdStart(s, desc ? -1 : slot); return; }
+    fire(s, auto, desc ? -1 : slot);
+  }
+  // the training posts are bodies you can touch without starting a practice: a punch at one lands, and the drills hear of it
+  let posts = null;
+  function postNear(R) {
+    if (!posts) posts = dummies.map((d) => ({ id: 'post', kind: 'post', name: 'Training post', practice: true, post: true, pos: new THREE.Vector3(d.x, G.height(d.x, d.z), d.z), vel: new THREE.Vector3(), H: 2.2, r: 0.45, mass: 40, yaw: 0, status: {}, st: {}, look: d.obj }));
+    let best = null, bd = R;
+    for (const q of posts) { const d = flatDist(q, player) - q.r; if (d < bd && Math.abs(lerpAngle(player.yaw, Math.atan2(q.pos.x - player.pos.x, q.pos.z - player.pos.z), 1) - player.yaw) < 1.3) { bd = d; best = q; } }
+    return best;
+  }
+  function fire(s, auto, slot) {
+    const now = gms; if (now < gcdUntil || castState) return false;
+    if (player.status.stun > 0 || player.status.freeze > 0) { emit('toast', player.status.freeze > 0 ? 'Frozen.' : 'Stunned.'); return false; }
+    const owner = SYS().isOwner(me), n = norm(s);
+    if (n.tech === 'dodge') { roll(); return true; }
+    const selfish = s.weapon ? false : n.tier === 'self' || !!s.self || n.kind === 'move' || (n.kind === 'heal' && !(s.ally && locked && locked.kind === 'remote')) || n.tier === 'field';
+    let tgt = selfish ? (n.tier === 'field' ? locked : player) : null;
+    if (!selfish) { if (!locked || locked.dead) cycleTarget(); tgt = locked; }
+    if (!s.weapon && !selfish && n.tier === 'touch' && (!tgt || flatDist(tgt, player) - (tgt.r || 0.5) > touchR(s) + 0.3)) { const q = postNear(touchR(s) + 0.4); if (q) tgt = q; }
+    if (s.weapon && (!tgt || flatDist(tgt, player) - (tgt.r || 0.5) > s.reach)) { const q = postNear(s.reach + 0.3); if (q) tgt = q; }
+    if (!selfish && !tgt && n.kind !== 'strike' && !s.weapon) { emit('toast', 'No target. Press Tab, or tap one.'); return false; }
+    if (s.weapon) { if (!tgt) { emit('toast', 'No target. Press Tab, or tap one.'); return false; } if (flatDist(tgt, player) - (tgt.r || 0.5) > s.reach) { if (!auto) emit('toast', 'Too far for a blow: it reaches ' + s.reach.toFixed(1) + ' m.'); return false; } }
+    else if (tgt && tgt !== player && n.tier === 'touch') {
+      const d = flatDist(tgt, player) - (tgt.r || 0.5);
+      if (d > touchR(s) + 0.3) { if ((n.kind === 'strike' && !auto) || n.mech === 'light') tgt = null; else { if (!auto) emit('toast', 'Too far to touch: ' + d.toFixed(1) + ' m. Close in.'); return false; } } // a punch at nothing is still a punch
+    } else if (tgt && !selfish) {
+      const R = s.range > 0 ? s.range : PHYS().reach(me);
+      if (flatDist(tgt, player) > R) { if (!auto) emit('toast', 'Beyond your reach (' + Math.round(R) + ' m).'); return false; }
+    }
     const cost = s.soul ? 0 : (s.mp || 0);
-    if (!owner && player.mp < cost) { emit('toast', 'Not enough mana.'); return; }
-    if (!owner && s.soul && player.hp <= player.maxHp * (s.soul + 0.02)) { emit('toast', 'Your life is too thin to pay for that.'); return; }
+    if (!owner && player.mp < cost) { emit('toast', 'Not enough mana.'); return false; }
+    if (!owner && s.soul && player.hp <= player.maxHp * (s.soul + 0.02)) { emit('toast', 'Your life is too thin to pay for that.'); return false; }
     if (!auto) lastManual = now;
-    if (s.weapon) player.yaw = Math.atan2(tgt.pos.x - player.pos.x, tgt.pos.z - player.pos.z); // square up to what you strike
+    if (tgt && tgt !== player) player.yaw = Math.atan2(tgt.pos.x - player.pos.x, tgt.pos.z - player.pos.z); // square up to what you strike
+    if (holding && !holding.sense) holdEnd(); // striking drops the guard and breaks the light held at the skin
     const castMs = SYS().RT.castMs(s);
-    castState = { s, tgt, until: now + castMs, start: now, slot };
+    castState = { s, n, tgt, until: now + castMs, start: now, slot };
     player.st.charge = !!s.charge;
+    if (n.kind === 'strike' && !s.weapon) { punchSide ^= 1; player.st.pside = player.model.userData.held ? 1 : punchSide; }
     gcdUntil = now + castMs + SYS().RT.gcdMs(meSys().agi);
     if (!owner) player.mp -= cost;
     if (s.soul && !owner) player.hp -= player.maxHp * s.soul;
     emit('cast', { slot, ms: castMs, gcd: SYS().RT.gcdMs(meSys().agi) });
-    if (tgt !== player && tgt.kind === 'monster' && !tgt.engaged) engage(tgt);
+    if (tgt && tgt !== player && tgt.kind === 'monster' && !tgt.engaged) engage(tgt);
+    return true;
   }
+  const _d = new THREE.Vector3(), _p = new THREE.Vector3(), _q = new THREE.Vector3();
   function release(cs) {
-    if (cs.s.weapon) return blow(cs);
-    const s = cs.s, col = SCHOOL_COL[s.school] || '#ffd98a';
-    player.st.charge = false; player.st.cast = 0.35; player.st.castCol = col;
-    if (enc && (cs.tgt === enc.foe || cs.tgt === player)) enc.casts.push(s.improv ? { t: Math.round(performance.now() - enc.t0), r: s.recipe } : { t: Math.round(performance.now() - enc.t0), s: s.id });
+    const s = cs.s; if (s.weapon) return blow(cs);
+    const n = cs.n || norm(s), t = cs.tgt && !cs.tgt.dead ? cs.tgt : null, E = n.E, tech = n.tech || s.id;
+    player.st.charge = false;
+    if (n.kind === 'strike') player.st.recoil = 0.3; else { player.st.cast = 0.35; player.st.castCol = SCHOOL_COL[s.school] || '#ffd98a'; if (s.school === 'Kinetic' || n.kind === 'move' || !s.school) player.st.cast = 0; } // matter moved by the body shows no light in the hand
+    if (enc && !s.improv && (!t || t === enc.foe || t === player)) enc.casts.push(s.tech ? { t: Math.round(performance.now() - enc.t0), k: s.tech } : { t: Math.round(performance.now() - enc.t0), s: s.id });
     if (s.improv) emit('did', 'improv');
-    if (practice && cs.tgt && cs.tgt.practice) { practice.shots++; practice.skill = s.id; emit('practice', practice); }
-    if (s.self || cs.tgt === player) { applyHit(player, player, s, 1); burst(player.pos.clone().setY(player.pos.y + 1), col, 30, 3); return; }
-    const from = player.pos.clone().add(new THREE.Vector3(Math.sin(player.yaw) * 0.6, player.H * 0.75, Math.cos(player.yaw) * 0.6));
-    const speed = s.school === 'Electromagnetic' ? 0 : s.school === 'Antimatter' ? 0 : (s.recipe && s.recipe.speed ? Math.min(s.recipe.speed, 400) : s.phys ? 38 : 26);
-    const heavy = s.phys && s.recipe && s.recipe.mass > 0.5;
-    if (!speed) { beam(from, cs.tgt.pos.clone().setY(cs.tgt.pos.y + 1), col, s.school === 'Antimatter'); applyHit(player, cs.tgt, s, falloff(s, cs.tgt)); return; }
-    const p = { pos: from, vel: new THREE.Vector3(), s, tgt: cs.tgt, col, life: 4, gravity: heavy, from: player, mesh: new THREE.Mesh(new THREE.SphereGeometry(heavy ? 0.22 : 0.28, 10, 8), M.glow(col, heavy ? 0.6 : 3, { fog: false })) };
-    const aim = cs.tgt.pos.clone().setY(cs.tgt.pos.y + (cs.tgt.H || 1) * 0.6);
-    p.vel.copy(heavy ? ballistic(from, aim, speed) : aim.sub(from).normalize().multiplyScalar(speed));
-    if (heavy) p.mesh.material = M.mat('#6a6474');
-    p.mesh.position.copy(from); scene.add(p.mesh);
-    const light = HQ ? new THREE.PointLight(col, 6, 9) : null; if (light) p.mesh.add(light);
-    projectiles.push(p);
+    emit('did', 'use:' + tech);
+    if (practice && t && t.practice) { practice.shots++; practice.skill = s.id; emit('practice', practice); }
+    const dir = t && t !== player ? dirTo(player, t, _d) : _d.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
+    const at = t && t !== player ? MF.center(t, _p) : MF.hand(player, _p);
+    const reachT = (x) => x && x !== player && flatDist(x, player) - (x.r || 0.5) <= touchR(s) + 0.5;
+    switch (n.kind === 'strike' ? 'strike' : n.kind === 'move' ? 'move' : n.kind === 'heal' ? 'heal' : n.kind === 'sense' ? 'sense' : n.mech) {
+      case 'strike': { // punch, driven punch, blood price: the fist meets the body
+        if (n.mech === 'pact') MF.blood(player, s.soul || 0.03);
+        if (!reachT(t)) { if (n.mech === 'press') { MF.hand(player, _q); MF.ring(_q.x, _q.y, _q.z, dir.x, 0, dir.z, 0.3 + 0.2 * Math.cbrt(E / 100), 0.2, 0.4); } emit('float', { text: 'missed', pos: player.pos.clone().setY(player.pos.y + 2), col: '#999' }); return; }
+        const mf = s.m || 0.6;
+        MF.punch(t, dir, E, n.mech === 'press' || n.mech === 'pact');
+        knock(t, dir, Math.sqrt(2 * mf * E) / (t.mass || 70)); // p = √(2mE)
+        shake = Math.max(shake, clamp(E / 6000, 0.04, 0.35));
+        return hitT(t, s, 1, { J: E, tech });
+      }
+      case 'move': { // push off, spring: the body itself accelerates, Δv = √(2E/m)
+        const m = player.mass, dv = s.dv || Math.sqrt(2 * E / m), mv = moveDir(), f = mv.lengthSq() > 0.01 ? mv.normalize() : _q.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
+        if (s.jump || n.tech === 'spring') {
+          if (!player.onGround && !player.swim) { emit('toast', 'Nothing under you to push off.'); return; }
+          player.vel.y = Math.max(0, player.vel.y) + dv * 0.8; player.vel.x += f.x * dv * 0.6; player.vel.z += f.z * dv * 0.6; player.onGround = false; player.jumped = true; player.slide = 0.6;
+        } else { player.vel.x += f.x * dv; player.vel.z += f.z * dv; player.slide = clamp(dv / 5, 0.25, 1.2); if (!player.onGround) player.vel.y = Math.max(player.vel.y, 0); }
+        MF.impulse(player, f, E, !!(s.jump || n.tech === 'spring'));
+        if (s.fx && s.fx.includes('haste') && !s.tech) player.status.haste = 5;
+        MF.J(E, player.pos.clone().setY(player.pos.y + player.H + 0.3), '+' + dv.toFixed(1) + ' m/s');
+        return;
+      }
+      case 'heal': { const who = s.ally && t && t.kind === 'remote' ? t : player; if (who === player) applyHit(player, player, Object.assign({}, s, { self: 1, heal: 1 }), 1); MF.heal(who); MF.J(E, who.pos.clone().setY(who.pos.y + (who.H || 2))); return; }
+      case 'sense': return senseTouch(s, t);
+      case 'launch': { // a real stone torn from the ground, thrown on a ballistic arc
+        if (!t) return;
+        const m = s.m || clamp(2 * E / 625, 0.2, 400);
+        MF.hurl(player, t, E, m, (ent, v, mm, pos) => { const k = falloff(s, ent), Ek = 0.5 * mm * v * v; knock(ent, dirTo(player, ent, _q), mm * v / (mm + (ent.mass || 70))); shake = Math.max(shake, clamp(Ek / 20000, 0.05, 0.4)); hitT(ent, s, k, { J: Ek, tech }); });
+        return;
+      }
+      case 'press': {
+        if (n.tier === 'field') { // quake: a pressure wave through the ground
+          const R = s.range > 0 ? s.range : clamp(2 + Math.cbrt(E) / 4, 3, 25);
+          MF.quake(player.pos.x, player.pos.z, E, R); shake = Math.max(shake, clamp(E / 15000, 0.2, 0.9)); MF.J(E, player.pos.clone().setY(player.pos.y + 2.2));
+          for (const e of entities) if ((e.kind === 'monster' || e.kind === 'foe') && !e.dead && (e === t || e === (enc && enc.foe) || e.practice) && flatDist(e, player) < R) {
+            const k = 0.6 / (1 + Math.pow(flatDist(e, player) / 5, 2)) / 0.6; knock(e, dirTo(player, e, _q), Math.sqrt(2 * E * k / (e.mass || 70)) * 0.5, 1.2); MF.stagger(e, 0.8); hitT(e, s, clamp(k, 0.25, 1), { J: E * k, tech, quiet: true });
+          }
+          return;
+        }
+        if (!t) return;
+        if (n.tier === 'touch') { MF.punch(t, dir, E, true); knock(t, dir, Math.sqrt(2 * 0.6 * E) / (t.mass || 70)); return hitT(t, s, 1, { J: E, tech }); }
+        const dv = Math.sqrt(2 * E / (t.mass || 70)); MF.shove(t, dir, E); knock(t, dir, dv); return hitT(t, s, falloff(s, t), { J: E, tech }); // shove at a distance
+      }
+      case 'heat': {
+        if (!t) return; const r = s.recipe || {}, melt = n.tech === 'melt' || (r.dT >= 1000 && n.tier === 'touch');
+        const T = 300 + (s.dT || r.dT || (melt ? 1200 : E / (0.05 * 3500)));
+        MF.heat(t, T, melt, melt ? 0.2 : 1); return hitT(t, s, falloff(s, t), { J: E, tech, extra: Math.round(T) + ' K' });
+      }
+      case 'cool': {
+        if (!t) return; const dT = Math.min(290, s.dT || (s.recipe && s.recipe.dT) || E / (0.05 * 3500)), freeze = (s.fx || []).includes('freeze') || dT >= 20;
+        MF.cool(t, dT, freeze); t.status.slow = Math.max(t.status.slow || 0, 3); if (freeze && dT >= 20) t.status.freeze = Math.max(t.status.freeze || 0, 1.6);
+        return hitT(t, s, falloff(s, t), { J: E, tech, extra: '−' + Math.round(dT) + ' K' });
+      }
+      case 'current': if (!t) return; MF.arc(player, t, E, n.tier === 'touch'); return hitT(t, s, falloff(s, t), { J: E, tech });
+      case 'light': {
+        if (n.tier === 'reach' && t) { MF.beam(player, t, E); MF.heat(t, 300 + Math.min(2600, E / (0.02 * 3500)), false, 0.4); return hitT(t, s, falloff(s, t), { J: E, tech }); }
+        MF.glow(player, clamp(Math.cbrt(E) / 45, 0.12, 0.7), 1.2);
+        if (s.flash || (s.fx || []).includes('blind')) { MF.hand(player, _q); MF.flash(_q, E, true); MF.screenFlash(clamp(E / 60000, 0.08, 0.35)); }
+        if (t && t !== player && flatDist(t, player) <= (s.range > 0 ? s.range : 6)) return hitT(t, s, 1, { J: E, tech });
+        MF.J(E, player.pos.clone().setY(player.pos.y + player.H + 0.3)); return;
+      }
+      case 'react': {
+        if (!t) return; const amt = clamp(0.35 + E / 15000, 0.35, 1);
+        if (n.tier === 'touch') { MF.corrode(t, amt); return hitT(t, s, 1, { J: E, tech }); }
+        MF.hand(player, _q); MF.thrown(_q, t, 'glob', 0.15, 16, (ent) => { MF.corrode(ent, amt); hitT(ent, s, falloff(s, ent), { J: E, tech }); }); return;
+      }
+      case 'toxin': if (!t) return; MF.toxin(t, clamp(0.4 + E / 15000, 0.4, 1)); return hitT(t, s, 1, { J: E, tech });
+      case 'annihilate': {
+        if (!t) return;
+        const boom = (ent) => { MF.annihilate(MF.center(ent, _q), E); knock(ent, dirTo(player, ent, _q), Math.sqrt(2 * E * 0.02) / (ent.mass || 70) * 3, 0.5); shake = Math.max(shake, clamp(E / 8000, 0.1, 0.8)); hitT(ent, s, falloff(s, ent), { J: E, tech }); };
+        if (n.tier === 'touch') return boom(t);
+        MF.hand(player, _q); MF.thrown(_q, t, 'speck', 1e-9, 40, boom); return;
+      }
+      case 'disrupt': case 'drain': {
+        if (!t) return;
+        MF.snuff(t); if (t.windup) { t.windup = null; t.st.windup = 0; emit('float', { text: 'interrupted', pos: t.pos.clone().setY(t.pos.y + 2.4), col: '#ffd98a' }); emit('did', 'interrupt'); }
+        if (n.mech === 'drain') MF.drain(t, player, E);
+        return hitT(t, s, falloff(s, t), { J: E, tech });
+      }
+      case 'pact': if (!t) return; MF.blood(player, s.soul || 0.03); MF.punch(t, dir, E, true); return hitT(t, s, 1, { J: E, tech });
+      case 'ward': case 'haste': case 'regen': applyHit(player, player, s, 1); if (n.mech === 'regen') MF.heal(player); MF.J(E, player.pos.clone().setY(player.pos.y + player.H + 0.3)); return;
+      default: if (s.self || !t) { applyHit(player, player, s, 1); return; } return hitT(t, s, falloff(s, t), { J: E, tech });
+    }
   }
-  function ballistic(from, to, v) {
-    const d = to.clone().sub(from), dx = Math.hypot(d.x, d.z), dy = d.y, v2 = v * v, disc = v2 * v2 - g * (g * dx * dx + 2 * dy * v2);
-    const ang = disc >= 0 ? Math.atan((v2 - Math.sqrt(disc)) / (g * dx)) : Math.PI / 4; // out of range: it falls short
-    const hz = new THREE.Vector3(d.x, 0, d.z).normalize();
-    return hz.multiplyScalar(Math.cos(ang) * v).setY(Math.sin(ang) * v);
+  // touch to sense: what something is made of, or the state of its flesh
+  const MATTER = { wolves: 'flesh, fur, bone', raptors: 'flesh, scale, bone', ents: 'wood, water, sap', vines: 'fibre, sap', serpents: 'flesh, scale', wyverns: 'flesh, scale, stormglass in the blood', swarms: 'chitin', malformed: 'flesh that should not hold together', humanoid: 'flesh, bone, cloth' };
+  function senseTouch(s, t) {
+    const who = t && t !== player && flatDist(t, player) - (t.r || 0.5) <= touchR(s) + 0.5 ? t : player;
+    let txt;
+    if (s.sense === 'matter' || s.tech === 'taste-matter') txt = who === player ? 'you: flesh, bone, water' : (MATTER[who.fam] || 'flesh') + (who.practice ? '' : '');
+    else { const f = who.maxHp ? who.hp / who.maxHp : 1, st = Object.keys(who.status || {}).filter((k) => who.status[k] > 0); txt = (who === player ? 'you: ' : '') + Math.round(f * 100) + '% whole' + (st.length ? ' · ' + st.join(', ') : ''); }
+    if (who.practice) txt = 'wood and straw';
+    emit('float', { text: txt, pos: who.pos.clone().setY(who.pos.y + (who.H || 1.6) + 0.4), col: '#cfe6dc' });
+    if (who !== player) emit('did', 'hit:' + (s.tech || s.id));
+  }
+  /* held techniques: block, brace, mana shield, invisibility, sense mana, sense light. Press and hold (a key) or click to toggle (a slot). */
+  let sensed = new Set(), senseT = 0, proxies = null;
+  function holdStart(s, slot) {
+    if (player.dead || paused) return;
+    if (holding) holdEnd();
+    const owner = SYS().isOwner(me), n = norm(s);
+    if (castState) return;
+    if (!owner && (s.mp || 0) > player.mp) { emit('toast', 'Not enough mana.'); return; }
+    if (!owner) player.mp -= s.mp || 0;
+    holding = { s, n, slot, t0: gms, w0: performance.now(), pose: s.guard != null || s.tech === 'block' || s.tech === 'brace', shield: s.jpm > 0 || s.tech === 'mana-shield', invis: s.tech === 'invisibility', sense: s.sense || (n.kind === 'sense' ? 'mana' : null) };
+    if (holding.invis) { MF.invisible(player, true); player.invis = true; }
+    if (holding.sense === 'mana') { MF.senseOn = true; senseT = 0; }
+    if (holding.sense === 'light' || holding.sense === 'spectrum') MF.senseLight = 1;
+    if (slot >= 0) emit('slot', slot);
+    emit('did', 'use:' + (s.tech || s.id));
+  }
+  function holdEnd() {
+    const h = holding; if (!h) return; holding = null;
+    const ms = Math.round(gms - h.t0), now = performance.now();
+    if (enc && ms > 0) { const t = Math.max(0, Math.round(h.w0 - enc.t0)); enc.casts.push({ t, k: h.s.tech || h.s.id, hold: Math.min(ms, Math.round(now - enc.t0 - t) || ms) }); }
+    if (h.invis) { MF.invisible(player, false); player.invis = false; }
+    if (h.sense === 'mana') senseClear();
+    if (h.sense === 'light' || h.sense === 'spectrum') MF.senseLight = 0;
+  }
+  function holdTick(dt) {
+    const h = holding; if (!h) return;
+    const owner = SYS().isOwner(me), s = h.s;
+    if (!owner) { player.mp -= (s.mps || 0) * dt; if (h.pose) player.stamina -= 6 * dt; }
+    if (!owner && ((s.mps > 0 && player.mp <= 0) || (h.pose && player.stamina <= 0))) { player.mp = Math.max(0, player.mp); emit('toast', s.mps > 0 && player.mp <= 0 ? 'Your mana is spent.' : 'Your arms are spent.'); holdEnd(); return; }
+    if (h.sense === 'mana') { senseT -= dt; if (senseT <= 0) { senseT = 0.3; senseScan(s.range > 0 ? s.range : 10 + 2 * (s.lv || 1)); } }
+  }
+  function senseScan(R) {
+    const now = new Set();
+    for (const e of entities) if (e !== player && e.model && !e.dead && !e.hidden && !e.practice && (e.kind === 'monster' || e.kind === 'foe' || e.kind === 'npc' || e.kind === 'remote' || e.kind === 'pet') && e.pos.distanceTo(player.pos) < R) now.add(e);
+    for (const e of sensed) if (!now.has(e)) MF.ghost(e.model, false);
+    for (const e of now) if (!sensed.has(e)) MF.ghost(e.model, true);
+    sensed = now;
+    if (!proxies) proxies = [G.place('well')].concat(G.WORLD_PLACES.filter((p) => p.kind === 'well' || p.kind === 'cache')).filter(Boolean).map((p) => { const m = MF.proxy(p.kind === 'cache' ? 'cache' : 'well'); m.position.set(p.x, G.height(p.x, p.z) + (p.kind === 'cache' ? 0.7 : 0.6), p.z); return { p, m }; });
+    for (const x of proxies) x.m.visible = Math.hypot(x.p.x - player.pos.x, x.p.z - player.pos.z) < R;
+  }
+  function senseClear() { for (const e of sensed) MF.ghost(e.model, false); sensed.clear(); if (proxies) proxies.forEach((x) => { x.m.visible = false; }); MF.senseOn = false; }
+  function ghostPass() { // what you sense, drawn over the frame through walls and fog
+    const ac = renderer.autoClear, su = renderer.shadowMap.autoUpdate;
+    renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; scene.overrideMaterial = MF.GHOST; camera.layers.set(1);
+    renderer.render(scene, camera);
+    camera.layers.set(0); scene.overrideMaterial = null; renderer.autoClear = ac; renderer.shadowMap.autoUpdate = su;
   }
   function falloff(s, tgt) {
     if (!s.recipe || !PHYS()) return 1;
     const eff = (dd) => s.recipe.shape === 'touch' ? 1 : s.recipe.shape === 'wave' ? 0.6 / (1 + Math.pow(dd / 5, 2)) : 0.9 * Math.exp(-dd / 40);
     const d = tgt.pos.distanceTo(player.pos); return clamp(eff(d) / eff(s.recipe.distance || 3), 0.25, 1);
   }
-  function applyHit(atk, def, s, k) {
-    if (def.dead) return;
-    if (def.practice) { if (practice && atk === player) { practice.hits++; emit('practice', practice); } emit('float', { text: 'hit', pos: def.pos.clone().setY(def.pos.y + 2), col: '#ffd98a' }); return; }
+  // the player's blow lands: damage (server-checked rules), and the tutorial hears of it
+  function hitT(def, s, k, o) { const r = applyHit(player, def, s, k, o); if (r && r.landed) emit('did', 'hit:' + ((o && o.tech) || s.tech || s.id)); return r; }
+  function applyHit(atk, def, s, k, o = {}) {
+    if (def.dead) return null;
+    const J = o.J ? ' · ' + fmtJ(o.J) + (o.extra ? ' · ' + o.extra : '') : '';
+    if (def.practice) { if (practice && atk === player) { practice.hits++; emit('practice', practice); } if (!o.quiet || J) emit('float', { text: 'hit' + J, pos: def.pos.clone().setY(def.pos.y + 2), col: '#ffd98a' }); return { landed: true, dmg: 0 }; }
     const atkSrc = atk === player ? me : atk.src, defSrc = def === player ? me : def.src;
-    if (!atkSrc || !defSrc) return;
-    if (def === player && player.iframes > 0) { emit('float', { text: 'dodged', pos: player.pos.clone(), col: '#bfe3ff' }); return; }
+    if (!atkSrc || !defSrc) return null;
+    if (def === player && player.iframes > 0) { emit('float', { text: 'dodged', pos: player.pos.clone(), col: '#bfe3ff' }); emit('did', 'dodged'); return { dodged: true, dmg: 0 }; }
     if (s.self) {
-      if (s.heal) { const h = SYS().expectedHit(atkSrc, s, atkSrc); atk.hp = Math.min(atk.maxHp, atk.hp + h); emit('float', { text: '+' + h, pos: atk.pos.clone(), col: '#6bffb8' }); }
-      (s.fx || []).forEach((f) => { if (f === 'shield') atk.shield = atk.maxHp * 0.2; else atk.status[f] = f === 'haste' ? 5 : 5; });
-      return;
+      if (s.heal) { const h = SYS().expectedHit(atkSrc, s, atkSrc); atk.hp = Math.min(atk.maxHp, atk.hp + h); emit('float', { text: '+' + h + J, pos: atk.pos.clone(), col: '#6bffb8' }); MF.heal(atk); }
+      (s.fx || []).forEach((f) => { if (f === 'shield') atk.shield = atk.maxHp * 0.2; else if (f !== 'guard' && f !== 'evade') atk.status[f] = 5; });
+      return { landed: true, dmg: 0 };
     }
-    if (atk.status.blind > 0 && Math.random() < 0.4) { emit('float', { text: 'miss', pos: def.pos.clone(), col: '#999' }); return; }
-    let dmg = SYS().expectedHit(atkSrc, s, defSrc, { terrain: terrainHere(def.pos) }) * k * (atk.status.weaken > 0 ? 0.75 : 1);
-    if (def === player && atk !== player && window.ELY_ITEMS) { const gd = window.ELY_ITEMS.guardOf(me); if (gd > 0 && Math.abs(((Math.atan2(atk.pos.x - player.pos.x, atk.pos.z - player.pos.z) - player.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 1.2) { dmg *= 1 - gd; emit('float', { text: 'blocked', pos: player.pos.clone().setY(player.pos.y + 2.2), col: '#e9d3a8' }); } } // a shield takes part of a blow from the front
-    if (def.shield > 0) { const ab = Math.min(def.shield, dmg); def.shield -= ab; dmg -= ab; }
-    dmg = Math.round(dmg); if (!(dmg >= 0)) return;
-    def.hp -= dmg; def.hurt = 0.25;
+    if (atk.status.blind > 0 && Math.random() < 0.4) { emit('float', { text: 'miss', pos: def.pos.clone(), col: '#999' }); return null; }
+    let dmg = SYS().expectedHit(atkSrc, s, defSrc, { terrain: terrainHere(def.pos) }) * k * (atk.status.weaken > 0 ? 0.75 : 1), blocked = 0, tag = '';
+    const front = (a, d) => Math.abs(((Math.atan2(a.pos.x - d.pos.x, a.pos.z - d.pos.z) - d.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 1.2;
+    if (def === player && atk !== player && window.ELY_ITEMS) { const gd = window.ELY_ITEMS.guardOf(me); if (gd > 0 && front(atk, player)) { dmg *= 1 - gd; blocked = gd; tag = 'blocked'; } } // a shield takes part of a blow from the front
+    if (def === player && holding && atk !== player) {
+      const h = holding, hs = h.s;
+      if (h.pose && front(atk, player)) { // the guard: the arms take the blow over a longer stopping distance
+        const sh = hs.guard != null ? hs.guard : 0.5; dmg *= 1 - sh; blocked = Math.max(blocked, sh); tag = 'blocked ' + Math.round(sh * 100) + '%'; emit('did', 'blocked');
+        MF.punch(player, _q.set(player.pos.x - atk.pos.x, 0, player.pos.z - atk.pos.z).normalize(), (o.J || blowJ(s)) * 0.3, false);
+        if (hs.tech === 'brace' || (hs.mech === 'ward' && hs.guard != null)) { // brace: push back, the striker staggers
+          const Eb = norm(hs).E; atk.status.stun = Math.max(atk.status.stun || 0, 0.7); MF.stagger(atk, 0.8);
+          knock(atk, dirTo(player, atk, _q), Math.sqrt(2 * Eb / (atk.mass || 70))); MF.shove(atk, _q, Eb); tag += ' · braced';
+          if (atk.windup) atk.windup = null;
+        }
+      }
+      if (h.shield && dmg > 0) { // raw mana at the skin: 1 mana per jpm joules
+        const Jb = (o.J || blowJ(s)) * (1 - blocked), need = Jb / (hs.jpm || 50), f = clamp(player.mp / Math.max(1e-6, need), 0, 1);
+        player.mp -= need * f; dmg *= 1 - f; MF.ward(player, atk.pos.clone().setY(atk.pos.y + (atk.H || 1.6) * 0.6)); tag = (tag ? tag + ' · ' : '') + 'shield ' + fmtJ(Jb * f);
+        if (f < 1) holdEnd();
+      }
+    }
+    if (def.shield > 0) { const ab = Math.min(def.shield, dmg); def.shield -= ab; dmg -= ab; if (ab > 0) MF.ward(def, atk.pos.clone().setY(atk.pos.y + 1)); }
+    dmg = Math.round(dmg); if (!(dmg >= 0)) return null;
+    def.hp -= dmg; def.hurt = 0.25; MF.wound(def, dmg / Math.max(1, def.maxHp));
     if (def === player && enc) enc.taken += dmg;
     if (def === player) emit('hurt', dmg);
-    emit('float', { text: String(dmg), pos: def.pos.clone().setY(def.pos.y + (def.H || 1.6)), col: def === player ? '#ff6b6b' : '#fff2c8' });
+    emit('float', { text: (tag ? tag + ' · ' : '') + String(dmg) + J, pos: def.pos.clone().setY(def.pos.y + (def.H || 1.6)), col: def === player ? '#ff6b6b' : '#fff2c8' });
     for (const f of (s.fx || [])) {
-      if (Math.random() > 0.65) continue;
+      if (Math.random() > 0.65 || f === 'guard' || f === 'evade') continue;
       if ((f === 'stun' || f === 'freeze' || f === 'shock') && def.windup && def.windup.heavy) { def.windup = null; emit('float', { text: 'interrupted', pos: def.pos.clone().setY(def.pos.y + 2.4), col: '#ffd98a' }); emit('did', 'interrupt'); }
       def.status[f] = f === 'stun' || f === 'freeze' ? 1.6 : 3;
       if (f === 'drain') { const dr = Math.min(def.mp || 0, (def.maxMp || 0) * 0.15); def.mp -= dr; atk.mp = Math.min(atk.maxMp, atk.mp + dr); }
+      if (f === 'blind' && def === player) MF.screenFlash(0.9);
     }
     if (def !== player && def.hp <= 0) kill(def);
     if (def === player && player.hp <= 0) die();
+    return { landed: true, dmg, blocked };
   }
   function terrainHere(p) { return DATA().zoneTerrain[G.zoneAt(p.x, p.z)] || 'city'; }
-  function beam(a, b, col, implode) {
-    const geo = new THREE.BufferGeometry().setFromPoints([a, b]), l = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 1, fog: false }));
-    scene.add(l); fx.push({ obj: l, life: 0.25, fade: true });
-    burst(b, col, implode ? 60 : 30, implode ? -6 : 5);
-  }
-  const fx = [];
-  function burst(p, col, n, sp) {
-    const geo = new THREE.BufferGeometry(), arr = new Float32Array(n * 3), vel = [];
-    for (let i = 0; i < n; i++) { arr[i * 3] = p.x; arr[i * 3 + 1] = p.y; arr[i * 3 + 2] = p.z; const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(Math.abs(sp) * (0.4 + Math.random())); if (sp < 0) { arr[i * 3] += -v.x * 0.5; arr[i * 3 + 1] += -v.y * 0.5; arr[i * 3 + 2] += -v.z * 0.5; } vel.push(v); }
-    geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: col, map: dotTex(), size: 0.5, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    scene.add(pts); fx.push({ obj: pts, life: 0.7, vel, fade: true, implode: sp < 0 });
-  }
   function kill(t) {
-    t.dead = true; t.hp = 0; t.deadT = 0; burst(t.pos.clone().setY(t.pos.y + 1), '#ffd98a', 80, 6);
+    t.dead = true; t.hp = 0; t.deadT = 0; MF.fall(t);
     if (locked === t) setTarget(null);
     if (enc && enc.foe === t) finish('win');
   }
@@ -702,26 +926,31 @@ export function createWorld(opt) {
     for (const k in e.status) if (e.status[k] > 0) { e.status[k] -= dt; if (k === 'burn') e.hp -= e.maxHp * 0.04 * dt; if (k === 'poison') e.hp -= e.maxHp * 0.03 * dt; }
     if (e.hp <= 0 && !e.dead) { kill(e); return; }
     if (e.cool > 0) e.cool -= dt;
+    if (e.st.recoil > 0) e.st.recoil -= dt;
     const toP = new THREE.Vector3(player.pos.x - e.pos.x, 0, player.pos.z - e.pos.z), d = toP.length();
-    const engaged = enc && enc.foe === e, fam = e.fam, sp = (FAM_SPEED[fam] ?? 5) * (e.status.slow > 0 || e.status.shock > 0 ? 0.6 : 1), range = fam === 'humanoid' ? Math.min(14, PHYS().reach(e.src) * 0.85) : (FAM_RANGE[fam] || 3);
+    const engaged = enc && enc.foe === e, fam = e.fam, sp = (FAM_SPEED[fam] ?? 5) * (e.status.slow > 0 || e.status.shock > 0 ? 0.6 : 1) * (e.status.freeze > 0 ? 0 : 1), range = fam === 'humanoid' ? Math.min(14, PHYS().reach(e.src) * 0.85) : (FAM_RANGE[fam] || 3);
+    const unseen = player.invis && d > 2.5; // light re-released past the skin: nothing to see unless it is close enough to feel you
     let want = new THREE.Vector3();
-    if (!engaged && !player.dead && e.kind === 'monster' && !e.cool && d < (AGGRO[e.type] || 18) && !enc) engage(e);
+    if (!engaged && !player.dead && e.kind === 'monster' && !e.cool && d < (AGGRO[e.type] || 18) && !enc && !unseen) engage(e);
     if (engaged && !player.dead) {
       const stunned = e.status.stun > 0 || e.status.freeze > 0;
       if (e.windup) {
         e.windup.t -= dt; e.st.windup = 1;
-        if (e.windup.t <= 0) { const w = e.windup; e.windup = null; e.st.windup = 0; e.st.cast = 0.3; strike(e, w); }
+        if (e.windup.melee) e.st.punch = clamp(1 - e.windup.t / e.windup.t0, 0, 1);
+        if (e.windup.t <= 0) { const w = e.windup; e.windup = null; e.st.windup = 0; if (w.melee) { e.st.punch = null; e.st.recoil = 0.3; } else e.st.cast = 0.3; strike(e, w); }
       } else if (!stunned) {
-        e.st.windup = 0;
+        e.st.windup = 0; e.st.punch = null;
         const kite = fam === 'humanoid' || fam === 'serpents' || fam === 'wyverns';
-        if (d > range * (kite ? 0.85 : 0.9)) want.copy(toP).normalize();
-        else if (kite && d < range * 0.45) want.copy(toP).normalize().multiplyScalar(-1);
+        if (unseen) { /* it lost you: it stands and listens */ }
+        else if (d > range * (kite ? 0.85 : 0.9)) want.copy(toP).normalize();
+        else if (kite && d < range * 0.45 && !(fam === 'humanoid' && d < 2.4)) want.copy(toP).normalize().multiplyScalar(-1);
         e.atk = (e.atk || 0) - dt;
-        if (d < range && e.atk <= 0) {
-          const moves = e.src.monster ? e.src.skills : SYS().skills(e.src).filter((x) => !x.self && !x.sovereign || x.sovereign);
+        if (d < range && e.atk <= 0 && !unseen) {
+          const moves = e.src.monster ? e.src.skills : SYS().skills(e.src).filter((x) => !x.self && !x.hold && !x.weapon && x.kind !== 'sense' && x.kind !== 'move');
           const heavy = moves.length > 1 && Math.random() < (e.type === 'boss' ? 0.4 : 0.25);
-          const s = heavy ? moves[1] : moves[0];
-          e.windup = { s, t: heavy ? 1.35 : 0.75, heavy: heavy && !!s.charge || heavy && e.type === 'boss' };
+          const s = (heavy ? moves[1] : moves[0]) || { id: 'm0', name: 'Strike', p: 6, mp: 0, fx: [], phys: 1 };
+          const t0 = heavy ? 1.35 : 0.75;
+          e.windup = { s, t: t0, t0, heavy: heavy && !!s.charge || heavy && e.type === 'boss', melee: fam === 'humanoid' && d < 2.4 };
           e.atk = SYS().RT.foeGcdMs(e.agi || 13) / 1000 * (heavy ? 1.4 : 1);
           emit('telegraph', { heavy: e.windup.heavy, name: s.name });
         }
@@ -735,23 +964,47 @@ export function createWorld(opt) {
       const w = new THREE.Vector3(e.wander.x - e.pos.x, 0, e.wander.z - e.pos.z); if (w.length() > 1) want.copy(w.normalize().multiplyScalar(0.35));
       if (fam === 'vines') want.set(0, 0, 0);
     }
-    if (want.lengthSq() > 0.001) e.yaw = Math.atan2(want.x, want.z); else if (engaged) e.yaw = Math.atan2(toP.x, toP.z);
+    if (want.lengthSq() > 0.001) e.yaw = Math.atan2(want.x, want.z); else if (engaged && !unseen) e.yaw = Math.atan2(toP.x, toP.z);
     const fly = e.model.userData.flying;
-    stepBody(e, want, sp, dt, { fly, hover: fly ? 5 + Math.sin(performance.now() / 700) : 0 });
+    stepBody(e, want, sp, dt, { fly, hover: fly ? 5 + Math.sin(gms / 700) : 0 });
     e.st.speed = Math.hypot(e.vel.x, e.vel.z);
   }
+  /* a foe's blow, physically: a beast lunges and its weight goes into you; a ranged foe throws something real (or uses its school as you would) */
+  const LUNGE = { wolves: 6, raptors: 7, ents: 2, swarms: 3, malformed: 5, humanoid: 3.5 };
+  const HEAD = { wolves: 0.15, raptors: 0.15, ents: 0.06, swarms: 0.5, malformed: 0.15, humanoid: 0.04 }; // share of the body behind the bite or blow
   function strike(e, w) {
-    const d = e.pos.distanceTo(player.pos), range = (e.fam === 'humanoid' ? PHYS().reach(e.src) : (FAM_RANGE[e.fam] || 3)) * 1.15;
-    const ranged = e.fam === 'humanoid' || e.fam === 'serpents' || e.fam === 'wyverns' || e.fam === 'vines';
-    if (ranged) {
-      const col = SCHOOL_COL[w.s.school] || '#ff6b6b', from = e.pos.clone().setY(e.pos.y + (e.H || 1.5) * 0.7);
-      const p = { pos: from, vel: player.pos.clone().setY(player.pos.y + 1).sub(from).normalize().multiplyScalar(22), s: w.s, tgt: player, col, life: 3, from: e, mesh: new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), M.glow(col, 3, { fog: false })) };
-      p.mesh.position.copy(from); scene.add(p.mesh); projectiles.push(p); return;
-    }
+    const d = flatDist(e, player), range = (e.fam === 'humanoid' ? PHYS().reach(e.src) : (FAM_RANGE[e.fam] || 3)) * 1.15;
+    const ranged = !w.melee && (e.fam === 'humanoid' || e.fam === 'serpents' || e.fam === 'wyverns' || e.fam === 'vines');
+    const E = blowJ(w.s) * (w.heavy ? 1.6 : 1), toP = dirTo(e, player, new THREE.Vector3());
+    if (ranged) return throwAt(e, w, E);
+    // melee: the lunge, then contact
+    const vl = (LUNGE[e.fam] || 4) * (w.heavy ? 1.3 : 1);
+    knock(e, toP, vl);
     const ang = Math.abs(((Math.atan2(player.pos.x - e.pos.x, player.pos.z - e.pos.z) - e.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    if (d < range && ang < 1.3) applyHit(e, player, w.s, w.heavy ? 1.3 : 1);
-    else emit('float', { text: 'evaded', pos: player.pos.clone().setY(player.pos.y + 2), col: '#bfe3ff' });
+    if (d < range + 0.6 && ang < 1.3) {
+      const r = applyHit(e, player, w.s, w.heavy ? 1.3 : 1, { J: E });
+      if (r && !r.dodged) {
+        const p = (HEAD[e.fam] || 0.1) * (e.mass || 100) * vl;
+        knock(player, toP, clamp(p / player.mass, 0.4, 8) * (1 - (r.blocked || 0)), w.heavy ? 1.5 : 0.4);
+        MF.punch(player, toP, E, w.heavy);
+      }
+    } else emit('float', { text: 'evaded', pos: player.pos.clone().setY(player.pos.y + 2), col: '#bfe3ff' });
     if (w.heavy) shake = 0.4;
+  }
+  function throwAt(e, w, E) {
+    const s = w.s, sc = s.school, from = MF.hand(e, new THREE.Vector3());
+    const land = (ent, v, m) => { if (player.dead) return; const r = applyHit(e, player, s, w.heavy ? 1.3 : 1, { J: m ? 0.5 * m * v * v : E }); if (r && !r.dodged && m) knock(player, dirTo(e, player, _q), clamp(m * v / player.mass, 0.2, 6) * (1 - (r.blocked || 0))); return r; };
+    if (e.fam === 'vines') { MF.thrown(from, player, 'thorn', 0.05, 32, land); return; }
+    if (e.fam === 'serpents') { MF.thrown(from, player, 'glob', 0.08, 15, (ent, v, m) => { const r = land(ent, v, m); if (r && r.landed) MF.toxin(player, 0.4); }); return; }
+    if (e.fam === 'wyverns') { MF.thrown(from, player, 'glob', 0.2, 20, (ent, v, m) => { const r = land(ent, v, m); if (r && r.landed) MF.heat(player, 650); }); return; }
+    switch (sc) {
+      case 'Electromagnetic': MF.arc(e, player, E); land(); return;
+      case 'Thermal': { const r = land(); if (r && r.landed) MF.heat(player, 300 + Math.min(900, E / (0.05 * 3500))); return; }
+      case 'Chemistry': MF.thrown(from, player, 'glob', 0.15, 16, (ent, v, m) => { const r = land(ent, v, m); if (r && r.landed) MF.corrode(player, 0.5); }); return;
+      case 'Antimatter': MF.thrown(from, player, 'speck', 1e-9, 40, () => { MF.annihilate(MF.center(player, _q), E); land(); }); return;
+      case 'Manipulation': MF.snuff(player); if (castState && castState.s.charge) { castState = null; emit('float', { text: 'your cast is scrambled', pos: player.pos.clone().setY(player.pos.y + 2.4), col: '#d46bff' }); } land(); return;
+      default: { const m = clamp(2 * E / 576, 0.3, 8); MF.thrown(from, player, 'stone', m, Math.sqrt(2 * E / m), land); } // a stone, thrown hard
+    }
   }
 
   /* ───── companions ───── */
@@ -846,20 +1099,16 @@ export function createWorld(opt) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now; fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
     skyMat.uniforms.uT.value = now / 1000;
     const t0 = performance.now();
-    if (enabled && !paused) tick(dt, now);
+    if (enabled && !paused && !frozen) { gms += dt * 1000; tick(dt, gms); }
     const t1 = performance.now(); perf.tick = perf.tick * 0.95 + (t1 - t0) * 0.05;
     updateCamera(dt);
     sky.position.copy(camera.position);
     cullT -= dt; if (cullT <= 0) { cullT = 0.2; cull(); }
     sun.position.copy(player.pos).add(SUN_DIR.clone().multiplyScalar(220)); sun.target.position.copy(player.pos);
-    // motes drift upwards around the camera
-    const mp = mg.attributes.position;
-    for (let i = 0; i < MOTES; i++) { let y = mp.getY(i) + dt * (0.4 + mseed[i]); if (y > 40) y = 0; mp.setY(i, y); }
-    mp.needsUpdate = true; motes.position.set(Math.round(camera.position.x / 10) * 10, G.height(camera.position.x, camera.position.z) - 5, Math.round(camera.position.z / 10) * 10);
     drag.rotation.y = Math.sin(now / 9000) * 0.12; drag.userData.head.rotation.z = Math.sin(now / 1300) * 0.05;
-    for (const id in placeObjs) { const o = placeObjs[id]; if (o.userData.orb) o.userData.orb.position.y = 2.6 + Math.sin(now / 600 + o.position.x) * 0.25; }
     const t2 = performance.now(); renderer.info.reset();
     if (composer && usingBloom) composer.render(); else renderer.render(scene, camera);
+    if (MF.senseOn) ghostPass();
     perf.render = perf.render * 0.95 + (performance.now() - t2) * 0.05; perf.frame = perf.frame * 0.95 + (performance.now() - t0) * 0.05;
     adapt(dt);
   }
@@ -889,9 +1138,12 @@ export function createWorld(opt) {
     let want = player.dead || castState && castState.s.charge || player.status.stun > 0 || player.status.freeze > 0 ? new THREE.Vector3() : moveDir();
     const shift = keys.ShiftLeft || keys.ShiftRight, wantRun = CTL.run === 'always' ? !shift : CTL.run === 'toggle' ? runToggle : shift;
     if (player.stamina <= 1 && CTL.run === 'toggle') runToggle = false;
-    const sprint = (wantRun || joy.sprint) && want.lengthSq() > 0.1 && player.stamina > 1;
-    let speed = (4.2 + s.agi * 0.02) * (sprint ? 1.65 : 1) * (player.status.haste > 0 ? 1.3 : 1) * (player.status.slow > 0 || player.status.shock > 0 ? 0.6 : 1) * (player.swim ? 0.45 : 1) * (SYS().isOwner(me) ? 2.2 : 1);
-    if (player.rollT > 0) { player.rollT -= dt; want = player.rollDir.clone(); speed = 10; player.st.roll = 1 - player.rollT / 0.5; } else player.st.roll = 0;
+    const guarding = holding && holding.pose, sprint = (wantRun || joy.sprint) && want.lengthSq() > 0.1 && player.stamina > 1 && !guarding;
+    let speed = (4.2 + s.agi * 0.02) * (sprint ? 1.65 : 1) * (player.status.haste > 0 ? 1.3 : 1) * (player.status.slow > 0 || player.status.shock > 0 ? 0.6 : 1) * (player.swim ? 0.45 : 1) * (SYS().isOwner(me) ? 2.2 : 1) * (guarding ? 0.55 : 1);
+    if (player.rollT > 0) { // a roll (Dodge) or, untaught, a plain sidestep
+      player.rollT -= dt; want = player.rollDir.clone(); speed = player.rolling ? 10 : 6.5; const k = 1 - player.rollT / player.rollLen;
+      player.st.roll = player.rolling ? k : 0; player.st.sidestep = player.rolling ? 0 : Math.sin(Math.min(1, k) * Math.PI) * 0.3 * player.sideSign;
+    } else { player.st.roll = 0; player.st.sidestep = 0; }
     if (player.iframes > 0) player.iframes -= dt;
     player.stamina = clamp(player.stamina + (sprint ? -18 : 22) * dt, 0, 100);
     if (want.lengthSq() > 0.01 && player.rollT <= 0) player.yaw = lerpAngle(player.yaw, Math.atan2(want.x, want.z), 1 - Math.pow(0.001, dt));
@@ -905,6 +1157,8 @@ export function createWorld(opt) {
     }
     player.st.speed = Math.hypot(player.vel.x, player.vel.z); player.st.air = !player.onGround && !player.swim;
     if (player.st.cast > 0) player.st.cast -= dt;
+    holdTick(dt);
+    player.st.guard = clamp((player.st.guard || 0) + ((holding && holding.pose ? 1 : 0) - (player.st.guard || 0)) * Math.min(1, dt * 14), 0, 1);
     for (const k in player.status) if (player.status[k] > 0) { player.status[k] -= dt; if (k === 'regen') player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.06 * dt); if (k === 'burn') player.hp -= player.maxHp * 0.04 * dt; if (k === 'poison') player.hp -= player.maxHp * 0.03 * dt; }
     if (player.hp <= 0 && !player.dead) die();
     // regeneration (faster out of a fight)
@@ -912,25 +1166,12 @@ export function createWorld(opt) {
     if (!enc && !player.dead) player.hp = Math.min(player.maxHp, player.hp + SYS().RT.hpRegen(player.maxHp) * dt);
     // casting
     if (castState && now >= castState.until) { const cs = castState; castState = null; release(cs); }
+    player.st.punch = castState && !castState.s.weapon && castState.n && castState.n.kind === 'strike' ? clamp((now - castState.start) / Math.max(1, castState.until - castState.start), 0, 1) : null;
+    if (player.st.recoil > 0) player.st.recoil -= dt;
     player.st.swing = castState && castState.s.weapon ? clamp((now - castState.start) / (castState.until - castState.start), 0, 1) : null; if (player.st.follow > 0) player.st.follow -= dt;
     // habits take over when you stop acting, once a strategist has taught you
-    if (enc && me.kit && me.kit.style && !castState && now >= gcdUntil && now - lastManual > 2500 && locked && !player.dead) autoHabit();
+    if (enc && me.kit && me.kit.style && !castState && !holding && now >= gcdUntil && now - lastManual > 2500 && locked && !player.dead) autoHabit();
     if (enc) combatT += dt;
-    // projectiles
-    for (let i = projectiles.length - 1; i >= 0; i--) {
-      const p = projectiles[i]; p.life -= dt;
-      if (p.gravity) p.vel.y -= g * dt;
-      else if (p.tgt && !p.tgt.dead) { const want2 = p.tgt.pos.clone().setY(p.tgt.pos.y + (p.tgt.H || 1.6) * 0.6).sub(p.pos).normalize().multiplyScalar(p.vel.length()); p.vel.lerp(want2, Math.min(1, dt * 2.5)); }
-      p.pos.addScaledVector(p.vel, dt); p.mesh.position.copy(p.pos);
-      const tp = p.tgt && p.tgt.pos.clone().setY(p.tgt.pos.y + (p.tgt.H || 1.6) * 0.6);
-      const hitT = tp && p.pos.distanceTo(tp) < 0.9 + (p.tgt.r || 0.5);
-      const hitG = p.pos.y < G.height(p.pos.x, p.pos.z);
-      if (hitT || hitG || p.life <= 0) {
-        if (hitT) applyHit(p.from, p.tgt, p.s, p.from === player ? falloff(p.s, p.tgt) : 1);
-        burst(p.pos.clone(), p.col, 26, 4); scene.remove(p.mesh); p.mesh.geometry.dispose(); projectiles.splice(i, 1);
-        if (!hitT && p.from === player && hitG) emit('float', { text: 'fell short', pos: p.pos.clone(), col: '#aaa' });
-      }
-    }
     // training dummies count hits from your casts
     // monsters, foes, pets, NPCs
     for (const e of entities) {
@@ -947,13 +1188,8 @@ export function createWorld(opt) {
       M.animate(e.model, dt, e.st);
       if (e.model.userData.held) I3.pose(e.model, e.st);
     }
-    // effects
-    for (let i = fx.length - 1; i >= 0; i--) {
-      const f = fx[i]; f.life -= dt;
-      if (f.vel) { const a = f.obj.geometry.attributes.position; for (let k = 0; k < f.vel.length; k++) { a.setXYZ(k, a.getX(k) + f.vel[k].x * dt * (f.implode ? -1 : 1), a.getY(k) + f.vel[k].y * dt * (f.implode ? -1 : 1), a.getZ(k) + f.vel[k].z * dt * (f.implode ? -1 : 1)); f.vel[k].y -= f.implode ? 0 : 3 * dt; } a.needsUpdate = true; }
-      if (f.fade) f.obj.material.opacity = Math.max(0, f.life * 1.6);
-      if (f.life <= 0) { scene.remove(f.obj); f.obj.geometry.dispose(); if (f.obj.isLine || f.obj.isPoints) f.obj.material.dispose(); fx.splice(i, 1); }
-    }
+    // what techniques do to the world: dust, stone, heat, frost, current, light
+    MF.update(dt, now / 1000);
     // what is near enough to use
     let best = null, bd = 1e9;
     for (const it of INTER) { if (!it.label) continue; const d = Math.hypot(it.x - player.pos.x, it.z - player.pos.z); if (d < it.r && d < bd) { bd = d; best = it; } }
@@ -989,7 +1225,7 @@ export function createWorld(opt) {
         case 'foeHas': ok = foe.status[h.v] > 0; break; case 'foeLacks': ok = !(foe.status[h.v] > 0); break; case 'selfHas': ok = player.status[h.v] > 0; break; case 'selfLacks': ok = !(player.status[h.v] > 0); break;
         case 'foeBoss': ok = foe.type === 'boss'; break; case 'foeFaster': ok = (foe.agi || 0) > meSys().agi; break; case 'terrain': ok = terrainHere(player.pos) === h.v; break; }
       if (!ok) continue;
-      const aff = skills.map((s, i) => ({ s, i })).filter((x) => (x.s.soul ? player.hp > player.maxHp * (x.s.soul + 0.02) : player.mp >= (x.s.mp || 0)) && (!x.s.weapon || foe.pos.distanceTo(player.pos) - (foe.r || 0.5) <= x.s.reach));
+      const aff = skills.map((s, i) => ({ s, i })).filter((x) => !x.s.hold && (x.s.soul ? player.hp > player.maxHp * (x.s.soul + 0.02) : player.mp >= (x.s.mp || 0)) && (!x.s.weapon || foe.pos.distanceTo(player.pos) - (foe.r || 0.5) <= x.s.reach));
       const off = aff.filter((x) => !x.s.self);
       let pick = null;
       switch (h.a) {
@@ -1012,7 +1248,8 @@ export function createWorld(opt) {
       hp: player.hp, maxHp: player.maxHp, mp: player.mp, maxMp: player.maxMp, stamina: player.stamina, zone, dead: player.dead,
       x: player.pos.x, y: player.pos.y, z: player.pos.z, v, vy: player.vel.y, heading: ((-yawCam * 180 / Math.PI) % 360 + 540) % 360, mass: m,
       ke: 0.5 * m * v * v, pe: m * g * player.pos.y, manaJ: player.mp * jPerMp, budget: B, reach: PHYS() ? PHYS().reach(me) : 0, jump: jumpHeight(),
-      gcd: Math.max(0, gcdUntil - performance.now()), casting: castState ? { name: castState.s.name, p: 1 - (castState.until - performance.now()) / SYS().RT.castMs(castState.s) } : null,
+      gcd: Math.max(0, gcdUntil - gms), casting: castState ? { name: castState.s.name, p: 1 - (castState.until - gms) / SYS().RT.castMs(castState.s) } : null,
+      holding: holding ? { name: holding.s.name, tech: holding.s.tech || null, ms: Math.round(gms - holding.t0) } : null, guard: !!(holding && holding.pose), invisible: !!player.invis, sensing: !!MF.senseOn,
       target: locked ? targetInfo(locked) : null, combat: !!enc, fps: Math.round(fps), status: Object.keys(player.status).filter((k) => player.status[k] > 0), shield: player.shield || 0
     };
   }
@@ -1021,11 +1258,8 @@ export function createWorld(opt) {
   // compile the shaders a first fight will need now, so the first spell does not stutter
   try {
     const warm = new THREE.Group(); warm.position.copy(camera.position).add(new THREE.Vector3(0, 0, -5).applyQuaternion(camera.quaternion));
-    warm.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 4), M.glow('#ffffff', 3, { fog: false })), new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 4), M.glow('#fffffe', 0.6, { fog: false })), new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 4), M.glow('#fffffd', 4)));
-    warm.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]), new THREE.LineBasicMaterial({ color: '#fff', transparent: true, opacity: 1, fog: false })));
-    const wp = new THREE.BufferGeometry(); wp.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
-    warm.add(new THREE.Points(wp, new THREE.PointsMaterial({ color: '#fff', map: dotTex(), size: 0.5, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false })));
-    scene.add(warm); renderer.compile(scene, camera); scene.remove(warm);
+    warm.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 4), MF.GHOST));
+    scene.add(warm); MF.warm(true); renderer.compile(scene, camera); MF.warm(false); scene.remove(warm); warm.children[0].geometry.dispose();
   } catch (e) { console.warn(e); }
   raf = requestAnimationFrame(frame);
 
@@ -1035,7 +1269,7 @@ export function createWorld(opt) {
     practice = { hits: 0, shots: 0 };
     const d = dummies.slice().sort((a, b) => Math.hypot(a.x - player.pos.x, a.z - player.pos.z) - Math.hypot(b.x - player.pos.x, b.z - player.pos.z))[0];
     const e = makeEntity({ id: 'dummy', kind: 'foe', name: 'Training dummy', level: 1, type: 'dummy', fam: 'vines', src: SYS().monster({ name: 'Dummy', moves: [['—', 0]], school: 'Kinetic' }, 1, 'normal', 0), model: new THREE.Group(), r: 0.6, H: 1.6 });
-    e.pos.set(d.x, G.height(d.x, d.z), d.z); e.maxHp = e.hp = 1e6; e.practice = true; setTarget(e);
+    e.pos.set(d.x, G.height(d.x, d.z), d.z); e.maxHp = e.hp = 1e6; e.practice = true; e.look = d.obj; e.mass = 40; setTarget(e); // effects show on the real dummy
     return e;
   }
 
@@ -1043,14 +1277,21 @@ export function createWorld(opt) {
     renderer, scene, camera, player,
     get state() { return hud(); },
     setMode(m) { opt.mode = m; enabled = m !== 'flyover'; },
-    pause(p) { paused = !!p; for (const k in keys) keys[k] = false; if (p && document.pointerLockElement) document.exitPointerLock(); },
+    pause(p) { paused = !!p; for (const k in keys) keys[k] = false; if (p) holdEnd(); if (p && document.pointerLockElement) document.exitPointerLock(); },
     get controls() { return Object.assign({}, CTL); },
     setControls(o) { Object.assign(CTL, o || {}); try { localStorage.setItem('ely.ctl', JSON.stringify(CTL)); } catch (e) {} if (CTL.cam !== 'mouse' && document.pointerLockElement) document.exitPointerLock(); if (CTL.move !== 'click') { moveTo = null; moveMark.visible = false; } },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
     jump, roll, interact, cast, cycleTarget, tame, strike: strikeKey, get hotbar() { return skills; },
     get _scene() { return scene; },
     stats() { const i = renderer.info; return { lvl, viewFar: Math.round(viewFar), fps: Math.round(fps), tickMs: +perf.tick.toFixed(2), renderMs: +perf.render.toFixed(2), frameMs: +perf.frame.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs ? i.programs.length : 0, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }; },
-    castSpell(spell) { cast(-1, false, Object.assign({ id: 'imp', improv: true, lv: 1 }, spell)); },
+    castSpell(spell) { cast(-1, false, Object.assign({ id: 'imp', improv: true, lv: 1 }, spell)); }, // a successful attempt's one demonstration: not logged
+    /* techniques (v5): fire or hold any descriptor; R/X/Q as functions; the held technique; a frozen, steppable clock for tests and screenshots */
+    use(desc) { cast(-1, false, desc); }, punch: strikeKey, guard: guardKey,
+    hold(desc, on) { if (on) { if (!holding || holding.s !== desc) holdStart(desc, skills.indexOf(desc)); } else if (holding && (!desc || holding.s === desc)) holdEnd(); },
+    get holding() { return holding ? { name: holding.s.name, tech: holding.s.tech || null, ms: Math.round(gms - holding.t0) } : null; },
+    get techniques() { return allSk.filter((x) => x.tech); },
+    debug: { manifest: MF, freeze(on) { frozen = !!on; }, get gms() { return gms; },
+      step(ms, dt = 1 / 30) { const n = Math.max(1, Math.round(ms / 1000 / dt)); for (let i = 0; i < n; i++) { gms += dt * 1000; tick(dt, gms); } updateCamera(dt); sky.position.copy(camera.position); cull(); renderer.info.reset(); if (composer && usingBloom) composer.render(); else renderer.render(scene, camera); if (MF.senseOn) ghostPass(); } },
     setSensitivity(v) { sens = v; localStorage.setItem('ely.sens', String(v)); },
     get target() { return locked; },
     setMe(m) { Object.assign(me, m); const s = meSys(); player.maxHp = s.hp; player.maxMp = s.mp; refreshSkills(); refreshPet(); },
@@ -1068,17 +1309,10 @@ export function createWorld(opt) {
     markKnown(id) { known.add(id); },
     get encounter() { return enc; },
     finishEncounter: finish,
-    dispose() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('keydown', kd); removeEventListener('keyup', ku); scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); if (composer) composer.dispose && composer.dispose(); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) {} canvas.remove(); }
+    dispose() { alive = false; MF.dispose(); cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('keydown', kd); removeEventListener('keyup', ku); scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); if (composer) composer.dispose && composer.dispose(); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) {} canvas.remove(); }
   };
 }
 
-let DOT = null;
-function dotTex() {
-  if (DOT) return DOT;
-  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
-  DOT = new THREE.CanvasTexture(c); return DOT;
-}
 function mergeGeos(list) {
   // a small merge for non-indexed copies of simple geometries
   const parts = list.map((g) => g.index ? g.toNonIndexed() : g);
