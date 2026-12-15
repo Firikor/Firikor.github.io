@@ -406,6 +406,16 @@
       var sp = r.spell;
       out.append(h('div', { class: 's-stats' }, h('span', null, 'power ', h('b', null, sp.p || (sp.self ? 'self' : '—'))), h('span', null, 'cost ', h('b', null, sp.soul ? Math.round(sp.soul * 100) + '% life' : sp.mp + ' mana')),
         h('span', null, 'energy ', h('b', null, fmtJ(r.E) + ' of ' + fmtJ(r.budget))), sp.fx.length ? h('span', null, sp.fx.join(', ')) : null, sp.charge ? h('span', null, 'charged') : null));
+      var TT = window.ELY_TECH;
+      if (TT && !isOwner()) {
+        // v5: the physics allows it; now, can YOUR technique do it? Trying costs one of the day's attempts either way
+        var q = TT.required(me(), r.recipe), at = TT.attempts(me(), Date.now());
+        out.append(q.ok ? h('p', { class: 'note ok' }, 'Your technique is up to this' + (q.tech ? ' (' + (TT.BY[q.tech] || {}).name + ')' : '') + '.')
+          : h('p', { class: 's-why' }, 'Your technique is not there yet: ', q.need.filter(function (n) { return n.have < n.lv; }).map(function (n) { return n.name + ' ' + n.lv + ' (yours ' + n.have + ')'; }).join(', ') + '. You can still try; it will fail.'));
+        out.append(h('p', { class: 'note' }, 'Attempts left today: ' + at.left + ' of ' + at.max + (at.left ? '' : ' · next in ' + Math.ceil((at.nextAt - Date.now()) / 60000) + ' min')));
+        btns.append(h('button', { class: 'btn big', disabled: !at.left, onclick: tryIt }, at.left ? 'Try it (uses an attempt)' : 'No attempts left today'), h('button', { class: 'btn ghost', onclick: function () { window.ELY_UI.forgeSeed = { text: spellDraft.text, recipe: r.recipe }; closeSpell(); openStatus('forge'); } }, 'Tune'));
+        return;
+      }
       btns.append(h('button', { class: 'btn big', onclick: castNow }, 'Cast it'), h('button', { class: 'btn', onclick: bindIt }, 'Bind to your hand'), h('button', { class: 'btn ghost', onclick: function () { X.views && (window.ELY_UI.forgeSeed = { text: spellDraft.text, recipe: r.recipe }); closeSpell(); openStatus('forge'); } }, 'Tune'));
     }
     async function read() {
@@ -414,6 +424,17 @@
       if (CFG.ai && X.realm().call) { try { var j = await X.realm().call('judge', { text: t }); recipe = j.res && j.res.recipe; } catch (e) {} }
       if (!recipe) recipe = PHYS.parse(me(), t);
       spellDraft.res = PHYS.check(me(), recipe, t); spellDraft.res.recipe = spellDraft.res.recipe || recipe; render();
+    }
+    async function tryIt() {
+      var r = spellDraft.res; if (!r || !r.ok) return;
+      var res = await call('attempt', { text: spellDraft.text, recipe: r.recipe, name: spellDraft.text.split(/\s+/).slice(0, 3).join(' ') });
+      tutorial.did('attempt');
+      if (!res) return;
+      if (res.ok) {
+        banner('It works', (res.spell ? res.spell.name + ' · bound to your hand' : '') + (res.learnt ? ' · learnt ' + (window.ELY_TECH.BY[res.learnt] || {}).name : ''), 'win');
+        spellDraft = { text: '', res: null }; closeSpell(); refreshBar();
+        if (res.spell) W.castSpell(res.spell);
+      } else { banner('It fails', res.why || 'Your soul cannot do that yet.'); render(); }
     }
     function castNow() {
       var r = spellDraft.res; if (!r || !r.ok) return;
