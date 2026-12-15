@@ -1300,18 +1300,22 @@
     if (sessionStorage.getItem('fell')) {
       sessionStorage.removeItem('fell');
       // the verse that greets anyone who falls through the cracks
-      var VERSE = ['Why did you go and do that', 'Now you\u2019ve fallen through the cracks', 'Curiosity killed the cat', 'but your curiosity has left you trapped'];
+      var VERSE = ['Now, why did you go and do that?', 'Now you\u2019ve fallen through the cracks.', 'Curiosity killed the cat\u2026', 'but your curiosity has left you trapped.'];
       var L = document.getElementById('landing'); L.hidden = false; L.className = 'landing godly'; L.innerHTML = '';
-      var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, step = reduce ? 0.9 : 2.3;
-      var verse = h('div', { class: 'verse' });
-      VERSE.forEach(function (t, i) {
-        var line = h('p', { class: 'vl' });
-        t.split(' ').forEach(function (w, j) { line.append(h('span', { style: { '--d': (0.8 + i * step) + 's', '--w': String(j) } }, w), ' '); });
-        verse.append(line);
+      var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var stage = h('div', { class: 'verse' });
+      L.append(h('div', { class: 'glow' }), stage, h('small', { class: 'skiphint' }, 'tap to continue'));
+      // spoken one line at a time: words arrive at talking pace, the line lingers, then breathes out before the next
+      var t = 1.2, outAt;
+      VERSE.forEach(function (txt, i) {
+        var words = txt.split(' '), gap = reduce ? 0 : 0.26, speak = words.length * gap, hold = 1.7 + (i === VERSE.length - 1 ? 0.6 : 0);
+        var line = h('p', { class: 'vl' + (i === VERSE.length - 1 ? ' last' : ''), style: { '--life': (speak + hold + 0.9) + 's', '--at': t + 's' } });
+        words.forEach(function (w, j) { line.append(h('span', { style: { '--w': (t + j * gap) + 's' } }, w), ' '); });
+        stage.append(line);
+        t += speak + hold + 0.9 + 0.35;
       });
-      var outAt = (0.8 + VERSE.length * step + 1.2);
-      verse.style.setProperty('--out', outAt + 's');
-      L.append(h('div', { class: 'rays' }), verse, h('span', { class: 'ttl', style: { '--in': (outAt + .5) + 's' } }, 'ELYSIUM'), h('small', { class: 'skiphint' }, 'tap to continue'));
+      outAt = t;
+      L.append(h('span', { class: 'ttl', style: { '--in': outAt + 's' } }, 'Elysium'));
       var done = false;
       var finish = function () {
         if (done) return; done = true;
@@ -1319,7 +1323,7 @@
         setTimeout(function () { L.remove(); }, 1300);
         setTimeout(function () { document.documentElement.classList.remove('landed'); }, 3200);
       };
-      setTimeout(finish, (outAt + 2.6) * 1000);
+      setTimeout(finish, (outAt + 2.8) * 1000);
       L.addEventListener('pointerdown', finish);
       addEventListener('keydown', function k() { removeEventListener('keydown', k); finish(); });
     }
