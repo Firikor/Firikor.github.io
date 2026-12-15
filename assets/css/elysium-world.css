@@ -148,3 +148,9 @@ html.flying .gate { background: linear-gradient(180deg, rgba(20, 16, 36, .78), r
 .h-spellbar .s-ex small { color: var(--mute); letter-spacing: .14em; text-transform: uppercase; font-size: 10.5px; }
 .h-spellbar .chip { font: italic 15px var(--disp); text-transform: none; letter-spacing: 0; color: #dff7ee; background: rgba(94, 255, 200, .06); border: 1px solid rgba(94, 255, 200, .28); padding: 4px 10px; cursor: pointer; }
 .h-spellbar .chip:hover { background: rgba(94, 255, 200, .16); }
+.hud.touch .h-bars { width: 44vw; }
+.hud.touch .h-btn { width: 40px; padding: 5px 0; } .hud.touch .h-btn small { display: none; }
+.hud.touch .h-spellbar { top: 64px; bottom: auto; max-height: calc(100vh - 300px); overflow: auto; padding: 10px 12px; }
+.hud.touch .h-spellbar .s-row input { font-size: 17px; }
+.hud.touch .h-spellbar .btn { padding: 8px 12px; font-size: 11.5px; letter-spacing: .1em; }
+.hud.touch .h-spellbar .chip { font-size: 13px; }
