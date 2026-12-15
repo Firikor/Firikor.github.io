@@ -5,6 +5,7 @@
   'use strict';
   var D = root.ELY_DATA, SYS = root.ELY_SYS, PHYS = root.ELY_PHYS;
   var ITEMS = function () { return root.ELY_ITEMS; }; // arms and the smithy (elysium-items.js), looked up when used
+  var TECH = function () { var t = root.ELY_TECH; if (!t) fail('The techniques have not loaded.'); return t; }; // elysium-tech.js
   var SCH = D.schools;
   var clamp = function (x, a, b) { return Math.max(a, Math.min(b, x)); };
   var isOwner = SYS.isOwner;
@@ -20,7 +21,7 @@
   var ALIAS_RE = /^[A-Za-z0-9][A-Za-z0-9 _.\-]{1,23}$/;
 
   /* seconds you must wait between actions of a kind (the browser's own waits are a little longer) */
-  var COOL = { hunt: 9, train: 5, lift: 4, explore: 6, spar: 5, duel: 5, storm: 3, forge: 3, smith: 1.5, judge: 2, engage: 1.5, scout: 2, discover: 0.8 };
+  var COOL = { hunt: 9, train: 5, lift: 4, explore: 6, spar: 5, duel: 5, storm: 3, forge: 3, smith: 1.5, judge: 2, engage: 1.5, scout: 2, discover: 0.8, learn: 2, did: 0.5 };
   var SCOUT_MS = 15 * 60e3, ENC_MS = 10 * 60e3;
   var GEO = function () { var g = root.ELY_GEO; if (!g) fail('The world has not loaded.'); return g; };
   var LOSS_REST = 30;
@@ -39,17 +40,18 @@
     var sp = D.species[pick.species] || D.species.Human, h = hash(alias.toLowerCase()), j = function (n, r) { return n + ((h >>> r) % 7) - 3; };
     var c = { alias: alias, affinity: pick.school, species: pick.species, origin: pick.origin, school2: null,
       xp: 0, gold: 20, manicules: 20, prana: 0, wins: 0, losses: 0, masteries: {},
-      skills: schoolSkills(pick.school, true, alias),
+      skills: [], // v5: no starting spells; techniques live in kit.tech
       stats: { hp: j(sp.s.hp, 2), mp: j(sp.s.mp, 5), str: j(sp.s.str, 9), int: j(sp.s.int, 13), agi: j(sp.s.agi, 17) }, level: 1 };
     var k = SYS.kit(c); k.look = cleanLook(pick.look, c, true);
-    if (pick.tree && D.trees[pick.tree] && D.trees[pick.tree].school === pick.school) SYS.buyNode(c, pick.tree, 0);
+    k.tech = { punch: { lv: 1, xp: 0 } }; // the only thing anyone starts with
     return c;
   }
   /* the same limits the database trigger enforces */
   function guard(c) {
     if (isOwner(c)) { c.level = SYS.GOD_LEVEL; c.species = 'God'; c.affinity = 'Divine'; c.stats = Object.assign({}, OWNER_STATS); c.skills = OWNER_SKILLS.slice(); SYS.kit(c); return c; }
     c.level = SYS.levelFor(c.xp);
-    c.skills = (c.skills || []).filter(function (s) { return !s.sovereign && s.power <= 80; });
+    c.skills = []; // v5: retired (the column stays an empty list)
+    var kt = SYS.kit(c); kt.tech = kt.tech || {}; if (!kt.tech.punch) kt.tech.punch = { lv: 1, xp: 0 };
     var cap = { hp: 400, mp: 200, str: 60, int: 60, agi: 60 };
     for (var k in cap) c.stats[k] = Math.min(cap[k], c.stats[k] || 0);
     c.masteries = c.masteries || {}; for (var m in c.masteries) c.masteries[m] = Math.min(10000, c.masteries[m] | 0);
@@ -100,7 +102,10 @@
     for (var i = 1; i < 5; i++) SYS.buyNode(c, m.tree, i);
     while (SYS.sp(c).free > 0) SYS.spendBody(c);
     var st = 0, n = 0; while (SYS.pointsFree(c) > 0 && n++ < 5000) { SYS.alloc(c, SYS.STATS[st % 5], 1); st++; }
-    SYS.skills(c).forEach(function (s) { k.sk[s.id] = { lv: Math.max(1, Math.round(c.level * .8)), xp: 0 }; });
+    // their techniques, at their level: the body's basics, and the first touch of their own school
+    var mlv = Math.max(1, Math.round(c.level * .8)), T = TECH(), kitT = ['punch', 'block', 'dodge', 'driven-punch'];
+    var own = T.LIST.filter(function (t) { return t.school === m.school && t.teacher === 'spellwright'; })[0]; if (own) kitT.push(own.id);
+    k.tech = {}; kitT.forEach(function (id) { k.tech[id] = { lv: mlv, xp: 0 }; });
     return c;
   }
   function spawn(c, z, rnd) {
@@ -126,25 +131,35 @@
     return { mon: mon, terrain: terrain, out: strip(out), r: r, before: before };
   }
   /* does a fight's log add up? casts must be affordable and spaced by real cast times; damage is the expected value of each */
+  /* entries: {t, k: techId} (and {t, k, hold: ms} for held techniques, which spend mana per second);
+     {t, s: 't:techId'} is read the same way; {t, s: 'f:i'} a bound spell; {t, w: itemId} a weapon blow.
+     Improvised one-off casts ({t, r}) are not fights any more: they are attempts, their own action. */
   function checkFight(c, e, casts, dur, pet) {
     var sks = SYS.skills(c), byId = {}; sks.forEach(function (s) { byId[s.id] = s; });
     var st = SYS.stats(c), owner = isOwner(c), foe = e.foe, foeHp = foe.st ? foe.st.hp : SYS.stats(foe).hp;
     var gcd = SYS.RT.gcdMs(st.agi), mp = st.mp, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city', blows = {};
     casts.forEach(function (x) {
-      var s = byId[x && x.s];
-      if (!s && x && x.r) { var ck = PHYS.check(c, x.r, ''); if (!ck.ok) fail('An improvised spell in that fight breaks the laws: ' + ck.why[0]); s = PHYS.toSpell('Improvised', '', ck); s.id = 'imp'; s.improv = true; }
+      if (!x || typeof x !== 'object') fail('A cast in that fight is not one of your skills.');
+      if (x.r) fail('Improvised spells are attempts now, not fight moves. Bind it first.');
+      var s = null, holdMp = 0, tid = x.k != null ? String(x.k) : typeof x.s === 'string' && /^t:/.test(x.s) ? x.s.slice(2) : null;
+      if (tid != null) {
+        s = TECH().knows(c, tid) ? byId['t:' + tid] || TECH().skill(c, tid) : null;
+        if (!s) fail('A move in that fight is a technique you do not know.');
+        if (s.hold) { var hms = clamp(+x.hold || 0, 0, 120000); holdMp = (s.mps || 0) * hms / 1000; }
+      } else if (x.s != null) s = byId[String(x.s)] && !/^t:/.test(x.s) ? byId[String(x.s)] : null;
       // a blow with a forged weapon: its power and swing time are recomputed here from the weapon's recipe and your body
-      if (!s && x && x.w != null) { s = ITEMS() && ITEMS().strike(c, String(x.w)); if (!s) fail('A blow in that fight came from a weapon you do not have.'); blows[s.item] = (blows[s.item] || 0) + 1; }
+      if (!s && x.w != null) { s = ITEMS() && ITEMS().strike(c, String(x.w)); if (!s) fail('A blow in that fight came from a weapon you do not have.'); blows[s.item] = (blows[s.item] || 0) + 1; }
       if (!s) fail('A cast in that fight is not one of your skills.');
       var t = +x.t; if (!(t >= 0) || t > dur + 1000) fail('That fight’s timings do not add up.');
       if (last !== null) {
         if (t - last < (gcd + SYS.RT.castMs(s)) * 0.82) fail('You cannot cast that fast.');
         mp = Math.min(st.mp, mp + (t - last) / 1000 * SYS.RT.mpRegen(st.mp));
       }
-      if (!owner && !s.soul && mp + 0.5 < (s.mp || 0) * 0.95) fail('You did not have the mana for that.');
-      if (!s.soul) mp -= (s.mp || 0);
-      last = t; if (!s.improv) used[s.id] = (used[s.id] || 0) + 1; if (s.school) schoolUse[s.school] = (schoolUse[s.school] || 0) + 1;
-      if (!s.self) { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }); dmg += h; best = Math.max(best, h); if ((s.fx || []).some(function (f) { return f === 'burn' || f === 'poison'; })) dmg += foeHp * 0.1; }
+      var cost = s.soul ? 0 : (s.mp || 0) + holdMp;
+      if (!owner && mp + 0.5 < cost * 0.95) fail('You did not have the mana for that.');
+      mp -= cost;
+      last = t; used[s.id] = (used[s.id] || 0) + 1; if (s.school) schoolUse[s.school] = (schoolUse[s.school] || 0) + 1;
+      if (!s.self && !s.heal && s.kind !== 'sense') { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }); dmg += h; best = Math.max(best, h); if ((s.fx || []).some(function (f) { return f === 'burn' || f === 'poison'; })) dmg += foeHp * 0.1; }
     });
     var k = SYS.kit(c);
     if (pet && k.tamed.length && k.petOn) { var pp = SYS.petOf(c, k.tamed[Math.min(k.pet || 0, k.tamed.length - 1)]); if (pp) dmg += Math.floor(dur / 2000) * SYS.expectedHit(c, { p: pp.p, phys: 1, school: pp.school, fx: [] }, foe, { terrain: terrain }); }
@@ -168,6 +183,86 @@
     var t = SYS.titles(c, list);
     t.forEach(function (x) { if (k.everTitles.indexOf(x.id) < 0) k.everTitles.push(x.id); });
     k.titles = t;
+  }
+
+  function fightXp(c, used, per) { Object.keys(used || {}).forEach(function (id) { SYS.skillXp(c, id, used[id] * SYS.skNeed(SYS.skLv(c, id)) / per); }); }
+  function teacherOf(npc) {
+    npc = String(npc || '').toLowerCase(); var T = D.teachers || {};
+    if (T[npc]) return npc;
+    if (/^monk/.test(npc)) return 'dojo'; // the sparring monks speak for the Sparring Hall
+    for (var id in T) if ((T[id].aka || []).indexOf(npc) >= 0) return id;
+    return null;
+  }
+  /* a recipe's identity, to tell a new attempt from a spell you already bound */
+  function recipeKey(r) {
+    if (!r || !PHYS.MECH[r.mech]) return '';
+    var self = PHYS.MECH[r.mech].self, f = PHYS.MECH[r.mech].fields.concat(self ? [] : ['distance']), o = [r.mech, self ? '' : PHYS.SHAPES.indexOf(r.shape) >= 0 ? r.shape : 'bolt'];
+    f.forEach(function (x) { o.push(x + '=' + (+r[x]).toPrecision(3)); });
+    return o.join('|');
+  }
+  function boundAs(c, recipe) { var key = recipeKey(recipe), k = SYS.kit(c); for (var i = 0; i < k.forged.length; i++) if (key && recipeKey(k.forged[i].recipe) === key) return k.forged[i].name; return null; }
+  /* words that name a technique ("go invisible") steer the recipe to that technique's mechanism */
+  function withTech(c, recipe, text, fromWords) {
+    var T = TECH(), id = recipe && recipe.tech && T.BY[recipe.tech] ? recipe.tech : T.fromText(text), t = T.BY[id];
+    if (!t || !t.mech) return recipe;
+    if (recipe.mech !== t.mech) { if (!fromWords) return recipe; recipe = PHYS.defaults(c, t.mech); }
+    recipe = Object.assign({}, recipe, { tech: id });
+    if (fromWords && (t.tier === 'touch' || t.tier === 'self')) { recipe.shape = 'touch'; recipe.distance = PHYS.MECH[t.mech].self ? 0 : Math.min(+recipe.distance || 1, 1); }
+    return recipe;
+  }
+  /* ───── free magic: an attempt (design §2). The physics AND the technique must allow it; limited per game day. ───── */
+  function attempt(c, a, ctx, now) {
+    var T = TECH(), k = SYS.kit(c), owner = isOwner(c), text = String(a.text || '').slice(0, 600);
+    var recipe = a.recipe && typeof a.recipe === 'object' ? Object.assign({}, a.recipe) : ctx.judged || PHYS.parse(c, text);
+    recipe = withTech(c, recipe, text, !a.recipe && !ctx.judged);
+    if (!PHYS.MECH[recipe.mech]) fail('Pick what your soul does.');
+    var was = boundAs(c, recipe); if (was) fail('You already bound that: ' + was + '. Cast it from your hand.');
+    var at = T.attempts(c, now);
+    if (at.left < 1) fail('No attempts left this game day (' + at.max + ' a day at your level). The next comes in ' + Math.ceil((at.nextAt - now) / 60000) + ' min.');
+    var ck = PHYS.check(c, recipe, text), rq = T.required(c, recipe);
+    var match = rq.tech && !T.knows(c, rq.tech) && rq.learn ? rq.tech : null, slot = owner || k.forged.length < SYS.slots(c);
+    if (ck.ok && rq.ok && !slot && !match) fail('No free slot to bind it: unbind a spell first, or master a tree to its fourth node.');
+    cool(c, 'forge', now);
+    T.spendAttempt(c, now);
+    var left = T.attempts(c, now);
+    if (!ck.ok || !rq.ok) {
+      // not thrown: the spent attempt must be saved. why is one plain sentence (the technique first, then the physics)
+      var laws = ck.ok ? [] : ck.why.filter(function (w) { return !/^That takes /.test(w) || rq.ok; }); // the school is said once
+      var why = [rq.ok ? '' : rq.why].concat(laws).filter(Boolean).join(' ');
+      return { ok: false, why: why, laws: laws, need: rq.need || [], tech: rq.tech, facts: ck.facts, recipe: ck.recipe || recipe, attempts: left };
+    }
+    var out = { ok: true, spell: null, learnt: null, facts: ck.facts, recipe: ck.recipe, tech: rq.tech, attempts: left };
+    if (slot) {
+      var spell = PHYS.toSpell(String(a.name || '').trim() || 'Unnamed', text, ck);
+      spell.at = { L: c.level, m: Math.floor((c.masteries || {})[ck.school] || 0) }; // the soul that bound it, for the Lean proof
+      if (rq.tech) spell.tech = rq.tech;
+      k.forged.push(spell); out.spell = spell;
+    } else out.unbound = 'No free slot: it was not bound.';
+    if (match) { T.learn(c, match); out.learnt = match; out.name = T.BY[match].name; }
+    else if (rq.tech && !owner) T.gain(c, rq.tech, T.worth(c, rq.tech, 0.25));
+    return out;
+  }
+  /* ───── learning by doing: the client reports a deed, the server checks it is plausible ───── */
+  function didEvent(c, a, now) {
+    var T = TECH(), ev = String(a.event || ''), spec = T.events()[ev]; if (!spec) fail('Nothing to learn from that.');
+    var k = SYS.kit(c), d = k.doing = k.doing || {}, rec = d[ev] = d[ev] || { n: 0, at: 0 };
+    var since = rec.at ? (now - rec.at) / 1000 : Infinity, n = clamp(a.n | 0 || 1, 1, 5);
+    // no more deeds than the time since the last one allows
+    n = Math.min(n, Math.floor(since / spec.every + 1e-9)); if (n < 1) fail('Not yet: ' + Math.ceil(spec.every - since) + 's.');
+    cool(c, 'did', now);
+    rec.at = now;
+    var out = { event: ev, n: n, learnt: null, count: 0 };
+    var cands = T.doingFor(c, ev), reach = cands.filter(function (t) { return !T.knows(c, t.id) && T.canLearn(c, t.id).ok; })[0];
+    if (reach) {
+      rec.n += n; out.progress = Math.min(rec.n, reach.doing.count); out.count = reach.doing.count; out.tech = reach.id;
+      if (rec.n >= reach.doing.count) { T.learn(c, reach.id); rec.n = 0; out.learnt = reach.id; out.name = reach.name; }
+      return out;
+    }
+    // already known: the deed is practice
+    var kn = cands.filter(function (t) { return T.knows(c, t.id); })[0];
+    if (kn && !isOwner(c)) { out.tech = kn.id; out.ups = T.gain(c, kn.id, T.worth(c, kn.id, 0.1 * n)); }
+    else if (cands[0]) { out.tech = cands[0].id; out.why = T.canLearn(c, cands[0].id).why; }
+    return out;
   }
 
   /* ───── the actions ─────
@@ -202,7 +297,7 @@
       case 'second': {
         var s2 = a.school;
         if (owner || c.school2 || !SCH[s2] || s2 === c.affinity || s2 === 'Divine' || world.count < 1 || c.level < 5) fail('You cannot take a second magic type yet.');
-        c.school2 = s2; c.skills = (c.skills || []).concat(schoolSkills(s2, false, c.alias)); break;
+        c.school2 = s2; break;
       }
       case 'gate': { var g = SYS.gate(c); if (!SYS.passGate(c)) fail('The bottleneck holds.'); res.level = g.level; break; }
       case 'claim': { var cb = SYS.claimBounty(c, a.id); if (!cb) fail('Nothing to claim.'); res = cb; break; }
@@ -218,7 +313,7 @@
         var win = o2.result === 'win', r2 = { gained: 0 };
         if (!owner) {
           masteryFrom(c, o2);
-          Object.keys(o2.A.used).forEach(function (id) { SYS.skillXp(c, id, o2.A.used[id] * SYS.skNeed((k.sk[id] || { lv: 1 }).lv) / 14); });
+          Object.keys(o2.A.used).forEach(function (id) { SYS.skillXp(c, id, o2.A.used[id] * SYS.skNeed(SYS.skLv(c, id)) / 14); });
           if (win) r2 = SYS.addXp(c, SYS.needAt(c.level) * .04);
         }
         SYS.tally(c, o2);
@@ -254,7 +349,9 @@
           var gxA = SYS.addXp(c, SYS.needAt(c.level) * 0.05 * acc0 * (1 + SYS.titleBuff(c, 'allXp')));
           res = { skill: sw.name, skillUps: upsA, lv: k.sk.arms.lv, xp: gxA.gained, capped: gxA.capped }; break;
         }
-        var tr = SYS.train(c, String(a.skill || ''), acc0); if (!tr) fail('No such skill.');
+        var tid = String(a.tech || a.skill || ''); if (TECH().BY[tid]) tid = 't:' + tid;
+        if (/^t:/.test(tid) && !TECH().knows(c, tid.slice(2))) fail('You do not know that technique.');
+        var tr = SYS.train(c, tid, acc0); if (!tr) fail('No such skill.');
         res = tr; break;
       }
       case 'lift': {
@@ -297,7 +394,7 @@
           var zz = D.region.zones.filter(function (z) { return z.id === k.scout.zone; })[0], mdef = zz.monsters.filter(function (m) { return m.name === spn.n; })[0];
           foe = SYS.monster(mdef, spn.L, spn.t, world.count); spn.used = true; ez = k.scout.zone;
         } else if (kind === 'spar') { var mk = D.monks[a.monk | 0]; if (!mk) fail('No such monk.'); foe = monkAt(mk, c); ez = 'city'; }
-        else if (kind === 'duel') { var fr = ctx.foe; if (!fr || String(fr.id) === String(c.id)) fail('No one to duel.'); foe = { id: fr.id, alias: fr.alias, level: fr.level, species: fr.species, affinity: fr.affinity, school2: fr.school2, stats: fr.stats, skills: fr.skills, masteries: fr.masteries, kit: { look: fr.kit.look, habits: fr.kit.habits, nodes: fr.kit.nodes, sk: fr.kit.sk, alloc: fr.kit.alloc, bodySP: fr.kit.bodySP, forged: fr.kit.forged, titles: fr.kit.titles, spirit: fr.kit.spirit, tamed: [], prof: {} } }; ez = 'city'; }
+        else if (kind === 'duel') { var fr = ctx.foe; if (!fr || String(fr.id) === String(c.id)) fail('No one to duel.'); foe = { id: fr.id, alias: fr.alias, level: fr.level, species: fr.species, affinity: fr.affinity, school2: fr.school2, stats: fr.stats, skills: fr.skills, masteries: fr.masteries, kit: { look: fr.kit.look, habits: fr.kit.habits, nodes: fr.kit.nodes, sk: fr.kit.sk, alloc: fr.kit.alloc, bodySP: fr.kit.bodySP, forged: fr.kit.forged, titles: fr.kit.titles, spirit: fr.kit.spirit, tamed: [], prof: {}, tech: fr.kit.tech, items: fr.kit.items, eq: fr.kit.eq } }; ez = 'city'; }
         else if (kind === 'storm') { if (owner) fail('Storms bend around you.'); if (k.stormSeen != null && k.stormSeen >= world.count) fail('No storm is raging.'); foe = SYS.stormBeast(c, world.count); ez = 'city'; }
         else fail('Engage what?');
         k.enc = { id: now.toString(36) + Math.floor(rnd() * 1e6).toString(36), kind: kind, at: now, foe: foe, zone: ez };
@@ -321,11 +418,11 @@
           if (result === 'win' && !owner) dropFrom(c, e.foe, rnd, r3);
           c.last_venture = new Date(now).toISOString();
         } else if (e.kind === 'spar') {
-          if (!owner) { masteryFrom(c, out2); Object.keys(chk.used).forEach(function (id) { SYS.skillXp(c, id, chk.used[id] * SYS.skNeed((k.sk[id] || { lv: 1 }).lv) / 14); }); if (result === 'win') { r3 = SYS.addXp(c, SYS.needAt(c.level) * .04); r3.xp = r3.gained; k.sparWins = (k.sparWins || 0) + 1; } }
+          if (!owner) { masteryFrom(c, out2); Object.keys(chk.used).forEach(function (id) { SYS.skillXp(c, id, chk.used[id] * SYS.skNeed(SYS.skLv(c, id)) / 14); }); if (result === 'win') { r3 = SYS.addXp(c, SYS.needAt(c.level) * .04); r3.xp = r3.gained; k.sparWins = (k.sparWins || 0) + 1; } }
         } else if (e.kind === 'duel') {
-          var gn = result === 'win' ? 30 + Math.min(e.foe.level, 998) * 5 : 8; if (!owner) { SYS.addXp(c, gn); masteryFrom(c, out2); } r3 = { xp: gn };
+          var gn = result === 'win' ? 30 + Math.min(e.foe.level, 998) * 5 : 8; if (!owner) { SYS.addXp(c, gn); masteryFrom(c, out2); fightXp(c, chk.used, 14); } r3 = { xp: gn };
           c.wins = (c.wins || 0) + (result === 'win' ? 1 : 0); c.losses = (c.losses || 0) + (result === 'win' ? 0 : 1);
-        } else if (e.kind === 'storm') { k.stormSeen = world.count; if (result === 'win') { SYS.stormSurvived(c); dropFrom(c, e.foe, rnd, r3); } }
+        } else if (e.kind === 'storm') { k.stormSeen = world.count; if (!owner) fightXp(c, chk.used, 14); if (result === 'win') { SYS.stormSurvived(c); dropFrom(c, e.foe, rnd, r3); } }
         var d2 = k.dmg = k.dmg || { dealt: 0, taken: 0, best: 0 };
         d2.dealt += Math.round(Math.min(chk.dmg, chk.foeHp)); d2.taken += Math.round(clamp(+a.taken || 0, 0, stt.hp * 3)); d2.best = Math.max(d2.best, Math.round(chk.best));
         if (result === 'lose') { k.cd = k.cd || {}; k.cd.rest = now + LOSS_REST * 1000; }
@@ -370,17 +467,22 @@
       case 'judge': { // read a description into a recipe and check it (nothing is saved)
         var recipe = ctx.judged || PHYS.parse(c, String(a.text || '').slice(0, 600));
         if (a.recipe) recipe = a.recipe;
-        res = PHYS.check(c, recipe, a.text); res.recipe = res.recipe || recipe; return { me: c, res: res, nosave: true };
+        recipe = withTech(c, recipe, a.text, !a.recipe && !ctx.judged);
+        res = PHYS.check(c, recipe, a.text); res.recipe = res.recipe || recipe;
+        res.tech = TECH().required(c, recipe); res.attempts = TECH().attempts(c, now); res.bound = boundAs(c, res.recipe);
+        return { me: c, res: res, nosave: true };
       }
-      case 'bind': {
-        cool(c, 'forge', now);
-        var chk = PHYS.check(c, a.recipe || PHYS.parse(c, String(a.text || '')), String(a.text || ''));
-        if (!chk.ok) fail(chk.why[0]);
-        if (k.forged.length >= SYS.slots(c)) fail('No free slot: master a tree to its fourth node for another.');
-        var spell = PHYS.toSpell(String(a.name || '').trim() || 'Unnamed', a.text, chk);
-        spell.at = { L: c.level, m: Math.floor((c.masteries || {})[chk.school] || 0) }; // the soul that bound it, for the Lean proof
-        k.forged.push(spell); res = { spell: spell }; break;
+      case 'bind': // v5: binding a new recipe is an attempt (design §2): same technique check, same daily limit
+      case 'attempt': { res = attempt(c, a, ctx, now); break; }
+      case 'learn': { // from a teacher: one technique per visit, free, once its needs are met
+        if (Array.isArray(a.id)) fail('One technique at a time.');
+        var lt = TECH().BY[String(a.id || '')]; if (!lt) fail('There is no such technique.');
+        if (!lt.teacher || teacherOf(a.npc) !== lt.teacher) fail(lt.teacher ? 'Only ' + TECH().teacherName(lt.teacher) + ' teaches ' + lt.name + '.' : 'No one teaches ' + lt.name + '. It must be done or discovered.');
+        var cl = TECH().canLearn(c, lt.id); if (!cl.ok) fail(cl.why);
+        cool(c, 'learn', now);
+        TECH().learn(c, lt.id); res = { learnt: lt.id, name: lt.name, by: 'teacher' }; break;
       }
+      case 'did': { res = didEvent(c, a, now); break; }
       case 'unbind': {
         var i = a.i | 0; if (!k.forged[i]) fail('No such spell.');
         k.forged.splice(i, 1);
@@ -450,6 +552,6 @@
   }
   var ACTIONS_WITH_ROSTER = { hunt: 1, spar: 1, duel: 1, storm: 1, lift: 1, titles: 1, resolve: 1, forge: 1 };
 
-  root.ELY_ACT = { run: run, create: create, monkAt: monkAt, habitSlots: habitSlots, guard: guard, newCharacter: newCharacter, schoolSkills: schoolSkills, validPick: validPick, hash: hash, cleanLook: cleanLook,
+  root.ELY_ACT = { run: run, create: create, monkAt: monkAt, habitSlots: habitSlots, guard: guard, newCharacter: newCharacter, schoolSkills: schoolSkills, validPick: validPick, checkFight: checkFight, teacherOf: teacherOf, hash: hash, cleanLook: cleanLook,
     OWNER_STATS: OWNER_STATS, OWNER_SKILLS: OWNER_SKILLS, COOL: COOL, ALIAS_RE: ALIAS_RE, ACTIONS_WITH_ROSTER: ACTIONS_WITH_ROSTER };
 })(typeof window !== 'undefined' ? window : globalThis);
