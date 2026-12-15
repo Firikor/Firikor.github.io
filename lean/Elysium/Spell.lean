@@ -111,12 +111,13 @@ theorem slower_than_light (r : Recipe) (L m : Nat) (h : Laws r L m) (hl : r.mech
 theorem within_reach (r : Recipe) (L m : Nat) (h : Laws r L m) (hs : r.mech.self = false) : r.dist ≤ reach L :=
   h.2.2.2.2.1 hs
 
+theorem div_mono {a b : Nat} (k : Nat) (hk : 0 < k) (h : a ≤ b) : a / k ≤ b / k :=
+  (Nat.le_div_iff_mul_le hk).2 (Nat.le_trans (Nat.div_mul_le_self a k) h)
+
 /-- Mastering your magic further never shrinks what your soul can do in one cast. -/
 theorem budget_grows_with_mastery (L m m' : Nat) (hm : m ≤ m') : budgetJ L m ≤ budgetJ L m' := by
   unfold budgetJ
-  apply Nat.div_le_div_right
-  apply Nat.mul_le_mul (Nat.le_refl _)
-  omega
+  exact div_mono 2000 (by decide) (Nat.mul_le_mul (Nat.le_refl _) (by omega))
 
 /-- A soul reaches further at every level. -/
 theorem reach_grows (L L' : Nat) (h : L ≤ L') : reach L ≤ reach L' := by
