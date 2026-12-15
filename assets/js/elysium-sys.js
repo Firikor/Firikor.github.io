@@ -392,6 +392,23 @@
     return { result: result, events: ev, A: A, B: B };
   }
 
+  /* ───── real time: the same numbers the turn-based fight uses, as expected values (no dice), so the server can check a fight ───── */
+  var RT = { castMs: function (s) { return s && s.charge ? 1200 : 300; }, gcdMs: function (agi) { return Math.max(450, 20000 / Math.max(1, agi)); },
+    mpRegen: function (maxMp) { return maxMp * 0.015; }, hpRegen: function (maxHp) { return maxHp * 0.02; }, foeGcdMs: function (agi) { return Math.max(700, 26000 / Math.max(1, agi)); } };
+  function expectedHit(Asrc, s, Bsrc, o) {
+    o = o || {};
+    var A = Asrc.st && Asrc.max ? Asrc : fighter(Asrc), B = Bsrc.st && Bsrc.max ? Bsrc : fighter(Bsrc), T = D.terrain[o.terrain || 'city'] || {};
+    if (A.owner && s.sovereign) return B.max.hp;
+    if (s.self) return s.heal ? Math.round(s.p * (1 + A.st.int / 50) * (1 + .015 * ((s.lv || 1) - 1))) : 0;
+    var mast = A.mon ? 1 : Math.min(2.5, 1 + ((A.mast || {})[s.school] || 0) / 400);
+    var tb = (T.boost && T.boost[s.school]) ? T.boost[s.school] * (1 + (A.pas.terrain || 0) / .25) : 0;
+    var vs = (A.vs || []).filter(function (t) { return t.buff.vs === B.fam; }).reduce(function (a, t) { return a + t.buff.v; }, 0);
+    var power = s.p * (s.mul || 1) * (1 + .015 * ((s.lv || 1) - 1)) * mast * (1 + (A.pas.power || 0)) * (1 + tb) * (1 + vs) * (o.extra || 1);
+    var stat = s.phys ? A.st.str : A.st.int;
+    var crit = Math.min(1, A.st.agi / 400 + (A.pas.crit || 0) + (s.crit || 0));
+    return Math.max(1, Math.round((power * (1 + stat / 50) * TUNE.scale - B.st.agi / 8) * (1 + 0.6 * crit)));
+  }
+
   /* ───── the spell judge (placeholder rules; a real model fills the same form) ───── */
   var EFFECTS = ['damage', 'burn', 'freeze', 'shock', 'poison', 'corrode', 'blind', 'stun', 'slow', 'weaken', 'drain', 'heal', 'shield', 'haste', 'regen', 'cleanse'];
   var SELF_FX = ['heal', 'shield', 'haste', 'regen', 'cleanse'];
@@ -496,10 +513,9 @@
     var k = kit(c), acc = clamp(+accuracy || 0, 0, 1), st = stats(c, true);
     var body = 6 * st.str * (0.6 + 0.4 * acc), magic = 0;
     if (schoolsOf(c).indexOf('Kinetic') >= 0 && root.ELY_PHYS) magic = root.ELY_PHYS.budget(c, 'Kinetic') * 0.02 * acc / (9.81 * 0.5);
-    var kg = Math.round(body + magic), best = kg > (k.lift || 0);
-    if (best) k.lift = kg;
+    var kg = Math.round(body + magic);
     var gx = addXp(c, needAt(c.level) * 0.03 * acc * (1 + titleBuff(c, 'allXp')));
-    return { kg: kg, body: Math.round(body), magic: Math.round(magic), record: best, best: k.lift || kg, xp: gx.gained, capped: gx.capped };
+    return { kg: kg, body: Math.round(body), magic: Math.round(magic), xp: gx.gained, capped: gx.capped };
   }
 
   /* ───── exploring a zone: small, varied discoveries ───── */
@@ -558,5 +574,5 @@
     kit: kit, schoolsOf: schoolsOf, nextGate: nextGate, addXp: addXp, gate: gate, passGate: passGate, titles: titles, sp: sp, STATS: STATS,
     statCeiling: statCeiling, pointsFree: pointsFree, spendBody: spendBody, alloc: alloc, nodeState: nodeState, buyNode: buyNode,
     skills: skills, skNeed: skNeed, skillXp: skillXp, passives: passives, slots: slots, stats: stats, monster: monster, fighter: fighter, fight: fight,
-    judge: judge, validate: validate, TUNE: TUNE, bounties: bounties, bountyTick: bountyTick, claimBounty: claimBounty, explore: explore, stormBeast: stormBeast, stormSurvived: stormSurvived, spellFrom: spellFrom, EFFECTS: EFFECTS, train: train, afterHunt: afterHunt, maxComplexity: maxComplexity, tally: tally, lift: lift, titleBuff: titleBuff, dayKey: dayKey };
+    judge: judge, validate: validate, TUNE: TUNE, bounties: bounties, bountyTick: bountyTick, claimBounty: claimBounty, explore: explore, stormBeast: stormBeast, stormSurvived: stormSurvived, spellFrom: spellFrom, EFFECTS: EFFECTS, train: train, afterHunt: afterHunt, maxComplexity: maxComplexity, tally: tally, lift: lift, titleBuff: titleBuff, dayKey: dayKey, RT: RT, expectedHit: expectedHit, petOf: petOf };
 })(typeof window !== 'undefined' ? window : globalThis);

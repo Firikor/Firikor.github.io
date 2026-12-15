@@ -1,0 +1,520 @@
+/* Elysium's shell around the 3D world: the HUD, the status sheet, the guild, the map, conversations,
+   the lifting stones, practice, touch controls and the novice's path. Loaded after elysium.js, which hands it its helpers. */
+(function () {
+  'use strict';
+  var X = window.ELY_UI; if (!X) return;
+  var h = X.h, chip = X.chip, bar = X.bar, fmt = X.fmt, toast = X.toast, portrait = X.portrait;
+  var D = window.ELY_DATA, SYS = window.ELY_SYS, PHYS = window.ELY_PHYS, CFG = window.ELY || {};
+  var W = null, GEO = null, mod = null, hud = null, panel = null, room = null, worldEl = document.getElementById('world');
+  var phone = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
+  var me = function () { return X.me(); };
+  var isOwner = function () { return SYS.isOwner(me()); };
+
+  async function load() {
+    if (mod) return mod;
+    mod = await import((CFG.home || '/') + 'assets/js/world/main.js');
+    GEO = window.ELY_GEO;
+    window.ELY_PORTRAIT3D = function (c, size) {
+      var god = SYS.isOwner(c), look = (c.kit && c.kit.look) || (god ? { skin: '#fff6d6', hair: 'none', outfit: 'monk', outCol: '#2a2140', trim: '#ffd98a', eyes: 'glow', eyeCol: '#ffd98a', acc: 'circlet' } : window.ELY_LOOK.auto(c.alias || '?', c.species));
+      var url = mod.portrait(look, c.species || 'Human', god); if (!url) return null;
+      var im = new Image(); im.alt = ''; im.src = url; im.width = size; return im;
+    };
+    return mod;
+  }
+  function fmtJ(j) { return PHYS ? PHYS.fmtJ(j) : Math.round(j) + ' J'; }
+
+  /* ───────────── calls to the realm, from inside the world ───────────── */
+  async function call(action, args, quiet) {
+    try { var r = await X.realm().act(me(), action, args || {}); X.setMe(r.me); if (W) W.setMe(X.me()); return r.res || {}; }
+    catch (e) { if (!quiet) toast(e.message, 'bad'); return null; }
+  }
+
+  /* ───────────── starting the world ───────────── */
+  async function flyover() {
+    await load();
+    if (W) return;
+    worldEl.hidden = false;
+    var guest = window.ELY_ACT.create('guest', 'Guest', { species: 'Human', origin: 'The Main Continent', school: 'Kinetic' });
+    W = mod.createWorld({ container: worldEl, me: guest, mode: 'flyover', quality: phone ? 'low' : 'high', hooks: {} });
+    W.player.model.visible = false;
+    document.documentElement.classList.add('in-world', 'flying');
+  }
+  async function start() {
+    await load();
+    if (W) { W.dispose(); W = null; }
+    worldEl.hidden = false;
+    document.documentElement.classList.add('in-world'); document.documentElement.classList.remove('flying');
+    var k = SYS.kit(me());
+    W = mod.createWorld({ container: worldEl, me: me(), mode: 'play', quality: localStorage.getItem('ely.q') || (phone ? 'low' : 'high'), spawnAt: k.tut >= 1 ? 'well' : 'arrival', hooks: hooks });
+    buildHud();
+    if (X.realm().worldRoom) room = X.realm().worldRoom(me(), { onSync: function (l) { present = l; if (panel && panel.dataset.v === 'guild') guildHub(panel.dataset.t || 'room'); }, onPos: function (p) { if (W) W.setRemote(p); }, onSay: onSay });
+    tutorial.show();
+    if (isOwner()) toast('The world kneels. C opens your sheet.');
+  }
+  var present = [];
+
+  /* ───────────── HUD ───────────── */
+  var H = {};
+  function buildHud() {
+    hud = document.getElementById('hud'); hud.innerHTML = ''; hud.hidden = false;
+    var m = me(), owner = isOwner();
+    H.hp = h('i'); H.mp = h('i'); H.sta = h('i'); H.hpn = h('span'); H.mpn = h('span');
+    H.lv = h('b', null, 'LV ' + fmt(m.level));
+    var who = h('div', { class: 'h-who' }, portrait(m, 54, { round: true, frame: false }),
+      h('div', { class: 'h-bars' }, h('div', { class: 'h-name' }, h('span', null, m.alias), H.lv),
+        h('div', { class: 'h-bar hp' }, H.hp, H.hpn), h('div', { class: 'h-bar mp' }, H.mp, H.mpn), h('div', { class: 'h-bar sta' }, H.sta)));
+    H.compass = h('div', { class: 'h-compass' }); H.zone = h('div', { class: 'h-zone' });
+    H.target = h('div', { class: 'h-target', hidden: true });
+    H.prompt = h('div', { class: 'h-prompt', hidden: true });
+    H.cast = h('div', { class: 'h-cast', hidden: true }, h('i'), h('span'));
+    H.bar = h('div', { class: 'h-hotbar' });
+    H.phys = h('div', { class: 'h-phys' });
+    H.chat = h('ol', { class: 'h-chat' });
+    H.say = h('form', { class: 'h-say', onsubmit: function (e) { e.preventDefault(); var t = H.sayIn.value.trim(); if (t && room) room.say(t.slice(0, 200)); H.sayIn.value = ''; H.sayIn.blur(); W && W.pause(false); } },
+      H.sayIn = h('input', { maxlength: 200, placeholder: phone ? 'say something' : 'Enter to speak', 'aria-label': 'Say something', onfocus: function () { W && W.pause(true); }, onblur: function () { W && W.pause(false); } }));
+    H.tut = h('div', { class: 'h-tut', hidden: true });
+    H.floats = h('div', { class: 'h-floats' });
+    H.banner = h('div', { class: 'h-banner', hidden: true });
+    H.dialog = h('div', { class: 'h-dialog', hidden: true });
+    var menu = h('div', { class: 'h-menu' },
+      h('button', { class: 'h-btn', title: 'Status (C)', onclick: function () { openStatus(); } }, h('span', null, '✦'), h('small', null, 'Status')),
+      h('button', { class: 'h-btn', title: 'Map (M)', onclick: function () { openMap(); } }, h('span', null, '◈'), h('small', null, 'Map')),
+      h('button', { class: 'h-btn', title: 'Help', onclick: function () { openHelp(); } }, h('span', null, '?'), h('small', null, 'Help')));
+    hud.append(who, h('div', { class: 'h-top' }, H.compass, H.zone, H.target), menu, H.tut, H.prompt, H.cast, H.bar, H.phys, h('div', { class: 'h-talk' }, H.chat, H.say), H.floats, H.banner, H.dialog);
+    if (phone) buildTouch();
+    drawHotbar(SYS.skills(m).slice(0, 6));
+  }
+  function drawHotbar(sk) {
+    if (!H.bar) return;
+    H.bar.innerHTML = '';
+    H.slots = sk.map(function (s, i) {
+      var col = (D.schools[s.school] || {}).c || '#ffd98a';
+      var el = h('button', { class: 'h-slot', style: { '--c': col }, title: s.name, onclick: function () { W && W.cast(i); } },
+        h('span', { class: 'h-key' }, String(i + 1)), h('b', null, s.name), h('small', null, s.soul ? Math.round(s.soul * 100) + '% life' : (s.mp || 0) + ' mp'), h('i', { class: 'h-cd' }));
+      H.bar.append(el); return el;
+    });
+  }
+  var last = {};
+  function updateHud(s) {
+    if (!hud || hud.hidden) return;
+    H.hp.style.width = Math.max(0, s.hp / s.maxHp * 100) + '%'; H.hpn.textContent = Math.max(0, Math.round(s.hp)) + ' / ' + Math.round(s.maxHp);
+    H.mp.style.width = Math.max(0, s.mp / s.maxMp * 100) + '%'; H.mpn.textContent = Math.round(s.mp) + ' / ' + Math.round(s.maxMp);
+    H.sta.style.width = s.stamina + '%';
+    // compass with the landmarks you can steer by
+    var hd = s.heading, marks = [['N', 0], ['E', 90], ['S', 180], ['W', 270]];
+    var bear = function (x, z) { return ((Math.atan2(x - s.x, -(z - s.z)) * 180 / Math.PI) + 360) % 360; };
+    var lm = [['City', bear(GEO.CITY.x, GEO.CITY.z), 'gold'], ['Tree', bear(GEO.TREE.x, GEO.TREE.z), 'jade']];
+    var html = '';
+    marks.concat(lm).forEach(function (mk) { var d = ((mk[1] - hd + 540) % 360) - 180; if (Math.abs(d) < 75) html += '<span class="cm ' + (mk[2] || '') + '" style="left:' + (50 + d / 75 * 50) + '%">' + mk[0] + '</span>'; });
+    H.compass.innerHTML = html + '<i class="cm-mid"></i>';
+    var zn = s.zone && zoneName(s.zone);
+    if (zn !== last.zone) { H.zone.textContent = zn || ''; last.zone = zn; }
+    // the body, in numbers
+    H.phys.innerHTML = '<span>alt ' + s.y.toFixed(1) + ' m</span><span>v ' + s.v.toFixed(1) + ' m/s</span><span>KE ' + fmtJ(s.ke < 0.01 ? 0 : s.ke) + '</span><span>PE ' + fmtJ(s.pe) + '</span><span>mana ≈ ' + fmtJ(s.manaJ) + '</span>';
+    // target
+    if (s.target) {
+      H.target.hidden = false; var t = s.target;
+      H.target.innerHTML = '<div class="t-name">' + esc(t.name) + ' <small>LV ' + t.level + (t.type && t.type !== 'normal' && t.type !== 'player' ? ' · ' + t.type : '') + ' · ' + t.dist + ' m</small></div><div class="t-bar"><i style="width:' + Math.max(0, t.hp / t.maxHp * 100) + '%"></i></div>' +
+        '<div class="t-st">' + (t.charging ? '<b class="warn">charging — interrupt or dodge</b>' : '') + t.status.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>';
+    } else H.target.hidden = true;
+    if (s.casting) { H.cast.hidden = false; H.cast.firstChild.style.width = Math.min(100, s.casting.p * 100) + '%'; H.cast.lastChild.textContent = s.casting.name; } else H.cast.hidden = true;
+    if (H.slots) H.slots.forEach(function (el) { el.style.setProperty('--cd', s.gcd > 0 ? Math.min(1, s.gcd / 1500) : 0); });
+    hud.classList.toggle('combat', !!s.combat); hud.classList.toggle('dead', !!s.dead);
+    if (s.hp / s.maxHp < 0.3) hud.classList.add('low'); else hud.classList.remove('low');
+    fog.reveal(s.x, s.z);
+  }
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function zoneName(z) { var o = D.region.zones.filter(function (x) { return x.id === z; })[0]; return o ? o.name : ''; }
+  var tmpV = null;
+  function floatAt(o) {
+    if (!W || !H.floats) return;
+    var v = o.pos.clone().project(W.camera); if (v.z > 1) return;
+    var el = h('span', { class: 'fl', style: { left: ((v.x + 1) / 2 * 100) + '%', top: ((1 - v.y) / 2 * 100) + '%', color: o.col || '#fff' } }, o.text);
+    H.floats.append(el); setTimeout(function () { el.remove(); }, 1300);
+  }
+  function banner(title, sub, cls) {
+    H.banner.hidden = false; H.banner.className = 'h-banner ' + (cls || '');
+    H.banner.innerHTML = '<b>' + esc(title) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '');
+    clearTimeout(H.banner._t); H.banner._t = setTimeout(function () { H.banner.hidden = true; }, 3800);
+  }
+  function onSay(m) {
+    if (!H.chat) return;
+    H.chat.append(h('li', null, h('b', { class: SYS.isOwner(m) ? 'sov' : '' }, m.alias), ' ', String(m.text).slice(0, 200)));
+    while (H.chat.children.length > 8) H.chat.firstChild.remove();
+    if (panel && panel.dataset.v === 'guild' && panel.dataset.t === 'room') guildHub('room');
+    roomLog.push(m); if (roomLog.length > 60) roomLog.shift();
+  }
+  var roomLog = [];
+
+  /* ───────────── what the world tells us ───────────── */
+  var scouted = {}, combatOn = false, practiceOn = false, scoutAt = null;
+  async function scout(z) {
+    if (!W) return; var s = W.state; scoutAt = { x: s.x, z: s.z, zone: z, t: Date.now() };
+    var r = await call('scout', { zone: z, x: Math.round(s.x), z: Math.round(s.z) }, true); if (r && r.list && W) W.setSpawns(r.list);
+  }
+  setInterval(function () { // as you travel, the forest fills in around you
+    if (!W || !scoutAt || combatOn) return; var s = W.state; if (!s.zone || s.zone === 'city' || s.zone !== scoutAt.zone) return;
+    if (Math.hypot(s.x - scoutAt.x, s.z - scoutAt.z) > 200 || Date.now() - scoutAt.t > 5 * 60e3) scout(s.zone);
+  }, 4000);
+  var hooks = {
+    hud: updateHud,
+    float: floatAt,
+    toast: function (t) { toast(t); },
+    prompt: function (p) { H.prompt.hidden = !p; if (p) H.prompt.innerHTML = '<kbd>' + (phone ? 'Use' : 'E') + '</kbd> ' + esc(p); if (H.use) H.use.disabled = !p; },
+    skills: drawHotbar,
+    slot: function (i) { if (H.slots) H.slots.forEach(function (el, j) { el.classList.toggle('on', i === j); }); },
+    target: function () {},
+    telegraph: function (t) { if (t.heavy) { banner(t.name, 'it is gathering power: interrupt it or roll away', 'warn'); X.SFX && X.SFX.storm && 0; } },
+    zone: async function (z) {
+      if (!z || z === 'city') { if (W) W.setSpawns([]); return; }
+      await scout(z);
+      if (!scouted[z]) { scouted[z] = 1; banner(zoneName(z), 'levels ' + (D.region.zones.filter(function (x) { return x.id === z; })[0].lv || []).join('–')); }
+    },
+    engage: async function (args) { var r = await call('engage', args); if (r && r.foe) { combatOn = true; } return r; },
+    resolve: async function (log) {
+      combatOn = false;
+      var r = await call('resolve', log);
+      if (!r) return null;
+      var rr = r.r || {}, lines = [];
+      if (r.result === 'win' || r.result === 'tamed') {
+        if (r.result === 'tamed') lines.push('It follows you now.');
+        if (r.tameFailed) lines.push('It would not be tamed.');
+        if (rr.xp) lines.push('+' + fmt(rr.xp) + ' xp'); if (rr.mats) lines.push('+' + rr.mats + ' ' + rr.mat); if (rr.ups && rr.ups.length) lines.push(rr.ups.length + ' skill level' + (rr.ups.length > 1 ? 's' : '') + ' up'); if (rr.capped) lines.push('sealed at the bottleneck');
+        banner(r.result === 'tamed' ? 'Tamed' : r.kind === 'spar' ? 'You win the bout' : 'Victory', lines.join(' · '), 'win');
+        if (r.kind === 'spar') tutorial.did('spar');
+        if (r.kind === 'hunt') tutorial.did('hunt');
+      } else if (r.result === 'flee') banner('It lost you', 'the fight is over');
+      if (H.lv) H.lv.textContent = 'LV ' + fmt(me().level);
+      return { me: me(), tameFailed: r.tameFailed };
+    },
+    died: function () {
+      banner('You fell', 'the well will wake you', 'lose');
+      setTimeout(function () { if (W) W.respawn(); }, 3500);
+    },
+    impact: function (o) { if (o.dmg > 0) toast('Impact at ' + o.v.toFixed(1) + ' m/s: ' + fmtJ(o.J) + ' of kinetic energy, ' + o.dmg + ' of it in your bones.'); },
+    did: function (what) { tutorial.did(what); },
+    discover: async function (p) {
+      var r = await call('discover', { id: p.id }, p.kind === 'well' && !p.manual);
+      if (!r) return;
+      if (W) W.markKnown(p.id);
+      var bits = [];
+      if (r.first) bits.push('discovered');
+      if (r.xp) bits.push('+' + fmt(r.xp) + ' xp');
+      if (r.codex) bits.push('Codex: ' + r.codex);
+      if (r.spirit) bits.push(r.spirit.name + ' binds to you');
+      if (r.mat) bits.push('+' + r.n + ' ' + r.mat);
+      if (r.deviant) bits.push('your soul turns backwards: deviant');
+      if (bits.length) banner(p.name, bits.join(' · '), r.deviant ? 'warn' : '');
+      if (p.kind === 'tablet') { var e = D.codex.filter(function (x) { return x.title === p.codex; })[0]; if (e) showDialog(p.name, [e.text], [['Close', closeDialog]]); }
+    },
+    enter: function (p) { if (p.kind === 'guild') { tutorial.did('guild'); openGuild('room'); } else if (p.kind === 'library') openStatus('codex'); else if (p.kind === 'tailor') openStatus('look', true); else if (p.kind === 'dojo') talk('dojo'); },
+    talk: function (who) { talk(who); },
+    lift: function (s) { liftGame(s); },
+    'practice-start': function () { startPractice(); },
+    practice: function (p) { if (!practiceOn) return; H.prompt.hidden = false; H.prompt.innerHTML = 'Practice · ' + p.hits + ' hits of ' + p.shots + ' casts' + (p.shots >= 5 ? '' : ' · cast at the dummy'); if (p.shots >= 5) finishPractice(); },
+    combat: function (o) { combatOn = o.on; },
+    inspect: function (e) { if (e.kind === 'remote') toast(e.name + ' · LV ' + (e.level || '?') + ' · ' + (e.species || '')); },
+    menu: function (m) { if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
+    presence: function (p) { if (room) room.pos(p); },
+    hurt: function () { hud.classList.remove('hit'); void hud.offsetWidth; hud.classList.add('hit'); }
+  };
+
+  /* ───────────── conversations ───────────── */
+  function showDialog(name, lines, opts) {
+    W && W.pause(true);
+    H.dialog.hidden = false; H.dialog.innerHTML = '';
+    H.dialog.append.apply(H.dialog, [h('div', { class: 'd-name' }, name)].concat(lines.map(function (l) { return h('p', null, l); }), [
+      h('div', { class: 'd-opts' }, (opts || [['Leave', closeDialog]]).map(function (o) { return h('button', { class: 'btn' + (o[2] ? ' ' + o[2] : ''), onclick: o[1] }, o[0]); }))]));
+  }
+  function closeDialog() { H.dialog.hidden = true; if (!panel || panel.hidden) W && W.pause(false); }
+  function talk(who) {
+    var k = SYS.kit(me()), owner = isOwner();
+    if (who === 'guide') {
+      tutorial.did('guide');
+      var step = tutorial.step();
+      showDialog('Brother Ilo', [tutorial.line(step)], [['Thank you', closeDialog], k.tut < 8 ? ['Skip the novice’s path', function () { tutorial.skip(); closeDialog(); }, 'ghost'] : null].filter(Boolean));
+    } else if (who === 'strategist') {
+      if (k.style || owner) showDialog('Strategist Veyl', ['Your habits are yours now. Open your status and shape them under Style: when you stop acting in a fight, they act for you.'], [['Open Style', function () { closeDialog(); openStatus('style'); }], ['Leave', closeDialog, 'ghost']]);
+      else if ((k.sparWins || 0) >= 1) showDialog('Strategist Veyl', ['You won a bout. Then you are ready to fight with intent, even when your hands are busy.'], [['Learn', async function () { var r = await call('learnStyle'); closeDialog(); if (r) { banner('Style learned', 'your habits now act when you do not'); openStatus('style'); } }], ['Not yet', closeDialog, 'ghost']]);
+      else showDialog('Strategist Veyl', ['Habits win fights you are too slow to win yourself. But I teach no one who has not first won a bout in the Sparring Hall.'], [['I will', closeDialog]]);
+    } else if (who === 'guild') openGuild('board');
+    else if (who === 'library') openStatus('codex');
+    else if (who === 'tailor') openStatus('look', true);
+    else if (who === 'azarius') {
+      var opts = [];
+      if (CFG.ai) opts.push(['Speak', function () { closeDialog(); openAzarius(); }]);
+      if (k.stormSeen != null && X.world().count > k.stormSeen && !owner) { opts.push(['Stand in the storm', function () { closeDialog(); stormFight(); }, 'warn']); opts.push(['Shelter under his wing', async function () { closeDialog(); await call('storm', { stand: false }); }]); }
+      opts.push(['Leave', closeDialog, 'ghost']);
+      showDialog('Azarius', [CFG.ai ? 'The dragon’s eyes open. He is listening.' : 'The dragon monk is in meditation. His breathing moves the clouds.'], opts);
+    } else if (who === 'dojo' || /^monk:/.test(who)) {
+      var i = /^monk:/.test(who) ? +who.split(':')[1] : 0, m = D.monks[i];
+      if (owner) return showDialog(m.alias, ['No monk will spar with a god.']);
+      showDialog(m.alias, ['A bout, then. I fight at your level. Roll away when I gather myself; break my focus if you can.'], [['Spar', function () { closeDialog(); sparMonk(i); }], ['Not now', closeDialog, 'ghost']]);
+    }
+  }
+  function openAzarius() {
+    var inp = h('input', { maxlength: 300, placeholder: 'speak to Azarius' }), out = h('p', { class: 'azline' });
+    showDialog('Azarius', [], [['Leave', closeDialog, 'ghost']]);
+    H.dialog.insertBefore(h('form', { class: 'talk', onsubmit: async function (e) { e.preventDefault(); out.textContent = '…'; try { var j = await X.realm().call('speak', { text: inp.value.trim() }); out.textContent = (j.res && j.res.line) || '…'; inp.value = ''; } catch (x) { out.textContent = x.message; } } }, inp, h('button', { class: 'btn', type: 'submit' }, 'Speak'), out), H.dialog.lastChild);
+    inp.focus();
+  }
+  function sparMonk(i) {
+    var src = window.ELY_ACT.monkAt(D.monks[i], me());
+    var e = W.spawnFoe(src, 'spar', { kind: 'spar', monk: i }); W.engageFoe(e);
+    var t = setInterval(function () { if (!W.encounter) { clearInterval(t); setTimeout(function () { W.removeFoe(e); }, 3000); } }, 500);
+  }
+  function stormFight() {
+    var src = SYS.stormBeast(me(), X.world().count);
+    var e = W.spawnFoe(src, 'storm', { kind: 'storm' }); W.engageFoe(e); W.stormLevel(1);
+    var t = setInterval(function () { if (!W.encounter) { clearInterval(t); W.stormLevel(0); setTimeout(function () { W.removeFoe(e); }, 3000); } }, 500);
+  }
+  function duel(foe) {
+    closePanel();
+    var e = W.spawnFoe(foe, 'duel', { kind: 'duel', foe: foe.id }); W.engageFoe(e);
+    var t = setInterval(function () { if (!W.encounter) { clearInterval(t); setTimeout(function () { W.removeFoe(e); }, 3000); } }, 500);
+  }
+
+  /* ───────────── the lifting stones: physics you can feel ───────────── */
+  function liftGame(s) {
+    var idx = GEO.STONES.indexOf(GEO.STONES.filter(function (x) { return x.kg === s.kg; })[0]);
+    var ring = h('div', { class: 'ring' }), target = h('div', { class: 'target' }), info = h('p', null, 'Press E, Space or tap when the ring meets the circle.');
+    var g = GEO.g, work = s.kg * g * 0.9;
+    showDialog('The ' + (s.kg >= 1000 ? s.kg / 1000 + ' t' : s.kg + ' kg') + ' stone', ['Raising it 0.9 m takes W = m·g·h = ' + fmtJ(work) + '. Your body gives what your might allows; a Kinetic soul can add what it converts.'], [['Leave', function () { done = true; closeDialog(); }, 'ghost']]);
+    var arena = h('div', { class: 'drill small' }, target, ring); H.dialog.insertBefore(h('div', null, arena, info), H.dialog.lastChild);
+    var t0 = performance.now(), period = 1100, done = false;
+    function sc(now) { return 2.6 - 2.4 * (((now - t0) % period) / period); }
+    (function fr(now) { if (done) return; ring.style.transform = 'translate(-50%,-50%) scale(' + sc(now) + ')'; requestAnimationFrame(fr); })(t0);
+    async function hit() {
+      if (done) return; done = true; removeEventListener('keydown', key);
+      var acc = Math.max(0, 1 - Math.abs(sc(performance.now()) - 1) / 0.6);
+      var r = await call('lift', { stone: idx, acc: acc });
+      closeDialog(); if (!r) return;
+      W.liftStone(s, r.ok); tutorial.did('lift');
+      banner(r.ok ? 'Lifted' : 'It will not move', 'you can lift ' + fmt(r.kg) + ' kg (body ' + fmt(r.body) + (r.magic ? ', Kinetic ' + fmt(r.magic) : '') + ')' + (r.ok ? ' · ' + fmtJ(r.work) + ' of work' : '') + (r.record ? ' · a new best' : ''), r.ok ? 'win' : '');
+    }
+    function key(e) { if (e.code === 'Space' || e.code === 'KeyE') { e.preventDefault(); hit(); } }
+    arena.addEventListener('pointerdown', hit); setTimeout(function () { addEventListener('keydown', key); }, 150);
+  }
+  /* ───────────── practice at the dummies ───────────── */
+  function startPractice() {
+    if (isOwner()) return toast('Gods do not drill.');
+    practiceOn = true; W.startPractice(); toast('Cast at the dummy five times (1–6). Each hit trains the skill you used most.');
+  }
+  async function finishPractice() {
+    if (!practiceOn) return; practiceOn = false;
+    var p = W.stopPractice(); if (!p) return;
+    var r = await call('train', { skill: p.skill, hits: p.hits, shots: p.shots });
+    if (r) { tutorial.did('train'); banner('Practice', r.skill + ' LV ' + r.lv + (r.skillUps ? ' (+' + r.skillUps + ')' : '') + ' · ' + Math.round(p.hits / p.shots * 100) + '% on target · +' + fmt(r.xp) + ' xp', 'win'); }
+    H.prompt.hidden = true;
+  }
+
+  /* ───────────── panels: the status sheet, the guild, the map ───────────── */
+  function openPanel(v, title, tabs, cur, body) {
+    panel = document.getElementById('panel'); panel.hidden = false; panel.dataset.v = v; panel.dataset.t = cur || '';
+    W && W.pause(true);
+    panel.innerHTML = '';
+    var head = h('header', { class: 'p-head' }, h('h2', null, title),
+      tabs ? h('nav', { class: 'p-tabs' }, tabs.map(function (t) { return h('button', { class: (t[0] === cur ? 'on' : '') + (t[2] ? ' locked' : ''), title: t[2] || '', onclick: function () { t[3] ? t[3]() : null; } }, t[1]); })) : null,
+      h('button', { class: 'p-close', 'aria-label': 'Close', onclick: closePanel }, '×'));
+    var wrap = h('div', { class: 'p-body' }); panel.append(head, wrap);
+    Promise.resolve(body).then(function (b) { if (b) wrap.append(b); });
+    return wrap;
+  }
+  function closePanel() { if (!panel) return; panel.hidden = true; panel.innerHTML = ''; if (H.dialog && H.dialog.hidden) W && W.pause(false); X.leaveRoom && X.leaveRoom(); }
+  var statusCur = 'self', craftOk = false;
+  function openStatus(t, atTailor) {
+    statusCur = t || statusCur; craftOk = !!atTailor;
+    tutorial.did('status');
+    var k = SYS.kit(me()), owner = isOwner();
+    var lockStyle = !k.style && !owner ? 'A strategist must teach you first (Adventurers’ Guild)' : '';
+    var tabs = [['self', 'Self'], ['skills', 'Skills'], ['magic', 'Magic'], ['forge', 'Forge'], ['style', 'Style', lockStyle], ['look', 'Look'], ['codex', 'Codex'], ['settings', 'Settings']]
+      .filter(function (t) { return !owner || ['magic', 'forge', 'style', 'skills'].indexOf(t[0]) < 0; })
+      .map(function (t) { t[3] = function () { openStatus(t[0], craftOk); }; return t; });
+    var v = statusCur, body;
+    if (v === 'self') body = h('div', { class: 'stack' }, bodyCard(), X.views.overview());
+    else if (v === 'skills') body = X.views.skillsView();
+    else if (v === 'magic') body = X.views.treesView();
+    else if (v === 'forge') body = X.views.forgeView();
+    else if (v === 'style') body = lockStyle ? h('section', { class: 'card locked-card' }, h('h3', null, 'Style is locked'), h('p', null, 'Habits act for you in a fight whenever you stop acting yourself. Strategist Veyl, outside the Adventurers’ Guild, teaches them to anyone who has won a bout in the Sparring Hall.')) : X.views.styleView();
+    else if (v === 'look') body = X.views.wardrobe(craftOk);
+    else if (v === 'codex') body = codexView();
+    else if (v === 'settings') body = settingsView();
+    openPanel('status', me().alias, tabs, v, body);
+  }
+  X.show = function (t, arg) { // the old tab names still work
+    if (t === 'sheet') return openStatus(X.sub().sheet === 'wardrobe' ? 'look' : X.sub().sheet === 'skills' ? 'skills' : 'self');
+    if (t === 'magic') return openStatus(X.sub().magic === 'forge' ? 'forge' : 'magic');
+    if (t === 'style') return openStatus('style');
+    if (t === 'codex') return openStatus('codex');
+    if (t === 'map' || t === 'city') return openMap();
+    if (t === 'room') return openGuild('room');
+    if (t === 'guild') return openGuild('forum', arg);
+    if (t === 'roster') return openGuild('ledger');
+    if (t === 'arena') return openGuild('duels');
+  };
+  function bodyCard() {
+    var s = W ? W.state : null, m = me(), st = SYS.stats(m), school = SYS.schoolsOf(m)[0], body = GEO.bodyOf(m.species);
+    if (!s) return null;
+    var rows = [['Mass', body.mass + ' kg'], ['Height', body.height + ' m'], ['Position', s.x.toFixed(1) + ', ' + s.y.toFixed(1) + ', ' + s.z.toFixed(1) + ' m'], ['Speed', s.v.toFixed(2) + ' m/s'],
+      ['Kinetic energy', fmtJ(s.ke) + '  (½mv²)'], ['Potential energy', fmtJ(s.pe) + '  (mgh above the sea)'], ['Mana reserve', Math.round(s.mp) + ' of ' + Math.round(s.maxMp) + ' ≈ ' + fmtJ(s.manaJ)],
+      ['One cast at most', isFinite(s.budget) ? fmtJ(s.budget) + ' of ' + school : 'anything'], ['Reach', isFinite(s.reach) ? Math.round(s.reach) + ' m' : 'everywhere'], ['Highest jump', s.jump.toFixed(2) + ' m (v₀ = ' + Math.sqrt(2 * GEO.g * s.jump).toFixed(2) + ' m/s)'],
+      ['Safe landing', 'up to ' + GEO.SAFE_IMPACT + ' m/s (a ' + (GEO.SAFE_IMPACT * GEO.SAFE_IMPACT / (2 * GEO.g)).toFixed(1) + ' m fall)'], ['Heaviest stone lifted', SYS.kit(m).lift ? fmt(SYS.kit(m).lift) + ' kg' : '—']];
+    return h('section', { class: 'card bodycard' }, h('h3', null, 'Your body, measured'), h('div', { class: 'kv' }, rows.map(function (r) { return [h('span', null, r[0]), h('b', null, r[1])]; })),
+      h('p', { class: 'note' }, 'Every spell is checked against these numbers: what it needs, against what your soul converts in one cast and how far it reaches.'));
+  }
+  function codexView() {
+    var m = me(), god = isOwner(), lore = SYS.kit(m).lore || [];
+    return h('section', { class: 'card codex' }, h('p', { class: 'note' }, 'Some entries open as you rise; some only where their words are carved.'),
+      D.codex.slice().sort(function (a, b) { return a.unlock - b.unlock; }).map(function (e) {
+        var open = god || m.level >= e.unlock || lore.indexOf(e.title) >= 0;
+        return h('article', { class: 'entry' + (open ? '' : ' sealed') }, h('h3', null, e.title), open ? h('p', null, e.text) : h('p', { class: 'note' }, 'sealed until LV ' + e.unlock + ', or until you find where it is written'));
+      }));
+  }
+  function settingsView() {
+    var q = localStorage.getItem('ely.q') || (phone ? 'low' : 'high');
+    return h('section', { class: 'card' }, h('h3', null, 'Settings'),
+      h('div', { class: 'row' }, h('span', null, 'Quality'), ['high', 'low'].map(function (x) { return h('button', { class: 'btn' + (x === q ? '' : ' ghost'), onclick: function () { localStorage.setItem('ely.q', x); closePanel(); start(); } }, x); })),
+      h('div', { class: 'row' }, h('span', null, 'Sound'), h('button', { class: 'btn ghost', onclick: function (e) { e.target.textContent = X.SFX.toggle() ? 'on' : 'off'; } }, X.SFX.on ? 'on' : 'off')),
+      h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: function () { openHelp(); } }, 'Controls'), tutorial.done() ? h('button', { class: 'btn ghost', onclick: function () { tutorial.restart(); closePanel(); } }, 'Walk the novice’s path again') : null),
+      h('div', { class: 'row' }, h('button', { class: 'btn warn', onclick: async function () { if (room) room.leave(); room = null; if (W) { W.dispose(); W = null; } hud.hidden = true; closePanel(); await X.signOut(); } }, 'Leave Elysium')));
+  }
+  function openHelp() {
+    var keys = phone ? [['Left thumb', 'walk (push far to run)'], ['Right side', 'drag to look, tap to target'], ['Jump · Roll · Use', 'the round buttons'], ['1–6', 'cast your skills'], ['✦ Status', 'your body, skills, magic, style, look'], ['◈ Map', 'what you have seen']]
+      : [['W A S D', 'walk'], ['Shift', 'run (stamina)'], ['Space', 'jump'], ['Q or right click', 'roll: a moment where nothing can touch you'], ['Mouse', 'look (click to capture, Esc to release)'], ['Tab or click', 'choose a target'], ['1–6 or left click', 'cast'], ['T', 'tame a weakened beast'], ['E', 'talk, lift, read, gather, enter'], ['C', 'status sheet'], ['M', 'map'], ['Enter', 'speak']];
+    openPanel('help', 'How to move through Elysium', null, null, h('section', { class: 'card' }, h('div', { class: 'kv keys' }, keys.map(function (k) { return [h('span', null, k[0]), h('b', null, k[1])]; }))));
+  }
+  /* the Adventurers' Guild: every hall is the same hub */
+  function openGuild(t, arg) {
+    var tabs = [['room', 'Common room'], ['board', 'Notice board'], ['ledger', 'Ledger'], ['forum', 'Letters'], ['duels', 'Duels']].map(function (x) { x[3] = function () { openGuild(x[0]); }; return x; });
+    var body = t === 'room' ? guildRoom() : t === 'board' ? h('div', { class: 'stack' }, X.views.bountyCard() || h('p', { class: 'note' }, 'Bounties are for mortals.')) : t === 'ledger' ? X.views.roster() : t === 'forum' ? X.views.guild(arg) : duelsView();
+    openPanel('guild', 'Adventurers’ Guild', tabs, t, body);
+  }
+  X.guildHub = openGuild;
+  function guildHub(t) { if (panel && !panel.hidden && panel.dataset.v === 'guild' && t === 'room') openGuild('room'); }
+  function guildRoom() {
+    var input = h('input', { maxlength: 200, placeholder: 'say something to everyone in Elysium' });
+    return h('section', { class: 'card room' }, h('div', { class: 'cardhead' }, h('h3', null, 'In Elysium now'), chip(present.length + ' here')),
+      h('ul', { class: 'present' }, present.map(function (p) { return h('li', null, portrait({ alias: p.alias, species: p.species, kit: { look: p.look } }, 36, { round: true, frame: false }), h('b', null, p.alias), h('small', null, 'LV ' + fmt(p.level || 1))); })),
+      h('ol', { class: 'room-log' }, roomLog.slice(-30).map(function (m) { return h('li', null, h('b', null, m.alias), ' ', m.text); })),
+      h('form', { class: 'row', onsubmit: function (e) { e.preventDefault(); var t = input.value.trim(); if (t && room) room.say(t.slice(0, 200)); input.value = ''; } }, input, h('button', { class: 'btn', type: 'submit' }, 'Say')));
+  }
+  async function duelsView() {
+    var list = (await X.realm().characters()).filter(function (c) { return c.id !== me().id && c.alias; });
+    return h('section', { class: 'card' }, h('h3', null, 'Duels'), h('p', { class: 'note' }, 'Their style fights you in their stead, at their full strength. Nothing is lost but pride.'),
+      h('ul', { class: 'foes' }, list.length ? list.map(function (c) { X.guard(c); return h('li', null, portrait(c, 44, { round: true, frame: false }), h('div', null, h('b', null, c.alias), h('small', null, 'LV ' + fmt(c.level) + ' · ' + (c.species || '') + ' · ' + c.affinity)), h('span'),
+        isOwner() ? X.giftSelect(c) : null, h('button', { class: 'btn', onclick: function () { duel(c); } }, 'Duel')); }) : h('li', { class: 'empty' }, 'No one else has arrived yet.')));
+  }
+  /* the map: only what you have seen, and pins you place yourself */
+  var fog = (function () {
+    var N = 64, key = function () { return 'ely.fog.' + (me() ? me().id : ''); }, grid = null, dirty = 0;
+    function load() { try { grid = new Uint8Array(JSON.parse(localStorage.getItem(key()) || '[]')); } catch (e) { grid = new Uint8Array(0); } if (grid.length !== N * N) grid = new Uint8Array(N * N); }
+    return {
+      N: N,
+      reveal: function (x, z) {
+        if (!grid) load(); var cs = GEO.SIZE / N, ci = Math.floor((x + GEO.SIZE / 2) / cs), cj = Math.floor((z + GEO.SIZE / 2) / cs), r = 3;
+        for (var i = ci - r; i <= ci + r; i++) for (var j = cj - r; j <= cj + r; j++) { if (i < 0 || j < 0 || i >= N || j >= N || (i - ci) * (i - ci) + (j - cj) * (j - cj) > r * r) continue; if (!grid[j * N + i]) { grid[j * N + i] = 1; dirty++; } }
+        if (dirty > 6) { dirty = 0; try { localStorage.setItem(key(), JSON.stringify(Array.from(grid))); } catch (e) {} }
+      },
+      seen: function (i, j) { if (!grid) load(); return !!grid[j * N + i]; }
+    };
+  })();
+  var MAPIMG = null;
+  function mapImage() {
+    if (MAPIMG) return MAPIMG;
+    var R = 256, c = document.createElement('canvas'); c.width = c.height = R; var x = c.getContext('2d'), img = x.createImageData(R, R);
+    var ZC = { city: [130, 120, 140], edge: [62, 96, 66], hollows: [110, 100, 112], jungle: [44, 96, 82], grove: [64, 92, 56], heart: [60, 100, 92] };
+    for (var j = 0; j < R; j++) for (var i = 0; i < R; i++) {
+      var wx = -GEO.SIZE / 2 + (i + 0.5) / R * GEO.SIZE, wz = -GEO.SIZE / 2 + (j + 0.5) / R * GEO.SIZE, y = GEO.height(wx, wz), o = (j * R + i) * 4;
+      var col = y < 0 ? [26, 40, 72] : ZC[GEO.zoneAt(wx, wz)], sh = 0.55 + Math.min(0.6, y / 140) + (GEO.height(wx - 6, wz - 6) - y) * -0.03;
+      img.data[o] = col[0] * sh; img.data[o + 1] = col[1] * sh; img.data[o + 2] = col[2] * sh; img.data[o + 3] = 255;
+    }
+    x.putImageData(img, 0, 0); MAPIMG = c; return c;
+  }
+  function openMap() {
+    var cv = h('canvas', { class: 'map-cv', width: 900, height: 900 }), ctx = cv.getContext('2d');
+    var pins = JSON.parse(localStorage.getItem('ely.pins.' + me().id) || '[]');
+    function draw() {
+      var S = cv.width, f = S / GEO.SIZE, toS = function (x, z) { return [(x + GEO.SIZE / 2) * f, (z + GEO.SIZE / 2) * f]; };
+      ctx.fillStyle = '#07060f'; ctx.fillRect(0, 0, S, S);
+      ctx.imageSmoothingEnabled = true; ctx.drawImage(mapImage(), 0, 0, S, S);
+      // what you have not seen is darkness
+      var N = fog.N, cs = S / N;
+      ctx.fillStyle = '#07060f';
+      for (var j = 0; j < N; j++) for (var i = 0; i < N; i++) if (!fog.seen(i, j)) ctx.fillRect(i * cs - 0.5, j * cs - 0.5, cs + 1, cs + 1);
+      ctx.font = '600 15px "Cormorant Garamond", serif'; ctx.textAlign = 'center';
+      var known = (W ? W.known() : []).concat(SYS.kit(me()).found || []);
+      GEO.allPlaces().forEach(function (p) {
+        var seen = p.zone ? known.indexOf(p.id) >= 0 : fog.seen(Math.floor((p.x + GEO.SIZE / 2) / (GEO.SIZE / N)), Math.floor((p.z + GEO.SIZE / 2) / (GEO.SIZE / N)));
+        if (!seen || p.kind === 'cache') return; var q = toS(p.x, p.z);
+        ctx.fillStyle = p.kind === 'well' ? '#5effc8' : p.kind === 'guild' ? '#ffd98a' : p.kind === 'shrine' ? '#c9f7ff' : '#e8dcc8';
+        ctx.beginPath(); ctx.arc(q[0], q[1], 3.5, 0, 7); ctx.fill();
+        if (!p.zone || p.kind === 'guild' || p.kind === 'well') { ctx.fillStyle = 'rgba(244,234,214,.75)'; ctx.fillText(p.name, q[0], q[1] - 8); }
+      });
+      // the tree can be seen from anywhere
+      var tq = toS(GEO.TREE.x, GEO.TREE.z); ctx.fillStyle = '#3fbf94'; ctx.beginPath(); ctx.arc(tq[0], tq[1], 6, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(244,234,214,.85)'; ctx.fillText('the great tree', tq[0], tq[1] - 10);
+      pins.forEach(function (p) { var q = toS(p[0], p[1]); ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q[0], q[1], 6, 0, 7); ctx.stroke(); });
+      if (W) { var s = W.state, q = toS(s.x, s.z), a = s.heading * Math.PI / 180; ctx.save(); ctx.translate(q[0], q[1]); ctx.rotate(a); ctx.fillStyle = '#ffd98a'; ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(6, 7); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill(); ctx.restore(); }
+    }
+    cv.addEventListener('click', function (e) {
+      var r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * GEO.SIZE - GEO.SIZE / 2, z = (e.clientY - r.top) / r.height * GEO.SIZE - GEO.SIZE / 2;
+      var i = pins.findIndex(function (p) { return Math.hypot(p[0] - x, p[1] - z) < 25; });
+      if (i >= 0) pins.splice(i, 1); else pins.push([Math.round(x), Math.round(z)]);
+      localStorage.setItem('ely.pins.' + me().id, JSON.stringify(pins)); draw();
+    });
+    draw();
+    openPanel('map', 'What you have seen', null, null, h('div', { class: 'mapbox' }, cv, h('p', { class: 'note' }, 'Click to place or remove a pin of your own. The rest you will have to find.')));
+  }
+
+  /* ───────────── touch controls ───────────── */
+  function buildTouch() {
+    var stick = h('div', { class: 't-stick' }, h('i')), knob = stick.firstChild, id = null, cx = 0, cy = 0;
+    stick.addEventListener('pointerdown', function (e) { id = e.pointerId; var r = stick.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; stick.setPointerCapture(id); move(e); });
+    stick.addEventListener('pointermove', function (e) { if (e.pointerId === id) move(e); });
+    stick.addEventListener('pointerup', function () { id = null; knob.style.transform = ''; W && W.setJoystick(0, 0, false); });
+    function move(e) { var dx = e.clientX - cx, dy = e.clientY - cy, d = Math.hypot(dx, dy), m = 46, k = Math.min(1, d / m); dx = dx / (d || 1) * Math.min(d, m); dy = dy / (d || 1) * Math.min(d, m); knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; W && W.setJoystick(dx / m, -dy / m, k > 0.95); }
+    var b = function (txt, fn, cls) { return h('button', { class: 't-btn ' + (cls || ''), onpointerdown: function (e) { e.preventDefault(); fn(); } }, txt); };
+    H.use = b('Use', function () { W && W.interact(); }, 'use'); H.use.disabled = true;
+    hud.append(stick, h('div', { class: 't-btns' }, b('Jump', function () { W && W.jump(); }), b('Roll', function () { W && W.roll(); }), H.use, b('Target', function () { W && W.cycleTarget(); }, 'tg')));
+    hud.classList.add('touch');
+  }
+
+  /* ───────────── the novice's path ───────────── */
+  var tutorial = (function () {
+    var STEPS = [
+      { id: 'guide', title: 'Find Brother Ilo', text: phone ? 'Walk with your left thumb to the monk in red, then press Use.' : 'Walk (W A S D) to the monk in red, then press E to talk.', line: 'You fell a long way. Most do not wake. Walk with me: first, know your own body.' },
+      { id: 'status', title: 'Know your body', text: phone ? 'Open ✦ Status. Your mass, your energy, your mana: everything you do is measured.' : 'Press C. Your mass, your energy, your mana: everything you do is measured.', line: 'Open your status and look at what you are made of. Every spell is checked against it.' },
+      { id: 'jump', title: 'Feel the ground', text: phone ? 'Press Jump. Watch your potential energy rise and fall.' : 'Press Space to jump. Watch PE rise and fall at the bottom of the screen.', line: 'Jump. The planet pulls at 9.81 metres per second, every second. Fall too far and it will break you.' },
+      { id: 'lift', title: 'The lifting stones', text: phone ? 'Walk to the stones by the eastern wall and press Use.' : 'Walk to the stones by the eastern wall, press E, then time the ring.', line: 'Lift a stone. Fifty kilograms, then two hundred, then more. Your soul can add what your body cannot.' },
+      { id: 'train', title: 'The training ground', text: phone ? 'At the dummies south of the well, press Use, then cast (1–6) five times.' : 'At the dummies south of the well, press E, then cast (1–6) at them five times.', line: 'Casting is aiming energy. Practise on the dummies until your hands know it.' },
+      { id: 'spar', title: 'The Sparring Hall', text: phone ? 'Talk to a monk at the hall to the south-east. Press Roll when they gather power.' : 'Talk to a monk at the south-east hall. Q or right-click rolls you out of harm.', line: 'Now a monk who strikes back. When they gather themselves, roll away or break their focus.' },
+      { id: 'guild', title: 'The Adventurers’ Guild', text: phone ? 'Go to the gold-bannered hall to the north-east and press Use at its door.' : 'Go to the gold-bannered hall to the north-east and press E at its door.', line: 'The Guild is every adventurer’s hearth: who is here, what is wanted, who will duel. Its strategist teaches habits.' },
+      { id: 'hunt', title: 'Into the forest', text: phone ? 'Leave by the great stair to the east. Tap a beast to target it, then cast.' : 'Leave by the great stair to the east. Tab targets a beast; cast with 1–6.', line: 'The stair east leads down into the forest. The beasts there are real. So is the fall from the stair.' }
+    ];
+    function k() { return SYS.kit(me()); }
+    function cur() { return Math.min(STEPS.length, k().tut || 0); }
+    function show() {
+      if (!H.tut) return;
+      var i = cur(); if (i >= STEPS.length || isOwner() || k().tutSkip) { H.tut.hidden = true; return; }
+      var s = STEPS[i];
+      H.tut.hidden = false; H.tut.innerHTML = '';
+      H.tut.append(h('small', null, 'The novice’s path · ' + (i + 1) + ' of ' + STEPS.length), h('b', null, s.title), h('p', null, s.text),
+        h('button', { class: 'linkish', onclick: function () { skip(); } }, 'skip the path'));
+    }
+    async function advance() { var i = cur(); await call('prefs', { tut: i + 1 }, true); show(); if (cur() >= STEPS.length) banner('The novice’s path', 'You are on your own now. Elysium is yours to walk.', 'win'); }
+    function did(id) { var i = cur(); if (i < STEPS.length && STEPS[i].id === id && !isOwner()) advance(); }
+    async function skip() { await call('prefs', { tut: 99 }, true); show(); }
+    return { show: show, did: did, skip: skip, step: cur, line: function (i) { return (STEPS[Math.min(i, STEPS.length - 1)] || {}).line || 'Walk well.'; }, done: function () { return cur() >= STEPS.length; }, restart: async function () { /* the server only lets the path move forward */ toast('The path is walked once. Its lessons stay in Help.'); } };
+  })();
+
+  // keys that work even while a panel or conversation holds the world still
+  addEventListener('keydown', function (e) {
+    if (!W || !hud || hud.hidden) return;
+    var t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+    var open = panel && !panel.hidden;
+    if (e.code === 'Escape') { if (open) { closePanel(); e.preventDefault(); } else if (!H.dialog.hidden) closeDialog(); return; }
+    if (typing || !open) return;
+    if ((e.code === 'KeyC' || e.code === 'KeyI') && panel.dataset.v === 'status') closePanel();
+    else if (e.code === 'KeyM' && panel.dataset.v === 'map') closePanel();
+  });
+  X.world3d = { flyover: flyover, start: start, openStatus: openStatus, openMap: openMap, openGuild: openGuild, get W() { return W; }, stop: function () { if (room) room.leave(); room = null; if (W) { W.dispose(); W = null; } if (hud) hud.hidden = true; document.documentElement.classList.remove('in-world', 'flying'); } };
+})();

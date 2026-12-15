@@ -105,6 +105,16 @@
     this.remove = async function (id) { var q = await sb.from('posts').delete().eq('id', id); err(q.error); };
     this.gift = async function (target, gift) { var q = await sb.rpc('elysium_gift', { target: target, gift: gift }); err(q.error); };
     this.token = async function () { var r = await sb.auth.getSession(); return r.data.session && r.data.session.access_token; };
+    this.worldRoom = function (me, cb) { // everyone walking the world: who is here (presence), where they are and what they say (broadcast)
+      var ch = sb.channel('elysium-world', { config: { presence: { key: me.id }, broadcast: { self: false } } });
+      var ident = { id: me.id, alias: me.alias, species: me.species, level: me.level, look: lookOf(me), affinity: me.affinity };
+      ch.on('presence', { event: 'sync' }, function () { var st = ch.presenceState(), list = []; for (var k in st) if (st[k].length) list.push(st[k][st[k].length - 1]); cb.onSync(list); });
+      ch.on('broadcast', { event: 'pos' }, function (m) { cb.onPos(m.payload); });
+      ch.on('broadcast', { event: 'say' }, function (m) { cb.onSay(m.payload); });
+      ch.subscribe(function (status) { if (status === 'SUBSCRIBED') ch.track(ident); });
+      return { pos: function (p) { ch.send({ type: 'broadcast', event: 'pos', payload: Object.assign({ id: me.id, alias: me.alias, species: me.species, level: me.level, look: ident.look }, p) }); },
+        say: function (t) { var m = { id: me.id, alias: me.alias, text: t }; ch.send({ type: 'broadcast', event: 'say', payload: m }); cb.onSay(m); }, leave: function () { sb.removeChannel(ch); } };
+    };
     this.room = function (me, cb) { // live presence + chat over Supabase Realtime; nothing is stored
       var ch = sb.channel('elysium-common-room', { config: { presence: { key: me.id }, broadcast: { self: true } } });
       var info = function (p) { return { id: me.id, alias: me.alias, affinity: me.affinity, species: me.species, level: me.level, look: lookOf(me), pet: (me.kit && me.kit.tamed || [])[0] || null, x: p.x, y: p.y }; };
@@ -176,6 +186,13 @@
       var cs = chars(), i = cs.findIndex(function (c) { return c.id === target; }); if (i < 0) throw new Error('No such soul.');
       var k = SYS.kit(cs[i]); if (gift === 'eden') k.gifts.eden = true; else k.gifts.godly = (k.gifts.godly || 0) + 1; store('chars', cs);
     };
+    this.worldRoom = function (me, cb) { // offline: other tabs of this browser walk the same world
+      var bc = 'BroadcastChannel' in window ? new BroadcastChannel('ely-world') : null, ident = { id: me.id, alias: me.alias, species: me.species, level: me.level, look: lookOf(me) };
+      if (bc) bc.onmessage = function (e) { var d = e.data || {}; if (d.t === 'pos') cb.onPos(d.p); else if (d.t === 'say') cb.onSay(d.m); };
+      cb.onSync([ident]);
+      return { pos: function (p) { if (bc) bc.postMessage({ t: 'pos', p: Object.assign({}, ident, p) }); },
+        say: function (t) { var m = { id: me.id, alias: me.alias, text: t }; cb.onSay(m); if (bc) bc.postMessage({ t: 'say', m: m }); }, leave: function () { if (bc) bc.close(); } };
+    };
     this.room = function (me, cb) { // offline: other tabs of this browser share the room
       var bc = 'BroadcastChannel' in window ? new BroadcastChannel('ely-room') : null, peers = {};
       var info = function (p) { return { id: me.id, alias: me.alias, affinity: me.affinity, species: me.species, level: me.level, look: lookOf(me), pet: (me.kit && me.kit.tamed || [])[0] || null, x: p.x, y: p.y }; }, mine = info(cb.pos);
@@ -219,6 +236,7 @@
     return s;
   }
   function portrait(c, size, o) {
+    if (window.ELY_PORTRAIT3D && !c.monster) { var im = window.ELY_PORTRAIT3D(c, size); if (im) { var w = h('span', { class: 'pt p3d' + (isOwner(c.alias) ? ' sov' : '') + (o && o.round ? ' round' : ''), style: { width: size + 'px', height: (o && o.round ? size : Math.round(size * 1.2)) + 'px' } }); w.append(im); return w; } }
     var s = h('span', { class: 'pt' + (isOwner(c.alias) ? ' sov' : '') + (c.monster ? ' mon ' + c.monster : '') + (o && o.round ? ' round' : '') });
     s.innerHTML = c.monster ? monsterSvg(c, size) : LOOK.svg(lookOf(c), c.species, Object.assign({ size: size, alias: c.alias }, o || {}));
     return s;
@@ -233,7 +251,7 @@
   var busy = false;
   async function act(action, args) {
     if (busy) return null; busy = true;
-    try { var r = await realm.act(me, action, args || {}); me = guard(r.me); return r.res || {}; }
+    try { var r = await realm.act(me, action, args || {}); me = guard(r.me); var W3 = window.ELY_UI && window.ELY_UI.world3d; if (W3 && W3.W) W3.W.setMe(me); return r.res || {}; }
     catch (x) { toast(x.message, 'bad'); return null; }
     finally { busy = false; }
   }
@@ -549,15 +567,15 @@
           h('div', { class: 'skx' }, s.p ? chip('power ' + Math.round(s.p)) : null, chip(s.soul ? 'soul ' + Math.round(s.soul * 100) + '%' : (s.mp || 0) + ' mp'), (s.fx || []).map(function (f) { return chip(f, 'fx'); })));
       })));
   }
-  function wardrobe() {
+  function wardrobe(atTailor) {
     var k = SYS.kit(me), state = { look: JSON.parse(JSON.stringify(lookOf(me))), species: me.species }, dirty = false;
-    var savebtn = h('button', { class: 'btn big', onclick: async function () { if (await act('prefs', { look: state.look })) { toast('Saved.'); setWho(); } } }, 'Save look');
-    var le = lookEditor(state, { owned: k.wardrobe, mats: k.mats, onchange: function () { dirty = true; }, craft: function (o) {
+    var savebtn = h('button', { class: 'btn big', onclick: async function () { if (await act('prefs', { look: state.look })) { toast('Saved. Your body will show it next time you wake at a well.'); setWho(); } } }, 'Save look');
+    var le = lookEditor(state, { owned: k.wardrobe, mats: k.mats, onchange: function () { dirty = true; }, craft: atTailor === false ? null : function (o) {
       var have = Object.keys(o.cost).every(function (m) { return (k.mats[m] || 0) >= o.cost[m]; });
       if (!have) { toast('Needs ' + Object.keys(o.cost).map(function (m) { return o.cost[m] + ' ' + m; }).join(', ') + '.', 'bad'); return false; }
-      act('craft', { id: o.id }).then(function (r) { if (r) { toast('Crafted: ' + o.name); if (tab === 'city') show('city', 'tailor'); else show('sheet'); } });
+      act('craft', { id: o.id }).then(function (r) { if (r) { toast('Crafted: ' + o.name); if (window.ELY_UI.world3d) window.ELY_UI.world3d.openStatus('look', true); else show('sheet'); } });
       return false; } });
-    return h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Wardrobe'), savebtn), le.el);
+    return h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Look'), savebtn), atTailor === false ? h('p', { class: 'note' }, 'New outfits are crafted at the Tailor in the City.') : null, le.el);
   }
   function sheet() {
     if (isOwner(me.alias)) return overview();
@@ -587,7 +605,8 @@
       }));
   }
   /* ───────────── spell forge: describe it, then the physics decides ───────────── */
-  var forgeDraft = null;
+  var forgeDraft = null, PROOFS = {};
+  fetch((CFG.home || '/') + 'assets/data/proofs.json?t=' + Math.floor(Date.now() / 600000)).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { PROOFS = j || {}; }).catch(function () {});
   function fnum(x) { if (x == null || !isFinite(x)) return ''; var a = Math.abs(x); return a !== 0 && (a < 1e-3 || a >= 1e7) ? x.toExponential(3).replace(/\.?0+e/, 'e') : String(+x.toPrecision(4)); }
   function forgeView() {
     var k = SYS.kit(me), slots = SYS.slots(me), mine = SYS.schoolsOf(me), owner = isOwner(me.alias);
@@ -641,10 +660,10 @@
         h('label', null, 'Name', name), h('label', null, 'The spell', text),
         h('div', { class: 'row' }, h('button', { class: 'btn', onclick: read }, 'Read my description'), h('span', { class: 'note' }, CFG.ai ? 'read by a model, checked by physics' : 'read by the rules, checked by physics')),
         recBox, verdict),
-      k.forged.length ? h('section', { class: 'card' }, h('h3', null, 'Bound spells'), h('ul', { class: 'skl' }, k.forged.map(function (f, i) {
-        var mm = f.recipe && PHYS.MECH[f.recipe.mech];
+      k.forged.length ? h('section', { class: 'card' }, h('h3', null, 'Bound spells'), h('p', { class: 'note' }, 'Each bound spell is also proved lawful in Lean, a proof checker, within a couple of hours: energy within your soul’s cast, slower than light, above absolute zero, within reach.'), h('ul', { class: 'skl' }, k.forged.map(function (f, i) {
+        var mm = f.recipe && PHYS.MECH[f.recipe.mech], lf = PHYS.leanForm(f), pr = lf && PROOFS[lf.key];
         return h('li', { style: { '--c': (SCH[f.school] || {}).c } }, h('div', { class: 'skn' }, h('b', null, f.name), h('small', null, f.text)),
-          h('div', { class: 'skx' }, chip(mm ? mm.name : (f.form || {}).effect || 'spell'), f.joules != null ? chip(PHYS.fmtJ(f.joules)) : null, f.p ? chip('power ' + f.p) : null, chip(f.soul ? Math.round(f.soul * 100) + '% life' : f.mp + ' mp')),
+          h('div', { class: 'skx' }, lf ? h('span', { class: 'chip ' + (pr ? (pr.ok ? 'ok' : 'st warn') : ''), title: lf.statement }, pr ? (pr.ok ? '✓ proved in Lean' : '✗ Lean refused') : 'awaiting proof') : null, chip(mm ? mm.name : (f.form || {}).effect || 'spell'), f.joules != null ? chip(PHYS.fmtJ(f.joules)) : null, f.p ? chip('power ' + f.p) : null, chip(f.soul ? Math.round(f.soul * 100) + '% life' : f.mp + ' mp')),
           h('button', { class: 'mini del', onclick: async function (e) { if (!confirmStep(e.currentTarget)) return; if (await act('unbind', { i: i })) show('magic'); } }, 'unbind'));
       }))) : null);
   }
@@ -1427,6 +1446,7 @@
 
   /* ───────────── shell ───────────── */
   async function show(t, arg) {
+    if (window.ELY_UI.show && me && !me.pending) return window.ELY_UI.show(t, arg);
     if (roomOff) roomOff();
     tab = t;
     var nav = h('nav', { class: 'ely-tabs' }, [['sheet', 'Character'], ['magic', 'Magic'], ['style', 'Style'], ['map', 'Map'], ['room', 'Common room'], ['arena', 'Arena'], ['guild', 'Guild'], ['roster', 'Roster'], ['codex', 'Codex']].filter(function (x) { return !isOwner(me.alias) || (x[0] !== 'magic' && x[0] !== 'style'); }).map(function (x) {
@@ -1453,11 +1473,23 @@
   async function render() {
     setWho();
     if (roomOff) roomOff();
-    atGate(!me);
-    if (!me) return mount(gate('arrive'));
-    if (me.pending) return mount(pendingCreate());
-    show(tab);
+    var W3 = window.ELY_UI.world3d;
+    document.documentElement.classList.toggle('at-gate', !me || !!me.pending);
+    if (!me) { mount(gate('arrive')); if (W3) W3.flyover().catch(noWorld); return; }
+    if (me.pending) { mount(pendingCreate()); if (W3) W3.flyover().catch(noWorld); return; }
+    if (!W3) return show(tab);
+    app.innerHTML = '';
+    try { await W3.start(); } catch (e) { console.error(e); noWorld(e); document.documentElement.classList.remove('in-world'); show(tab); }
   }
+  function noWorld(e) { toast('Your device could not open the world (' + (e && e.message || 'no WebGL') + ').', 'bad'); }
+
+  /* what the 3D shell (elysium-shell.js) borrows from here */
+  window.ELY_UI = { h: h, chip: chip, bar: bar, fmt: fmt, toast: toast, portrait: portrait, guard: guard, SFX: SFX,
+    me: function () { return me; }, setMe: function (m) { me = guard(m); }, realm: function () { return realm; }, world: function () { return world; }, sub: function () { return sub; },
+    signOut: async function () { await realm.signOut(); me = null; tab = 'sheet'; render(); },
+    giftSelect: function (c) { return sel([{ v: '', t: 'gift…' }, { v: 'godly', t: 'a godly gift' }, { v: 'eden', t: 'Blessing of Eden' }], '', async function (v) { if (!v) return; try { await realm.gift(c.id, v); toast('Gift given to ' + c.alias + '.'); } catch (x) { toast(x.message, 'bad'); } }); },
+    views: { overview: function () { return overview(); }, skillsView: function () { return skillsView(); }, treesView: function () { return treesView(); }, forgeView: function () { return forgeView(); },
+      styleView: function () { return styleView(); }, wardrobe: function (t) { return wardrobe(t); }, bountyCard: function () { return bountyCard(); }, roster: function () { return roster(); }, guild: function (id) { return guild(id); } } };
 
   /* landing after falling through the home page */
   try {
@@ -1493,10 +1525,11 @@
     }
   } catch (e) {}
 
-  (async function () {
+  async function boot() {
     try { world = await realm.world(); } catch (e) {}
     setRealm();
     try { me = await realm.session(); } catch (e) { me = null; }
     render();
-  })();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
 })();

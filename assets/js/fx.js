@@ -164,6 +164,7 @@
 
   window.FX = { burst: burst, shake: shake };
   if (reduce) return;
+  if (document.body.classList.contains('elysium')) return; // Elysium has its own world: no sparks, no fireworks, no black holes
 
   /* ── click anywhere → explosion ── */
   var skipSel = 'input, textarea, select, label, button, .fb, #prompt';
