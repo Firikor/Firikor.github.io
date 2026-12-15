@@ -14,6 +14,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@18d6270053a3aa5fba
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@18d6270053a3aa5fba6d4dba04c0afc31fe4a7fa/assets/js/elysium-content.js";
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@18d6270053a3aa5fba6d4dba04c0afc31fe4a7fa/assets/js/elysium-sys.js";
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@18d6270053a3aa5fba6d4dba04c0afc31fe4a7fa/assets/js/elysium-phys.js";
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@18d6270053a3aa5fba6d4dba04c0afc31fe4a7fa/assets/js/elysium-items.js"; // arms and the smithy: load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@18d6270053a3aa5fba6d4dba04c0afc31fe4a7fa/assets/js/elysium-act.js";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 

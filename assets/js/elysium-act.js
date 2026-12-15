@@ -4,6 +4,7 @@
 (function (root) {
   'use strict';
   var D = root.ELY_DATA, SYS = root.ELY_SYS, PHYS = root.ELY_PHYS;
+  var ITEMS = function () { return root.ELY_ITEMS; }; // arms and the smithy (elysium-items.js), looked up when used
   var SCH = D.schools;
   var clamp = function (x, a, b) { return Math.max(a, Math.min(b, x)); };
   var isOwner = SYS.isOwner;
@@ -19,7 +20,7 @@
   var ALIAS_RE = /^[A-Za-z0-9][A-Za-z0-9 _.\-]{1,23}$/;
 
   /* seconds you must wait between actions of a kind (the browser's own waits are a little longer) */
-  var COOL = { hunt: 9, train: 5, lift: 4, explore: 6, spar: 5, duel: 5, storm: 3, forge: 3, judge: 2, engage: 1.5, scout: 2, discover: 0.8 };
+  var COOL = { hunt: 9, train: 5, lift: 4, explore: 6, spar: 5, duel: 5, storm: 3, forge: 3, smith: 1.5, judge: 2, engage: 1.5, scout: 2, discover: 0.8 };
   var SCOUT_MS = 15 * 60e3, ENC_MS = 10 * 60e3;
   var GEO = function () { var g = root.ELY_GEO; if (!g) fail('The world has not loaded.'); return g; };
   var LOSS_REST = 30;
@@ -119,6 +120,7 @@
     SYS.tally(c, out);
     var lost = out.result === 'lose';
     if (!lost) c.manicules = (c.manicules || 0) + Math.round(4 + mon.level * 1.2);
+    if (!lost && !owner) dropFrom(c, mon, rnd, r);
     if (lost) { k.cd = k.cd || {}; k.cd.rest = now + LOSS_REST * 1000; }
     c.last_venture = new Date(now).toISOString();
     return { mon: mon, terrain: terrain, out: strip(out), r: r, before: before };
@@ -127,10 +129,12 @@
   function checkFight(c, e, casts, dur, pet) {
     var sks = SYS.skills(c), byId = {}; sks.forEach(function (s) { byId[s.id] = s; });
     var st = SYS.stats(c), owner = isOwner(c), foe = e.foe, foeHp = foe.st ? foe.st.hp : SYS.stats(foe).hp;
-    var gcd = SYS.RT.gcdMs(st.agi), mp = st.mp, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city';
+    var gcd = SYS.RT.gcdMs(st.agi), mp = st.mp, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city', blows = {};
     casts.forEach(function (x) {
       var s = byId[x && x.s];
       if (!s && x && x.r) { var ck = PHYS.check(c, x.r, ''); if (!ck.ok) fail('An improvised spell in that fight breaks the laws: ' + ck.why[0]); s = PHYS.toSpell('Improvised', '', ck); s.id = 'imp'; s.improv = true; }
+      // a blow with a forged weapon: its power and swing time are recomputed here from the weapon's recipe and your body
+      if (!s && x && x.w != null) { s = ITEMS() && ITEMS().strike(c, String(x.w)); if (!s) fail('A blow in that fight came from a weapon you do not have.'); blows[s.item] = (blows[s.item] || 0) + 1; }
       if (!s) fail('A cast in that fight is not one of your skills.');
       var t = +x.t; if (!(t >= 0) || t > dur + 1000) fail('That fight’s timings do not add up.');
       if (last !== null) {
@@ -144,8 +148,18 @@
     });
     var k = SYS.kit(c);
     if (pet && k.tamed.length && k.petOn) { var pp = SYS.petOf(c, k.tamed[Math.min(k.pet || 0, k.tamed.length - 1)]); if (pp) dmg += Math.floor(dur / 2000) * SYS.expectedHit(c, { p: pp.p, phys: 1, school: pp.school, fx: [] }, foe, { terrain: terrain }); }
-    return { dmg: dmg, best: best, used: used, schoolUse: schoolUse, foeHp: foeHp };
+    return { dmg: dmg, best: best, used: used, schoolUse: schoolUse, foeHp: foeHp, blows: blows };
   }
+  /* beasts leave something for the smithy */
+  function dropFrom(c, mon, rnd, r) {
+    var dr = ITEMS() && ITEMS().drop(mon, rnd); if (!dr) return;
+    var k = SYS.kit(c); k.mats[dr.mat] = (k.mats[dr.mat] || 0) + dr.n; if (r) r.drop = dr;
+  }
+  /* every blow wears the weapon that struck it */
+  function wearFrom(c, blows) {
+    Object.keys(blows || {}).forEach(function (id) { var it = ITEMS() && ITEMS().item(c, id); if (it) it.wear = (it.wear || 0) + blows[id]; });
+  }
+  function smith() { var I = ITEMS(); if (!I) fail('The smithy is cold.'); return I; }
   function habitSlots(c) { return isOwner(c) ? 12 : Math.min(12, 4 + Math.floor(c.level / 10)); }
   function refreshTitles(c, roster) {
     if (isOwner(c)) return;
@@ -234,6 +248,12 @@
         if (owner) fail('Gods do not drill.');
         cool(c, 'train', now);
         var acc0 = a.shots != null ? (a.shots >= 3 ? clamp((a.hits | 0) / Math.max(1, a.shots | 0), 0, 1) : fail('Cast at the dummies at least three times.')) : clamp(+a.acc || 0, 0, 1);
+        if (String(a.skill) === 'arms') { // a weapon drill: the skill of arms, whatever you hold
+          var sw = ITEMS() && ITEMS().strike(c); if (!sw) fail('Hold a weapon first.');
+          var upsA = SYS.skillXp(c, 'arms', SYS.skNeed((k.sk.arms || { lv: 1 }).lv) * 0.55 * acc0); k.trained++; SYS.bountyTick(c, 'train');
+          var gxA = SYS.addXp(c, SYS.needAt(c.level) * 0.05 * acc0 * (1 + SYS.titleBuff(c, 'allXp')));
+          res = { skill: sw.name, skillUps: upsA, lv: k.sk.arms.lv, xp: gxA.gained, capped: gxA.capped }; break;
+        }
         var tr = SYS.train(c, String(a.skill || ''), acc0); if (!tr) fail('No such skill.');
         res = tr; break;
       }
@@ -291,19 +311,21 @@
         var chk = checkFight(c, e, casts, dur, !!a.pet);
         if ((result === 'win' || result === 'tamed') && !owner && chk.dmg < chk.foeHp * 0.8) fail('That fight does not add up: your casts could not have done ' + Math.round(chk.foeHp) + ' damage.');
         k.enc = null;
+        if (!owner) wearFrom(c, chk.blows);
         var out2 = { result: result, A: { used: chk.used, schoolUse: chk.schoolUse, prof: k.prof } }, r3 = { xp: 0 };
         if (result === 'tamed') { k.prof.tame = (k.prof.tame || 0) + 1; if (e.foe.monster === 'boss' || rnd() > 0.3 + k.prof.tame * 0.02 + 0.15) { out2.result = result = 'win'; res.tameFailed = true; } }
         var stt = SYS.stats(c);
         if (e.kind === 'hunt') {
           r3 = owner ? { xp: 0 } : SYS.afterHunt(c, out2, e.foe);
           if (result !== 'lose' && result !== 'flee') c.manicules = (c.manicules || 0) + Math.round(4 + e.foe.level * 1.2);
+          if (result === 'win' && !owner) dropFrom(c, e.foe, rnd, r3);
           c.last_venture = new Date(now).toISOString();
         } else if (e.kind === 'spar') {
           if (!owner) { masteryFrom(c, out2); Object.keys(chk.used).forEach(function (id) { SYS.skillXp(c, id, chk.used[id] * SYS.skNeed((k.sk[id] || { lv: 1 }).lv) / 14); }); if (result === 'win') { r3 = SYS.addXp(c, SYS.needAt(c.level) * .04); r3.xp = r3.gained; k.sparWins = (k.sparWins || 0) + 1; } }
         } else if (e.kind === 'duel') {
           var gn = result === 'win' ? 30 + Math.min(e.foe.level, 998) * 5 : 8; if (!owner) { SYS.addXp(c, gn); masteryFrom(c, out2); } r3 = { xp: gn };
           c.wins = (c.wins || 0) + (result === 'win' ? 1 : 0); c.losses = (c.losses || 0) + (result === 'win' ? 0 : 1);
-        } else if (e.kind === 'storm') { k.stormSeen = world.count; if (result === 'win') SYS.stormSurvived(c); }
+        } else if (e.kind === 'storm') { k.stormSeen = world.count; if (result === 'win') { SYS.stormSurvived(c); dropFrom(c, e.foe, rnd, r3); } }
         var d2 = k.dmg = k.dmg || { dealt: 0, taken: 0, best: 0 };
         d2.dealt += Math.round(Math.min(chk.dmg, chk.foeHp)); d2.taken += Math.round(clamp(+a.taken || 0, 0, stt.hp * 3)); d2.best = Math.max(d2.best, Math.round(chk.best));
         if (result === 'lose') { k.cd = k.cd || {}; k.cd.rest = now + LOSS_REST * 1000; }
@@ -322,6 +344,7 @@
           k.caches[pl.id] = now;
           var zd2 = D.region.zones.filter(function (z) { return z.id === pl.zone; })[0], fam2 = D.families[(zd2.monsters.filter(function (m) { return m.type === 'normal'; })[0] || {}).name] || 'wolves';
           var mat = D.materials[fam2], nn = 2 + Math.floor(rnd() * 3); k.mats[mat] = (k.mats[mat] || 0) + nn; res.mat = mat; res.n = nn;
+          var ff = ITEMS() && ITEMS().cacheFind(pl.zone, rnd); if (ff) { k.mats[ff.mat] = (k.mats[ff.mat] || 0) + ff.n; res.forge = ff; }
           SYS.bountyTick(c, 'explore');
         }
         if (first) {
@@ -364,6 +387,48 @@
         var sk = {}; Object.keys(k.sk).forEach(function (id) { var m = /^f:(\d+)$/.exec(id); if (!m) { sk[id] = k.sk[id]; return; } var n = +m[1]; if (n < i) sk[id] = k.sk[id]; else if (n > i) sk['f:' + (n - 1)] = k.sk[id]; });
         k.sk = sk; break;
       }
+      /* ───── the smithy: forge, equip, scrap, repair. The recipe is all the client sends; every number is recomputed here. ───── */
+      case 'forge': {
+        var IT = smith(), cr = IT.clean(a.recipe); if (!cr.ok) fail(cr.why);
+        var fph = IT.physics(c, cr.recipe); if (!fph.ok) fail(fph.why[0]);
+        if (k.items.length >= IT.CAP) fail('You can carry ' + IT.CAP + ' pieces. Scrap one first.');
+        var cst = IT.cost(cr.recipe), buy = 0, bought = {};
+        if (!owner) {
+          Object.keys(cst.mats).forEach(function (m) {
+            var short = cst.mats[m] - (k.mats[m] || 0); if (short <= 0) return;
+            if (!a.buy || !IT.MAT[m].price) fail('Needs ' + cst.mats[m] + ' kg of ' + IT.MAT[m].name.toLowerCase() + '; you have ' + (k.mats[m] || 0) + '.');
+            bought[m] = short; buy += short * IT.MAT[m].price;
+          });
+          var total = cst.fee + buy; if ((c.manicules || 0) < total) fail('That costs ' + total + ' manicules; you have ' + (c.manicules || 0) + '.');
+        }
+        cool(c, 'smith', now);
+        if (!owner) { Object.keys(cst.mats).forEach(function (m) { k.mats[m] = (k.mats[m] || 0) + (bought[m] || 0) - cst.mats[m]; }); c.manicules -= total; res.paid = total; res.bought = bought; }
+        k.itemN = (k.itemN || 0) + 1;
+        var nit = Object.assign({ id: 'i' + k.itemN.toString(36), at: now, wear: 0 }, cr.recipe);
+        k.items.push(nit); k.smithed = (k.smithed || 0) + 1; res.item = nit; break;
+      }
+      case 'equip': {
+        var IE = smith(), ie = IE.item(c, String(a.id || '')); if (!ie) fail('You do not have that.');
+        var eph = IE.physics(c, ie); if (!eph.ok) fail(eph.why[0]);
+        if (IE.FORMS[ie.form].off) { var mh = IE.equipped(c, 'main'); if (mh && IE.two(mh)) fail('Both your hands are on the ' + mh.name + '.'); k.eq.off = ie.id; }
+        else { k.eq.main = ie.id; if (IE.two(ie)) k.eq.off = null; }
+        res.equipped = ie.id; break;
+      }
+      case 'unequip': k.eq[a.slot === 'off' ? 'off' : 'main'] = null; break;
+      case 'scrap': {
+        var IS = smith(), is = IS.item(c, String(a.id || '')); if (!is) fail('You do not have that.');
+        var back = {}, sc0 = IS.cost(is);
+        Object.keys(sc0.mats).forEach(function (m) { var n = Math.ceil(sc0.mats[m] / 2); if (n > 0) { back[m] = n; k.mats[m] = (k.mats[m] || 0) + n; } });
+        k.items = k.items.filter(function (x) { return x.id !== is.id; });
+        if (k.eq.main === is.id) k.eq.main = null; if (k.eq.off === is.id) k.eq.off = null;
+        res.back = back; break;
+      }
+      case 'repair': {
+        var IR = smith(), ir = IR.item(c, String(a.id || '')); if (!ir) fail('You do not have that.');
+        if (!ir.wear) fail('It needs no work.');
+        var rc = IR.repairCost(ir); if (!owner && (c.manicules || 0) < rc) fail('Regrinding costs ' + rc + ' manicules; you have ' + (c.manicules || 0) + '.');
+        if (!owner) c.manicules -= rc; ir.wear = 0; res.paid = owner ? 0 : rc; break;
+      }
       case 'titles': refreshTitles(c, ctx.roster); res = { titles: k.titles }; break;
       default: fail('Unknown action.');
     }
@@ -383,7 +448,7 @@
     c.id = id;
     return guard(c);
   }
-  var ACTIONS_WITH_ROSTER = { hunt: 1, spar: 1, duel: 1, storm: 1, lift: 1, titles: 1, resolve: 1 };
+  var ACTIONS_WITH_ROSTER = { hunt: 1, spar: 1, duel: 1, storm: 1, lift: 1, titles: 1, resolve: 1, forge: 1 };
 
   root.ELY_ACT = { run: run, create: create, monkAt: monkAt, habitSlots: habitSlots, guard: guard, newCharacter: newCharacter, schoolSkills: schoolSkills, validPick: validPick, hash: hash, cleanLook: cleanLook,
     OWNER_STATS: OWNER_STATS, OWNER_SKILLS: OWNER_SKILLS, COOL: COOL, ALIAS_RE: ALIAS_RE, ACTIONS_WITH_ROSTER: ACTIONS_WITH_ROSTER };
