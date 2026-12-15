@@ -9,3 +9,9 @@ drop policy if exists "update own character" on public.characters;
 
 -- the AI reader's call log is written by the server only
 revoke insert on public.judge_calls from authenticated;
+
+-- the server function (service role) writes characters, reads the world and logs model calls
+grant select, insert, update on public.characters to service_role;
+grant select on public.world to service_role;
+grant select, insert on public.judge_calls to service_role;
+grant usage on sequence public.judge_calls_id_seq to service_role;
