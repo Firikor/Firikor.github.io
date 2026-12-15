@@ -1339,6 +1339,8 @@ export function createWorld(opt) {
       let to = placeOrXZ; if (typeof to === 'string') { const n = G.PLACE_NODE[to]; to = n ? G.NODES[n] : [G.place(to).x, G.place(to).z]; }
       const a = G.nearestNode(e.pos.x, e.pos.z), b = G.nearestNode(to[0], to[1]);
       e.path = (a === b ? [] : G.route(a, b).map((k) => G.NODES[k])).concat([[to[0] + 1.5, to[1] + 1.5]]);
+      // do not walk back to a junction already behind you
+      while (e.path.length > 1 && Math.hypot(e.path[1][0] - e.pos.x, e.path[1][1] - e.pos.z) < Math.hypot(e.path[1][0] - e.path[0][0], e.path[1][1] - e.path[0][1])) e.path.shift();
     },
     npcAt(id) { const e = npcs.find((x) => x.id === id); return e ? { x: e.pos.x, z: e.pos.z, moving: !!(e.path && e.path.length) } : null; },
     get controls() { return Object.assign({}, CTL); },
