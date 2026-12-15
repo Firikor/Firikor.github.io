@@ -86,7 +86,7 @@
     hud.append(who, h('div', { class: 'h-top' }, H.compass, H.zone, H.target), menu, H.tut, H.prompt, H.cast, H.bar, H.phys, h('div', { class: 'h-talk' }, H.chat, H.say), H.floats, H.banner, H.dialog, H.spell, H.hint);
     setTimeout(function () { if (H.hint) H.hint.classList.add('gone'); }, 9000);
     if (phone) buildTouch();
-    drawHotbar(SYS.skills(m).slice(0, 6));
+    drawHotbar(W && W.hotbar ? W.hotbar : SYS.skills(m).slice(0, 6));
   }
   function drawHotbar(sk) {
     if (!H.bar) return;
@@ -94,7 +94,8 @@
     H.slots = sk.map(function (s, i) {
       var col = (D.schools[s.school] || {}).c || '#ffd98a';
       var el = h('button', { class: 'h-slot', style: { '--c': col }, title: s.name, onclick: function () { W && W.cast(i); } },
-        h('span', { class: 'h-key' }, String(i + 1)), h('b', null, s.name), h('small', null, s.soul ? Math.round(s.soul * 100) + '% life' : (s.mp || 0) + ' mp'), h('i', { class: 'h-cd' }));
+        h('span', { class: 'h-key' }, String(i + 1) + (s.weapon ? ' · R' : '')), h('b', null, s.name), h('small', null, s.weapon ? (s.worn ? 'blunted' : fmtJ(s.joules)) : s.soul ? Math.round(s.soul * 100) + '% life' : (s.mp || 0) + ' mp'), h('i', { class: 'h-cd' }));
+      if (s.weapon) el.classList.add('arms');
       H.bar.append(el); return el;
     });
     if (!isOwner()) H.bar.append(h('button', { class: 'h-slot forge', title: 'Speak a spell of your own (F)', onclick: function () { spellBar(); } }, h('span', { class: 'h-key' }, 'F'), h('b', null, '✧ Your spell'), h('small', null, 'say it')));
@@ -184,7 +185,7 @@
       if (r.result === 'win' || r.result === 'tamed') {
         if (r.result === 'tamed') lines.push('It follows you now.');
         if (r.tameFailed) lines.push('It would not be tamed.');
-        if (rr.xp) lines.push('+' + fmt(rr.xp) + ' xp'); if (rr.mats) lines.push('+' + rr.mats + ' ' + rr.mat); if (rr.ups && rr.ups.length) lines.push(rr.ups.length + ' skill level' + (rr.ups.length > 1 ? 's' : '') + ' up'); if (rr.capped) lines.push('sealed at the bottleneck');
+        if (rr.xp) lines.push('+' + fmt(rr.xp) + ' xp'); if (rr.mats) lines.push('+' + rr.mats + ' ' + rr.mat); if (rr.drop) lines.push('+' + rr.drop.n + ' kg ' + rr.drop.mat); if (rr.ups && rr.ups.length) lines.push(rr.ups.length + ' skill level' + (rr.ups.length > 1 ? 's' : '') + ' up'); if (rr.capped) lines.push('sealed at the bottleneck');
         banner(r.result === 'tamed' ? 'Tamed' : r.kind === 'spar' ? 'You win the bout' : 'Victory', lines.join(' · '), 'win');
         if (r.kind === 'spar') tutorial.did('spar');
         if (r.kind === 'hunt') tutorial.did('hunt');
@@ -208,11 +209,12 @@
       if (r.codex) bits.push('Codex: ' + r.codex);
       if (r.spirit) bits.push(r.spirit.name + ' binds to you');
       if (r.mat) bits.push('+' + r.n + ' ' + r.mat);
+      if (r.forge) bits.push('+' + r.forge.n + ' kg ' + r.forge.mat);
       if (r.deviant) bits.push('your soul turns backwards: deviant');
       if (bits.length) banner(p.name, bits.join(' · '), r.deviant ? 'warn' : '');
       if (p.kind === 'tablet') { var e = D.codex.filter(function (x) { return x.title === p.codex; })[0]; if (e) showDialog(p.name, [e.text], [['Close', closeDialog]]); }
     },
-    enter: function (p) { if (p.kind === 'guild') { tutorial.did('guild'); openGuild('room'); } else if (p.kind === 'library') openStatus('codex'); else if (p.kind === 'tailor') openStatus('look', true); else if (p.kind === 'dojo') talk('dojo'); },
+    enter: function (p) { if (p.kind === 'guild') { tutorial.did('guild'); openGuild('room'); } else if (p.kind === 'library') openStatus('codex'); else if (p.kind === 'tailor') openStatus('look', true); else if (p.kind === 'dojo') talk('dojo'); else if (p.kind === 'smithy') talk('smith'); },
     talk: function (who) { talk(who); },
     lift: function (s) { liftGame(s); },
     'practice-start': function () { startPractice(); },
@@ -247,6 +249,11 @@
         [['Speak a spell', function () { closeDialog(); spellBar(); }], ['Open the full forge', function () { closeDialog(); openStatus('forge'); }, 'ghost'], ['Leave', closeDialog, 'ghost']]);
     } else if (who === 'guild') openGuild('board');
     else if (who === 'library') openStatus('codex');
+    else if (who === 'smith') {
+      if (!window.ELY_ITEMS) return showDialog('Smith Ogan', ['The forge is cold today.']);
+      showDialog('Smith Ogan', ['Tell me the form, the metal and the measure. The rest is arithmetic: what it weighs, how fast your arm can move it, what it lands.', 'I sell oak, bronze, iron and steel. Bone, obsidian, heartwood and stranger things you bring me yourself.'],
+        [['Forge', function () { closeDialog(); openSmith('forge'); }], ['Your arms', function () { closeDialog(); openSmith('gear'); }, 'ghost'], ['Leave', closeDialog, 'ghost']]);
+    }
     else if (who === 'tailor') openStatus('look', true);
     else if (who === 'azarius') {
       var opts = [];
@@ -384,12 +391,13 @@
     tutorial.did('status');
     var k = SYS.kit(me()), owner = isOwner();
     var lockStyle = !k.style && !owner ? 'A strategist must teach you first (Adventurers’ Guild)' : '';
-    var tabs = [['self', 'Self'], ['skills', 'Skills'], ['magic', 'Magic'], ['forge', 'Forge'], ['style', 'Style', lockStyle], ['look', 'Look'], ['codex', 'Codex'], ['settings', 'Settings']]
+    var tabs = [['self', 'Self'], ['skills', 'Skills'], ['gear', 'Gear'], ['magic', 'Magic'], ['forge', 'Forge'], ['style', 'Style', lockStyle], ['look', 'Look'], ['codex', 'Codex'], ['settings', 'Settings']]
       .filter(function (t) { return !owner || ['magic', 'forge', 'style', 'skills'].indexOf(t[0]) < 0; })
       .map(function (t) { t[3] = function () { openStatus(t[0], craftOk); }; return t; });
     var v = statusCur, body;
     if (v === 'self') body = h('div', { class: 'stack' }, bodyCard(), X.views.overview());
     else if (v === 'skills') body = X.views.skillsView();
+    else if (v === 'gear') body = gearView(false);
     else if (v === 'magic') body = X.views.treesView();
     else if (v === 'forge') body = X.views.forgeView();
     else if (v === 'style') body = lockStyle ? h('section', { class: 'card locked-card' }, h('h3', null, 'Style is locked'), h('p', null, 'Habits act for you in a fight whenever you stop acting yourself. Strategist Veyl, outside the Adventurers’ Guild, teaches them to anyone who has won a bout in the Sparring Hall.')) : X.views.styleView();
@@ -438,9 +446,155 @@
   }
   function openHelp() {
     var keys = phone ? [['Left thumb', 'walk (push far to run)'], ['Anywhere else', 'drag to look, tap to target'], ['Jump · Roll · Use', 'the round buttons'], ['✧ Spell', 'speak a spell of your own'], ['Hotbar', 'cast your skills'], ['✦ Status', 'your body, skills, magic, style, look'], ['◈ Map', 'what you have seen']]
-      : [['W A S D', 'walk'], ['Shift', 'run (stamina)'], ['Space', 'jump'], ['Drag the mouse', 'look around (arrow keys turn; L captures the mouse)'], ['Scroll', 'zoom'], ['F', 'speak a spell of your own'], ['1–8', 'cast from your hotbar'], ['Tab or click', 'choose a target'], ['Q or a quick right click', 'roll: a moment where nothing can touch you'], ['T', 'tame a weakened beast'], ['E', 'talk, lift, read, gather, enter'], ['C', 'status sheet'], ['M', 'map'], ['Enter', 'talk to everyone']];
+      : [['W A S D', 'walk'], ['Shift', 'run (stamina)'], ['Space', 'jump'], ['Drag the mouse', 'look around (arrow keys turn; L captures the mouse)'], ['Scroll', 'zoom'], ['F', 'speak a spell of your own'], ['1–8', 'cast from your hotbar'], ['Tab or click', 'choose a target'], ['Q or a quick right click', 'roll: a moment where nothing can touch you'], ['R', 'strike with the weapon in your hand'], ['T', 'tame a weakened beast'], ['E', 'talk, lift, read, gather, enter'], ['C', 'status sheet'], ['M', 'map'], ['Enter', 'talk to everyone']];
     openPanel('help', 'How to move through Elysium', null, null, h('section', { class: 'card' }, h('div', { class: 'kv keys' }, keys.map(function (k) { return [h('span', null, k[0]), h('b', null, k[1])]; }))));
   }
+  /* ───────────── the smithy: forge arms from real materials; every number from the recipe ───────────── */
+  function openSmith(t) {
+    var tabs = [['forge', 'Forge'], ['gear', 'Your arms']].map(function (x) { x[3] = function () { openSmith(x[0]); }; return x; });
+    openPanel('smith', 'The Smithy', tabs, t, t === 'gear' ? gearView(true) : forgeArms());
+  }
+  var armsDraft = null;
+  function len(m) { return m < 0.1 ? (Math.round(m * 10000) / 10) + ' mm' : m < 1 ? (Math.round(m * 1000) / 10) + ' cm' : (Math.round(m * 100) / 100) + ' m'; }
+  function n3(x) { return x >= 100 ? String(Math.round(x)) : x >= 10 ? x.toFixed(1) : x.toFixed(2); }
+  /* the numbers of one weapon in your hands, laid out like the spell forge lays out joules */
+  function armSheet(ph) {
+    var IT = window.ELY_ITEMS, rows = [], by = Object.keys(ph.by).map(function (m) { return IT.kg(ph.by[m]) + ' ' + IT.MAT[m].name.toLowerCase(); }).join(' + ');
+    rows.push(['Mass', IT.kg(ph.m) + (Object.keys(ph.by).length > 1 ? '  (' + by + ')' : '')]);
+    if (ph.mode === 'none') {
+      rows.push(['Areal density', n3(ph.areal) + ' kg/m²  (ρ · thickness)'], ['Takes from a blow', Math.round(ph.guard * 100) + '% of it, from the front']);
+      return rows;
+    }
+    rows.push(['Length', len(ph.length) + (ph.two ? ' · two hands' : ' · one hand')], ['Balance', len(ph.xc) + ' from the hand'], ['Moment of inertia', n3(ph.Ig) + ' kg·m² about the hand']);
+    if (ph.mode === 'swing') rows.push(['The swing', 'I = ' + n3(ph.Is) + ' kg·m² about your shoulder · ω = ' + n3(ph.omega) + ' rad/s · ' + Math.round(ph.tSwing * 1000) + ' ms'], ['Tip speed', n3(ph.vTip) + ' m/s']);
+    else rows.push(['The thrust', n3(ph.mMove) + ' kg moved ' + len(ph.stroke) + ' in ' + Math.round(ph.tSwing * 1000) + ' ms'], ['Point speed', n3(ph.vTip) + ' m/s']);
+    rows.push(['Energy', fmtJ(ph.KE) + (ph.mode === 'swing' ? '  (½Iω²)' : '  (½mv²)') + ' · lands ' + fmtJ(ph.E)],
+      [ph.hit === 'blunt' ? 'Pressure on the face' : ph.hit === 'point' ? 'Pressure at the point' : 'Pressure at the edge', window.ELY_ITEMS.mpa(ph.P) + (ph.Pcapped ? '  (the ' + ph.hit + ' itself yields here)' : '')],
+      ['Reach', n3(ph.reach) + ' m'], ['Stress in a blow', window.ELY_ITEMS.mpa(ph.stress) + ' · ' + (ph.SF >= 1 ? n3(ph.SF) + '× under yield' : 'over yield')],
+      ['Lasts', ph.blows >= 9999 ? 'beyond counting' : ph.blows + ' blows' + (ph.wear ? ' · ' + ph.wear + ' struck' : '')],
+      ['In a fight', 'power ' + ph.p + ' · ' + (Math.round(ph.ms / 10) / 100) + ' s a blow' + (ph.fx.length ? ' · ' + ph.fx.join(', ') : '')]);
+    return rows;
+  }
+  function kvRows(rows) { return h('div', { class: 'kv' }, rows.map(function (r) { return [h('span', null, r[0]), h('b', null, r[1])]; })); }
+  /* a side view drawn to scale from the same parts the rules weigh */
+  function armPicture(rec, ph) {
+    var IT = window.ELY_ITEMS, NS = 'http://www.w3.org/2000/svg', P = IT.parts(rec), W = 620, Hh = 120;
+    var svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + Hh); svg.setAttribute('class', 'armsvg');
+    var el = function (tag, a) { var e = document.createElementNS(NS, tag); for (var k in a) e.setAttribute(k, a[k]); svg.appendChild(e); return e; };
+    if (rec.form === 'shield') {
+      var sc0 = (Hh - 20) / (2 * rec.L); el('circle', { cx: W / 2, cy: Hh / 2, r: rec.L * sc0, fill: IT.MAT[rec.mat].col, stroke: '#e9b65c', 'stroke-width': 1.5 });
+      el('circle', { cx: W / 2, cy: Hh / 2, r: rec.L * sc0 * 0.2, fill: '#6d6c74' });
+      return svg;
+    }
+    var x0 = Math.min.apply(null, P.map(function (p) { return p.x0; })), x1 = Math.max.apply(null, P.map(function (p) { return p.x1; }));
+    var sc = Math.min((W - 40) / (x1 - x0), 420), ox = 20 - x0 * sc, cy = Hh / 2;
+    P.forEach(function (p) {
+      var up = [], dn = [], n = 24;
+      for (var i = 0; i <= n; i++) {
+        var u = i / n, x = p.x0 + u * (p.x1 - p.x0), a = 0, b = 0, r0;
+        if (p.name === 'blade') { r0 = rec.w / 2 * (1 - 0.65 * u) * (u > 0.9 ? (1 - u) / 0.1 : 1); a = r0; b = -r0; }
+        else if (p.name === 'head' && rec.form === 'spear') { r0 = rec.w / 2 * (u < 0.35 ? 0.35 + 0.65 * u / 0.35 : (1 - u) / 0.65); a = r0; b = -r0; }
+        else if (p.name === 'head' && rec.form === 'axe') { a = 0.03; b = -rec.w; }
+        else if (p.name === 'head' && rec.form === 'hammer') { a = rec.t / 2; b = -rec.t / 2; }
+        else if (p.name === 'guard') { a = rec.form === 'dagger' ? 0.04 : 0.08; b = -a; }
+        else { r0 = Math.sqrt(p.area(u) / Math.PI); a = r0; b = -r0; }
+        up.push((ox + x * sc).toFixed(1) + ',' + (cy - a * sc).toFixed(1)); dn.unshift((ox + x * sc).toFixed(1) + ',' + (cy - b * sc).toFixed(1));
+      }
+      el('polygon', { points: up.concat(dn).join(' '), fill: IT.MAT[p.mat].col, stroke: 'rgba(255,217,138,.55)', 'stroke-width': 0.8 });
+    });
+    el('line', { x1: ox, y1: 8, x2: ox, y2: Hh - 8, stroke: '#ffd98a', 'stroke-dasharray': '3 3' });
+    var t = el('text', { x: ox + 4, y: Hh - 6, fill: '#ffd98a', 'font-size': 11 }); t.textContent = 'hand';
+    el('path', { d: 'M' + (ox + ph.xc * sc - 5) + ',' + (Hh - 4) + ' l5,-9 l5,9 z', fill: '#5effc8' });
+    var t2 = el('text', { x: ox + ph.xc * sc + 8, y: Hh - 4, fill: '#5effc8', 'font-size': 11 }); t2.textContent = 'balance';
+    el('line', { x1: W - 20 - 0.1 * sc, y1: 10, x2: W - 20, y2: 10, stroke: '#a196b3', 'stroke-width': 2 });
+    var t3 = el('text', { x: W - 20 - 0.1 * sc, y: 24, fill: '#a196b3', 'font-size': 11 }); t3.textContent = '10 cm';
+    return svg;
+  }
+  function forgeArms() {
+    var IT = window.ELY_ITEMS, m = me(), k = SYS.kit(m), owner = isOwner();
+    var d = armsDraft = armsDraft || { form: 'sword', mat: 'iron', name: '' };
+    function fit() { var p = IT.FORMS[d.form].p; ['L', 'w', 't'].forEach(function (x) { if (!p[x]) { d[x] = 0; return; } if (!(d[x] >= p[x][0] && d[x] <= p[x][1])) d[x] = p[x][2]; }); }
+    fit();
+    var forms = h('div', { class: 'chips' }), mats = h('div', { class: 'chips' }), dims = h('div', { class: 'dims' }), pic = h('div', { class: 'armpic' }), sheet = h('div', { class: 'armsheet' }), foot = h('div', { class: 'armcost' });
+    var name = h('input', { maxlength: 32, placeholder: 'name it (or leave it to the smith)', value: d.name, oninput: function () { d.name = name.value; } });
+    name.addEventListener('keydown', function (e) { e.stopPropagation(); });
+    function drawForms() { forms.innerHTML = ''; IT.FORM_IDS.forEach(function (f) { forms.append(h('button', { type: 'button', class: 'ch' + (f === d.form ? ' on' : ''), title: IT.FORMS[f].note, onclick: function () { d.form = f; fit(); drawForms(); drawDims(); recalc(); } }, IT.FORMS[f].name)); }); }
+    function drawMats() {
+      mats.innerHTML = '';
+      IT.MAT_IDS.forEach(function (id) { var mt = IT.MAT[id], have = k.mats[id] || 0;
+        mats.append(h('button', { type: 'button', class: 'ch mat' + (id === d.mat ? ' on' : '') + (!have && !mt.price && !owner ? ' locked' : ''), title: mt.note + ' ' + mt.rho + ' kg/m³ · yields at ' + mt.yield + ' MPa · Mohs ' + mt.hard + ' · K_IC ' + mt.tough + ' MPa·√m',
+          onclick: function () { d.mat = id; drawMats(); recalc(); } }, h('i', { style: { background: mt.col } }), mt.name, h('small', null, have ? have + ' kg' : mt.price ? mt.price + '/kg' : 'find it'))); });
+    }
+    function drawDims() {
+      dims.innerHTML = ''; var p = IT.FORMS[d.form].p;
+      ['L', 'w', 't'].forEach(function (x) {
+        if (!p[x]) return; var lim = p[x], val = h('b', null, len(d[x]));
+        var r = h('input', { type: 'range', min: lim[0], max: lim[1], step: (lim[1] - lim[0]) / 100, value: d[x], 'aria-label': lim[3] });
+        r.addEventListener('input', function () { d[x] = +r.value; val.textContent = len(d[x]); recalc(); });
+        r.addEventListener('keydown', function (e) { e.stopPropagation(); });
+        dims.append(h('label', { class: 'dim' }, h('span', null, lim[3]), r, val));
+      });
+    }
+    function recalc() {
+      sheet.innerHTML = ''; foot.innerHTML = ''; pic.innerHTML = '';
+      var cr = IT.clean({ form: d.form, mat: d.mat, L: d.L, w: d.w, t: d.t, name: d.name });
+      if (!cr.ok) { sheet.append(h('p', { class: 'refuse' }, cr.why)); return; }
+      var ph = IT.physics(m, cr.recipe);
+      pic.append(armPicture(cr.recipe, ph));
+      sheet.append(kvRows(armSheet(ph)));
+      if (!ph.ok) { sheet.append(h('div', { class: 'refuse' }, ph.why.map(function (w) { return h('p', null, w); }))); return; }
+      var cs = IT.cost(cr.recipe), buy = 0, missing = [], lines = Object.keys(cs.mats).map(function (id) {
+        var need = cs.mats[id], have = k.mats[id] || 0, short = Math.max(0, need - have), mt = IT.MAT[id];
+        if (short && mt.price) buy += short * mt.price; if (short && !mt.price) missing.push(mt.name.toLowerCase());
+        return h('li', null, need + ' kg ' + mt.name.toLowerCase(), h('small', null, short ? (mt.price ? ' · you have ' + have + ', buy ' + short + ' for ' + short * mt.price : ' · you have ' + have + ': find more') : ' · from your stock'));
+      });
+      var total = owner ? 0 : cs.fee + buy, can = owner || (!missing.length && (m.manicules || 0) >= total && k.items.length < IT.CAP);
+      foot.append(h('ul', { class: 'costs' }, lines, h('li', null, 'the smith’s fee', h('small', null, ' · ' + cs.fee + ' manicules'))),
+        h('div', { class: 'row' }, h('b', { class: 'total' }, owner ? 'free for a god' : total + ' manicules'), h('small', { class: 'note' }, 'you have ' + fmt(m.manicules || 0)),
+          h('button', { class: 'btn big', disabled: !can, onclick: async function () {
+            var r = await call('forge', { recipe: cr.recipe, buy: true });
+            if (r && r.item) { banner('Forged', r.item.name + ' · ' + IT.kg(ph.m) + ' · power ' + ph.p, 'win'); armsDraft.name = ''; openSmith('gear'); }
+          } }, k.items.length >= IT.CAP ? 'Your pack is full' : missing.length ? 'Needs ' + missing.join(', ') : 'Forge')));
+    }
+    drawForms(); drawMats(); drawDims(); recalc();
+    return h('div', { class: 'stack smith' },
+      h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Forge'), chip(k.items.length + ' / ' + IT.CAP + ' carried')),
+        h('p', { class: 'note' }, 'Choose a form, a material and its measures. Its mass comes from the volume and the density; how fast you swing it, from your strength against its weight; what it lands, from ½Iω². Heavier is slower and hits harder, until it is more than you can hold.'),
+        h('div', { class: 'fl-row' }, h('span', null, 'Form'), forms), h('div', { class: 'fl-row' }, h('span', null, 'Material'), mats), dims, h('label', { class: 'fl-row' }, h('span', null, 'Name'), name)),
+      h('section', { class: 'card' }, pic, sheet, foot));
+  }
+  /* what you carry, what you hold, and the numbers of each */
+  function gearView(atSmith) {
+    var IT = window.ELY_ITEMS, m = me(), k = SYS.kit(m);
+    if (!IT) return h('section', { class: 'card' }, h('p', { class: 'note' }, 'No arms in this world yet.'));
+    var main = IT.equipped(m, 'main'), off = IT.equipped(m, 'off'), st = IT.strike(m);
+    var refresh = function () { if (atSmith) openSmith('gear'); else openStatus('gear'); };
+    var stock = IT.MAT_IDS.filter(function (id) { return k.mats[id]; });
+    return h('div', { class: 'stack smith' },
+      h('section', { class: 'card' }, h('h3', null, 'In hand'),
+        kvRows([['Main hand', main ? main.name : 'empty'], ['Other hand', off ? off.name + ' · takes ' + Math.round(IT.guardOf(m) * 100) + '% of a blow from the front' : main && IT.two(main) ? 'on the ' + main.name : 'empty']]),
+        st ? h('p', { class: 'note' }, 'Strike with R or the first hotbar slot: power ' + st.p + ', reaches ' + st.reach.toFixed(2) + ' m, lands ' + fmtJ(st.joules) + '. Skill of arms LV ' + st.lv + '.') : h('p', { class: 'note' }, atSmith ? 'Forge something, then take it in hand.' : 'The smithy is on the west side of the City.')),
+      h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Carried'), chip(k.items.length + ' / ' + IT.CAP)),
+        k.items.length ? h('ul', { class: 'gear' }, k.items.map(function (it) {
+          var ph = IT.physics(m, it, it.wear), on = k.eq.main === it.id || k.eq.off === it.id, det = h('div', { class: 'gdet', hidden: true }, armPicture(it, ph), kvRows(armSheet(ph)), ph.ok ? null : h('div', { class: 'refuse' }, ph.why.map(function (w) { return h('p', null, w); })));
+          var slot = IT.FORMS[it.form].off ? 'off' : 'main';
+          return h('li', { class: on ? 'on' : '', style: { '--c': IT.MAT[it.mat].col } },
+            h('div', { class: 'skn' }, h('b', null, it.name), h('small', null, IT.MAT[it.mat].name + ' ' + IT.FORMS[it.form].name.toLowerCase() + ' · ' + IT.kg(ph.m) + (ph.mode === 'none' ? '' : ' · ' + n3(ph.reach) + ' m reach'))),
+            h('div', { class: 'skx' }, ph.mode === 'none' ? chip(Math.round(ph.guard * 100) + '% guard') : [chip('power ' + ph.p), chip(fmtJ(ph.E)), chip((Math.round(ph.ms / 10) / 100) + ' s')], ph.worn ? chip('blunted', 'st warn') : ph.blows < 9999 && it.wear ? chip(it.wear + ' / ' + ph.blows) : null),
+            h('div', { class: 'gbtn' },
+              h('button', { class: 'mini', onclick: function () { det.hidden = !det.hidden; } }, 'numbers'),
+              on ? h('button', { class: 'mini', onclick: async function () { if (await call('unequip', { slot: slot })) refresh(); } }, 'put away')
+                : h('button', { class: 'mini', disabled: !ph.ok, title: ph.ok ? '' : ph.why[0], onclick: async function () { if (await call('equip', { id: it.id })) { refresh(); tutorialArms(); } } }, 'take in hand'),
+              atSmith && it.wear ? h('button', { class: 'mini', onclick: async function () { var r = await call('repair', { id: it.id }); if (r) { toast('Reground for ' + r.paid + ' manicules.'); refresh(); } } }, 'regrind · ' + IT.repairCost(it)) : null,
+              h('button', { class: 'mini del', onclick: async function (e) { var b = e.currentTarget; if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'sure?'; setTimeout(function () { delete b.dataset.armed; b.textContent = 'scrap'; }, 2500); return; } var r = await call('scrap', { id: it.id }); if (r) { toast('Scrapped. Back: ' + (Object.keys(r.back).map(function (x) { return r.back[x] + ' kg ' + x; }).join(', ') || 'nothing')); refresh(); } } }, 'scrap')),
+            det);
+        })) : h('p', { class: 'note' }, 'Nothing yet.')),
+      h('section', { class: 'card' }, h('h3', null, 'Stock'), stock.length ? kvRows(stock.map(function (id) { return [IT.MAT[id].name, k.mats[id] + ' kg']; })) : h('p', { class: 'note' }, 'No stock. Beasts leave bone; caches hold wood, stone and stranger things; the smith sells oak, bronze, iron and steel.'),
+        h('p', { class: 'note' }, IT.MAT_IDS.map(function (id) { var mt = IT.MAT[id]; return mt.name + ': ' + mt.rho + ' kg/m³, ' + mt.yield + ' MPa'; }).join(' · '))));
+  }
+  function tutorialArms() { if (W) { var st = window.ELY_ITEMS.strike(me()); if (st) banner('In hand', st.name + ' · R to strike · reaches ' + st.reach.toFixed(1) + ' m'); } }
+  X.smith = openSmith;
+
   /* the Adventurers' Guild: every hall is the same hub */
   function openGuild(t, arg) {
     var tabs = [['room', 'Common room'], ['board', 'Notice board'], ['ledger', 'Ledger'], ['forum', 'Letters'], ['duels', 'Duels']].map(function (x) { x[3] = function () { openGuild(x[0]); }; return x; });
@@ -575,5 +729,5 @@
     if ((e.code === 'KeyC' || e.code === 'KeyI') && panel.dataset.v === 'status') closePanel();
     else if (e.code === 'KeyM' && panel.dataset.v === 'map') closePanel();
   });
-  X.world3d = { flyover: flyover, start: start, openStatus: openStatus, openMap: openMap, openGuild: openGuild, get W() { return W; }, stop: function () { if (room) room.leave(); room = null; if (W) { W.dispose(); W = null; } if (hud) hud.hidden = true; document.documentElement.classList.remove('in-world', 'flying'); } };
+  X.world3d = { flyover: flyover, start: start, openStatus: openStatus, openSmith: openSmith, openMap: openMap, openGuild: openGuild, get W() { return W; }, stop: function () { if (room) room.leave(); room = null; if (W) { W.dispose(); W = null; } if (hud) hud.hidden = true; document.documentElement.classList.remove('in-world', 'flying'); } };
 })();

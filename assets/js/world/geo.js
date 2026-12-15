@@ -107,6 +107,7 @@ G.CITY_PLACES = [
   { id: 'guild', name: 'Adventurers’ Guild', x: C.x + 48, z: C.z - 48, door: [C.x + 48, C.z - 33], w: 30, d: 22, h: 16, kind: 'guild' },
   { id: 'dojo', name: 'Sparring Hall', x: C.x + 50, z: C.z + 58, door: [C.x + 50, C.z + 44], w: 28, d: 20, h: 13, kind: 'dojo' },
   { id: 'library', name: 'The Library', x: C.x - 45, z: C.z - 40, door: [C.x - 45, C.z - 27], w: 24, d: 18, h: 18, kind: 'library' },
+  { id: 'smithy', name: 'Smithy', x: C.x - 84, z: C.z - 10, door: [C.x - 72, C.z - 10], w: 16, d: 13, h: 9, kind: 'smithy' },
   { id: 'tailor', name: 'Tailor', x: C.x - 46, z: C.z + 50, door: [C.x - 46, C.z + 39], w: 16, d: 14, h: 10, kind: 'tailor' },
   { id: 'training', name: 'Training ground', x: C.x - 4, z: C.z + 72, kind: 'training' },
   { id: 'stones', name: 'Lifting stones', x: C.x + 82, z: C.z + 60, kind: 'stones' },

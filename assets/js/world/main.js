@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import G from './geo.js';
 import * as M from './models.js';
+import * as I3 from './items3d.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -346,6 +347,16 @@ export function createWorld(opt) {
   npc('librarian', 'Archivist', { skin: '#f6cfa6', hair: 'hood', outfit: 'scholar', outCol: '#2b2440', trim: '#c46bff' }, 'Human', G.place('library').door[0], G.place('library').door[1] + 3, 0, 'library');
   npc('tailor', 'Tailor', { skin: '#d39a6a', hair: 'topknot', hairCol: '#2a1810', outfit: 'coat', outCol: '#5e1d24', trim: '#e9b65c' }, 'Human', G.place('tailor').door[0], G.place('tailor').door[1] + 3, 0, 'tailor');
   (D0.monks || []).forEach((m, i) => { const d = G.place('dojo'); npc('monk' + i, m.alias, m.look, 'Human', d.door[0] - 6 + i * 6, d.door[1] + 5, Math.PI, 'monk:' + i); });
+  { // the smithy: a smith at his anvil, a forge glowing in the yard
+    const sm = G.place('smithy');
+    if (sm) {
+      const sx = sm.door[0], sz = sm.door[1];
+      const s0 = npc('smith', 'Smith Ogan', { skin: '#8a5a3a', hair: 'crop', hairCol: '#2a1810', outfit: 'leather', outCol: '#3a2a20', trim: '#c46b2b', eyes: 'fierce', eyeCol: '#ff8a3d' }, 'Human', sx + 3, sz + 2.5, Math.PI / 2, 'smith');
+      I3.attach(s0.model, { form: 'hammer', mat: 'steel', L: 0.45, w: 0.04, t: 0.1 }, null, { work: true });
+      put(I3.anvil(), sx + 4.1, sz + 2.5, 0); addCollider({ x: sx + 4.1, z: sz + 2.5, r: 0.45 });
+      put(I3.forge(), sx + 2, sz - 4.5, Math.PI / 2); addCollider({ x: sx + 2, z: sz - 4.5, w: 1.6, d: 1.8 });
+    }
+  }
   { const az = npc('azarius', 'Azarius', null, 'Human', G.PEAK.x, G.PEAK.z + 16, 0, 'azarius'); az.hidden = true; az.model.visible = false; }
   const remotes = new Map();
 
@@ -367,6 +378,7 @@ export function createWorld(opt) {
     else if (k === 'Tab') { e.preventDefault(); cycleTarget(); }
     else if (/^Digit[1-8]$/.test(k)) cast(+k.slice(5) - 1);
     else if (k === 'KeyT') tame();
+    else if (k === 'KeyR') strikeKey();
     else if (k === 'KeyC' || k === 'KeyI') emit('menu', 'status');
     else if (k === 'KeyM') emit('menu', 'map');
     else if (k === 'Enter') emit('menu', 'chat');
@@ -460,8 +472,26 @@ export function createWorld(opt) {
   const projectiles = [];
   function refreshSkills() {
     const all = SYS().skills(me), forged = all.filter((x) => x.forged), rest = all.filter((x) => !x.forged);
-    skills = rest.slice(0, Math.max(3, 8 - forged.length)).concat(forged).slice(0, 8); emit('skills', skills);
+    skills = rest.slice(0, Math.max(3, 8 - forged.length)).concat(forged).slice(0, 8);
+    const w = armsOf(); if (w) skills = [w].concat(skills).slice(0, 8); // a forged weapon's strike leads the hotbar
+    emit('skills', skills);
   }
+  /* forged arms: what you hold is drawn in your hands, and its strike is a skill like any other (elysium-items.js) */
+  function armsOf() {
+    const IT = window.ELY_ITEMS; if (!IT) return null;
+    I3.attach(player.model, IT.equipped(me, 'main'), IT.equipped(me, 'off'));
+    return IT.strike(me);
+  }
+  function blow(cs) {
+    const s = cs.s, t = cs.tgt; player.st.follow = 0.35;
+    if (enc && t === enc.foe) enc.casts.push({ t: Math.round(performance.now() - enc.t0), w: s.item });
+    if (practice && t && t.practice) { practice.shots++; practice.skill = s.id; emit('practice', practice); }
+    if (!t || t.dead || t.pos.distanceTo(player.pos) - (t.r || 0.5) > s.reach + 0.6) { emit('float', { text: 'missed', pos: player.pos.clone().setY(player.pos.y + 2), col: '#999' }); return; }
+    burst(t.pos.clone().setY(t.pos.y + Math.min(1.3, (t.H || 1.6) * 0.6)), s.hit === 'blunt' ? '#ffd9a0' : '#fff2c8', 18, 3);
+    shake = Math.max(shake, s.hit === 'blunt' ? 0.18 : 0.08);
+    applyHit(player, t, s, 1);
+  }
+  function strikeKey() { const i = skills.findIndex((x) => x.weapon); if (i >= 0) cast(i); else emit('toast', 'Nothing in your hand. The smith in the City forges arms.'); }
   refreshSkills();
   function setTarget(t) { locked = t; emit('target', t ? targetInfo(t) : null); if (t && t.kind === 'monster' && !t.engaged && !t.dead && !t.practice) engage(t); }
   function cycleTarget() {
@@ -493,11 +523,13 @@ export function createWorld(opt) {
     if (!s.self && !locked) cycleTarget();
     const tgt = s.self ? player : locked;
     if (!tgt) { emit('toast', 'No target. Press Tab, or tap one.'); return; }
-    if (!s.self && tgt.pos.distanceTo(player.pos) > PHYS().reach(me) * (s.charge ? 1 : 1)) { emit('toast', 'Beyond your soul’s reach (' + Math.round(PHYS().reach(me)) + ' m).'); return; }
+    if (s.weapon) { if (tgt.pos.distanceTo(player.pos) - (tgt.r || 0.5) > s.reach) { if (!auto) emit('toast', 'Too far for a blow: it reaches ' + s.reach.toFixed(1) + ' m.'); return; } }
+    else if (!s.self && tgt.pos.distanceTo(player.pos) > PHYS().reach(me) * (s.charge ? 1 : 1)) { emit('toast', 'Beyond your soul’s reach (' + Math.round(PHYS().reach(me)) + ' m).'); return; }
     const cost = s.soul ? 0 : (s.mp || 0);
     if (!owner && player.mp < cost) { emit('toast', 'Not enough mana.'); return; }
     if (!owner && s.soul && player.hp <= player.maxHp * (s.soul + 0.02)) { emit('toast', 'Your life is too thin to pay for that.'); return; }
     if (!auto) lastManual = now;
+    if (s.weapon) player.yaw = Math.atan2(tgt.pos.x - player.pos.x, tgt.pos.z - player.pos.z); // square up to what you strike
     const castMs = SYS().RT.castMs(s);
     castState = { s, tgt, until: now + castMs, start: now, slot };
     player.st.charge = !!s.charge;
@@ -508,6 +540,7 @@ export function createWorld(opt) {
     if (tgt !== player && tgt.kind === 'monster' && !tgt.engaged) engage(tgt);
   }
   function release(cs) {
+    if (cs.s.weapon) return blow(cs);
     const s = cs.s, col = SCHOOL_COL[s.school] || '#ffd98a';
     player.st.charge = false; player.st.cast = 0.35; player.st.castCol = col;
     if (enc && (cs.tgt === enc.foe || cs.tgt === player)) enc.casts.push(s.improv ? { t: Math.round(performance.now() - enc.t0), r: s.recipe } : { t: Math.round(performance.now() - enc.t0), s: s.id });
@@ -550,6 +583,7 @@ export function createWorld(opt) {
     }
     if (atk.status.blind > 0 && Math.random() < 0.4) { emit('float', { text: 'miss', pos: def.pos.clone(), col: '#999' }); return; }
     let dmg = SYS().expectedHit(atkSrc, s, defSrc, { terrain: terrainHere(def.pos) }) * k * (atk.status.weaken > 0 ? 0.75 : 1);
+    if (def === player && atk !== player && window.ELY_ITEMS) { const gd = window.ELY_ITEMS.guardOf(me); if (gd > 0 && Math.abs(((Math.atan2(atk.pos.x - player.pos.x, atk.pos.z - player.pos.z) - player.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 1.2) { dmg *= 1 - gd; emit('float', { text: 'blocked', pos: player.pos.clone().setY(player.pos.y + 2.2), col: '#e9d3a8' }); } } // a shield takes part of a blow from the front
     if (def.shield > 0) { const ab = Math.min(def.shield, dmg); def.shield -= ab; dmg -= ab; }
     dmg = Math.round(dmg); if (!(dmg >= 0)) return;
     def.hp -= dmg; def.hurt = 0.25;
@@ -852,6 +886,7 @@ export function createWorld(opt) {
     if (!enc && !player.dead) player.hp = Math.min(player.maxHp, player.hp + SYS().RT.hpRegen(player.maxHp) * dt);
     // casting
     if (castState && now >= castState.until) { const cs = castState; castState = null; release(cs); }
+    player.st.swing = castState && castState.s.weapon ? clamp((now - castState.start) / (castState.until - castState.start), 0, 1) : null; if (player.st.follow > 0) player.st.follow -= dt;
     // habits take over when you stop acting, once a strategist has taught you
     if (enc && me.kit && me.kit.style && !castState && now >= gcdUntil && now - lastManual > 2500 && locked && !player.dead) autoHabit();
     if (enc) combatT += dt;
@@ -884,6 +919,7 @@ export function createWorld(opt) {
       e.model.position.copy(e.pos); if (!e.dead) e.model.rotation.y = e.yaw;
       if (e.hurt > 0) { e.hurt -= dt; e.st.hurt = e.hurt * 4; } else e.st.hurt = 0;
       M.animate(e.model, dt, e.st);
+      if (e.model.userData.held) I3.pose(e.model, e.st);
     }
     // effects
     for (let i = fx.length - 1; i >= 0; i--) {
@@ -927,7 +963,7 @@ export function createWorld(opt) {
         case 'foeHas': ok = foe.status[h.v] > 0; break; case 'foeLacks': ok = !(foe.status[h.v] > 0); break; case 'selfHas': ok = player.status[h.v] > 0; break; case 'selfLacks': ok = !(player.status[h.v] > 0); break;
         case 'foeBoss': ok = foe.type === 'boss'; break; case 'foeFaster': ok = (foe.agi || 0) > meSys().agi; break; case 'terrain': ok = terrainHere(player.pos) === h.v; break; }
       if (!ok) continue;
-      const aff = skills.map((s, i) => ({ s, i })).filter((x) => (x.s.soul ? player.hp > player.maxHp * (x.s.soul + 0.02) : player.mp >= (x.s.mp || 0)));
+      const aff = skills.map((s, i) => ({ s, i })).filter((x) => (x.s.soul ? player.hp > player.maxHp * (x.s.soul + 0.02) : player.mp >= (x.s.mp || 0)) && (!x.s.weapon || foe.pos.distanceTo(player.pos) - (foe.r || 0.5) <= x.s.reach));
       const off = aff.filter((x) => !x.s.self);
       let pick = null;
       switch (h.a) {
@@ -983,7 +1019,7 @@ export function createWorld(opt) {
     setMode(m) { opt.mode = m; enabled = m !== 'flyover'; },
     pause(p) { paused = !!p; for (const k in keys) keys[k] = false; if (p && document.pointerLockElement) document.exitPointerLock(); },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
-    jump, roll, interact, cast, cycleTarget, tame,
+    jump, roll, interact, cast, cycleTarget, tame, strike: strikeKey, get hotbar() { return skills; },
     get _scene() { return scene; },
     stats() { const i = renderer.info; return { lvl, viewFar: Math.round(viewFar), fps: Math.round(fps), tickMs: +perf.tick.toFixed(2), renderMs: +perf.render.toFixed(2), frameMs: +perf.frame.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs ? i.programs.length : 0, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }; },
     castSpell(spell) { cast(-1, false, Object.assign({ id: 'imp', improv: true, lv: 1 }, spell)); },

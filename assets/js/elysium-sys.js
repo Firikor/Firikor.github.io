@@ -45,6 +45,8 @@
     if (k.stormSeen == null) k.stormSeen = null;
     k.pet = k.pet == null ? 0 : k.pet; k.petOn = k.petOn !== false;
     k.spirit = k.spirit || null;
+    k.items = k.items || [];            // forged arms (elysium-items.js)
+    k.eq = k.eq || { main: null, off: null };
     return k;
   }
   function schoolsOf(c) { return [c.affinity].concat(c.school2 ? [c.school2] : []).filter(function (s) { return D.schools[s]; }); }
@@ -120,6 +122,8 @@
     if (k.trained >= D.studentAt) out.push({ id: 'student', name: 'Student of the Monks', buff: { skillXp: .1 } });
     if (k.storms >= 3) out.push({ id: 'storm3', name: 'Storm-tempered', buff: { stat: 'vitality', v: .05 }, sp: 2 });
     else if (k.storms >= 1) out.push({ id: 'storm1', name: 'Survivor of the Storm', sp: 1 });
+    if ((k.smithed || 0) >= 25) out.push({ id: 'smith2', name: 'Master Smith', buff: { stat: 'might', v: .03 }, sp: 2 });
+    else if ((k.smithed || 0) >= 5) out.push({ id: 'smith', name: 'Smith', sp: 1 });
     if (k.deviant) out.push({ id: 'deviant', name: 'Deviant', sp: 0 });
     if (k.gifts.eden) out.push({ id: 'eden', name: 'Blessing of Eden', buff: { allXp: .25 }, sp: 0 });
     return out;
@@ -393,7 +397,8 @@
   }
 
   /* ───── real time: the same numbers the turn-based fight uses, as expected values (no dice), so the server can check a fight ───── */
-  var RT = { castMs: function (s) { return s && s.charge ? 1200 : 300; }, gcdMs: function (agi) { return Math.max(450, 20000 / Math.max(1, agi)); },
+  // a weapon's strike carries its own swing time in castMs
+  var RT = { castMs: function (s) { return s && s.castMs > 0 ? s.castMs : s && s.charge ? 1200 : 300; }, gcdMs: function (agi) { return Math.max(450, 20000 / Math.max(1, agi)); },
     mpRegen: function (maxMp) { return maxMp * 0.015; }, hpRegen: function (maxHp) { return maxHp * 0.02; }, foeGcdMs: function (agi) { return Math.max(700, 26000 / Math.max(1, agi)); } };
   function expectedHit(Asrc, s, Bsrc, o) {
     o = o || {};
