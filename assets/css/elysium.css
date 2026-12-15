@@ -475,3 +475,29 @@ html.landed .ely { animation: descend 2.2s cubic-bezier(.2, .8, .2, 1) both; }
 .landing.godly.out { animation: godly-out 1.25s ease forwards; }
 @keyframes godly-out { to { opacity: 0; filter: blur(6px); } }
 html.landed .ely { animation: descend 2.2s cubic-bezier(.2, .8, .2, 1) both; }
+
+/* the City of Monks */
+.city-top { align-items: baseline; gap: 16px; }
+.city-top h2 { font-family: var(--disp); font-weight: 900; font-size: clamp(26px, 4vw, 40px); text-transform: uppercase; margin: 0; }
+.city-stage { position: relative; aspect-ratio: 1000 / 620; border: var(--line); box-shadow: var(--shadow); overflow: hidden; cursor: pointer; background: #dcefff; }
+.city-stage .citysvg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.city-layer { position: absolute; inset: 0; pointer-events: none; }
+.city-layer .avatar { transition-property: left, top; transition-timing-function: linear; }
+.city-layer .avatar.walking .pt { animation: step .32s ease-in-out infinite alternate; }
+@keyframes step { to { transform: translateY(-4px) rotate(2deg); } }
+.city-layer .avatar.npc { cursor: pointer; }
+.city-layer .avatar.npc b { font-size: 10px; background: #fff; }
+.city-layer .spot { position: absolute; transform: translate(-50%, -50%) skewX(-8deg); pointer-events: auto; cursor: pointer; z-index: 200;
+  font-family: var(--disp); font-weight: 800; font-size: clamp(9px, 1.25vw, 14px); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap;
+  padding: 3px 10px; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); transition: transform .15s, background .15s; }
+.city-layer .spot:hover, .city-layer .spot:focus-visible { background: var(--sun); transform: translate(-50%, -60%) skewX(-8deg); }
+.city-layer .spot.on { background: var(--sun); }
+.citysvg .ct-cloud { animation: drift 40s linear infinite alternate; }
+.citysvg .ct-dragon { transform-origin: 515px 85px; animation: coil 6s ease-in-out infinite; }
+@keyframes coil { 50% { transform: translateY(-4px) rotate(-2deg); } }
+.citysvg .ct-lamp { animation: lamp 3s ease-in-out infinite alternate; }
+@keyframes lamp { to { fill: #ffeec2; } }
+.city-panel { min-height: 120px; }
+.city-panel .card { border: 0; box-shadow: none; padding: 0; background: none; }
+.city-scroll { overflow-x: auto; overscroll-behavior-x: contain; padding: 0 8px 10px 0; }
+@media (max-width: 760px) { .city-stage { width: 780px; } .city-layer .spot { font-size: 11px; } }

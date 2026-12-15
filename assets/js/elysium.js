@@ -501,7 +501,7 @@
     return h('section', { class: 'card bounties' }, h('div', { class: 'cardhead' }, h('h3', null, 'Today’s bounties'), chip('notice board')),
       h('ul', { class: 'blist' }, list.map(function (b) {
         return h('li', { class: b.claimed ? 'claimed' : b.done ? 'done' : '' }, h('span', { class: 'tick' }, b.claimed ? '✓' : ''), h('span', null, b.label), h('b', null, b.have + ' / ' + b.need),
-          b.done && !b.claimed ? h('button', { class: 'mini', onclick: async function () { var r = await act('claim', { id: b.id }); if (r) { SFX.win(); toast('+' + fmt(r.xp) + ' xp · +' + r.n + ' ' + r.mat); show(tab); } } }, 'claim') : null);
+          b.done && !b.claimed ? h('button', { class: 'mini', onclick: async function () { var r = await act('claim', { id: b.id }); if (r) { SFX.win(); toast('+' + fmt(r.xp) + ' xp · +' + r.n + ' ' + r.mat); show(tab, tab === 'city' ? 'board' : undefined); } } }, 'claim') : null);
       })));
   }
   function stormCard() {
@@ -555,7 +555,7 @@
     var le = lookEditor(state, { owned: k.wardrobe, mats: k.mats, onchange: function () { dirty = true; }, craft: function (o) {
       var have = Object.keys(o.cost).every(function (m) { return (k.mats[m] || 0) >= o.cost[m]; });
       if (!have) { toast('Needs ' + Object.keys(o.cost).map(function (m) { return o.cost[m] + ' ' + m; }).join(', ') + '.', 'bad'); return false; }
-      act('craft', { id: o.id }).then(function (r) { if (r) { toast('Crafted: ' + o.name); state.look.outfit = o.id; show('sheet'); } });
+      act('craft', { id: o.id }).then(function (r) { if (r) { toast('Crafted: ' + o.name); if (tab === 'city') show('city', 'tailor'); else show('sheet'); } });
       return false; } });
     return h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Wardrobe'), savebtn), le.el);
   }
@@ -955,14 +955,189 @@
         var L = await act('lift', { acc: acc }); if (!L) return;
         box.append(h('div', { class: 'after won' }, h('b', null, fmt(L.kg) + ' kg'),
           h('span', null, 'body ' + fmt(L.body) + ' kg' + (L.magic ? ' · Kinetic ' + fmt(L.magic) + ' kg' : '') + (L.record ? ' · a new best' : ' · best ' + fmt(L.best) + ' kg') + ' · +' + fmt(L.xp) + ' xp'),
-          h('button', { class: 'btn', onclick: function () { show('map', 'city'); } }, '← City')));
+          h('button', { class: 'btn', onclick: function () { show('city', lifting ? 'stone' : 'training'); } }, '← City')));
         return;
       }
       var r = await act('train', { skill: skillId, acc: acc }); if (!r) return;
       box.append(h('div', { class: 'after won' }, h('b', null, Math.round(acc * 100) + '% clean'),
         h('span', null, s.name + ' LV ' + r.lv + (r.skillUps ? ' (+' + r.skillUps + ')' : '') + ' · +' + fmt(r.xp) + ' xp' + (r.capped ? ' · sealed at the bottleneck' : '') + (me.kit.trained === D.studentAt ? ' · the monks take notice' : '')),
-        h('button', { class: 'btn', onclick: function () { show('map', 'city'); } }, '← City')));
+        h('button', { class: 'btn', onclick: function () { show('city', lifting ? 'stone' : 'training'); } }, '← City')));
     }
+  }
+
+  /* ───────────── the City of Monks: a place to walk around ───────────── */
+  var CITY = [
+    { id: 'pagoda', name: 'Azarius’s Pagoda', x: 50, y: 27, stand: [50, 45] },
+    { id: 'library', name: 'The Library', x: 19, y: 39, stand: [20, 56] },
+    { id: 'dojo', name: 'Sparring Hall', x: 79, y: 41, stand: [79, 72] },
+    { id: 'teahouse', name: 'Teahouse', x: 12, y: 62, stand: [16, 74] },
+    { id: 'tailor', name: 'Tailor', x: 34, y: 60, stand: [35, 73] },
+    { id: 'board', name: 'Notice board', x: 53, y: 58, stand: [52, 70] },
+    { id: 'training', name: 'Training ground', x: 69, y: 79, stand: [64, 86] },
+    { id: 'stone', name: 'Lifting stone', x: 89, y: 61, stand: [87, 84] },
+    { id: 'gate', name: 'Gate to the forest', x: 8, y: 86, stand: [12, 90] }
+  ];
+  var cityPos = null, CITY_SVG = null;
+  function citySvg() {
+    if (CITY_SVG) return CITY_SVG;
+    var INK = '#1b1b2f', o = [];
+    o.push('<svg class="citysvg" viewBox="0 0 1000 620" aria-hidden="true"><defs>' +
+      '<linearGradient id="ct-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9cc6ff"/><stop offset=".55" stop-color="#dcefff"/><stop offset="1" stop-color="#fff3df"/></linearGradient>' +
+      '<linearGradient id="ct-mt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fc29a"/><stop offset="1" stop-color="#7fae86"/></linearGradient>' +
+      '<pattern id="ct-tile" width="40" height="22" patternUnits="userSpaceOnUse"><rect width="40" height="22" fill="#efe5cf"/><path d="M0 21.5H40M20 0V11M0 11H40M0 0V11" stroke="#d9cbaa" stroke-width="1.5" fill="none"/></pattern>' +
+      '<pattern id="ct-sand" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#f1d9a6"/><circle cx="3" cy="4" r="1" fill="#dcbf86"/><circle cx="9" cy="9" r="1" fill="#dcbf86"/></pattern></defs>');
+    o.push('<rect width="1000" height="620" fill="url(#ct-sky)"/>');
+    for (var i = -4; i < 14; i++) o.push('<path d="M' + (i * 90) + ' 0l90 0l-160 330l-90 0z" fill="#fff" opacity=".16"/>');
+    o.push('<g fill="none" stroke="#ffc53d" stroke-width="3" opacity=".9"><circle cx="840" cy="78" r="34" fill="#ffe7a0"/><circle cx="840" cy="78" r="48"/><circle cx="840" cy="78" r="60" opacity=".5"/></g>');
+    // clouds
+    [[150, 70, 1], [360, 40, .8], [660, 95, .9]].forEach(function (c) {
+      o.push('<g transform="translate(' + c[0] + ' ' + c[1] + ') scale(' + c[2] + ')" class="ct-cloud"><path d="M0 20q0-18 22-18q8-14 28-10q16-8 30 6q22 0 22 22z" fill="#fff" stroke="' + INK + '" stroke-width="2.5"/></g>');
+    });
+    // far mountains
+    o.push('<path d="M0 260L90 170L160 220L250 130L340 210L420 160L520 230L620 150L720 220L820 140L920 210L1000 170V330H0Z" fill="#c3c9ec" stroke="' + INK + '" stroke-width="2.5" stroke-linejoin="round"/>');
+    o.push('<path d="M232 148L250 130L268 150L256 146L248 154Z M603 168L620 150L638 170L626 166L616 174Z M803 158L820 140L838 160L826 156L816 164Z" fill="#fff"/>');
+    // the mountain the pagoda stands on, with terraces and stairs
+    o.push('<path d="M280 380Q360 250 430 220Q470 120 500 110Q530 120 570 220Q640 250 720 380Z" fill="url(#ct-mt)" stroke="' + INK + '" stroke-width="3" stroke-linejoin="round"/>');
+    [[350, 330, 650], [400, 280, 600], [440, 240, 560]].forEach(function (t) { o.push('<path d="M' + t[0] + ' ' + t[1] + 'Q500 ' + (t[1] - 16) + ' ' + t[2] + ' ' + t[1] + '" fill="none" stroke="#5f8f6c" stroke-width="3"/>'); });
+    o.push('<path d="M486 380L492 200H508L514 380Z" fill="#e8dcc2" stroke="' + INK + '" stroke-width="2.5"/>');
+    for (var st = 210; st < 380; st += 12) o.push('<path d="M' + (493 - (st - 200) * .11) + ' ' + st + 'H' + (507 + (st - 200) * .11) + '" stroke="#bfae8a" stroke-width="2"/>');
+    // pines on the mountain
+    [[380, 330], [420, 300], [610, 300], [650, 330], [455, 262], [548, 262]].forEach(function (p, n) { o.push(pine(p[0], p[1], 16 + (n % 3) * 4)); });
+    // the pagoda
+    o.push(pagoda(500, 205));
+    // Azarius, coiled about the spire
+    o.push('<path class="ct-dragon" d="M452 96q20-34 48-20q30 14 52-6q14-12 26 4q-14-4-22 8q-26 26-58 10q-22-10-38 10z" fill="#19b48a" stroke="' + INK + '" stroke-width="2.5" stroke-linejoin="round"/><circle cx="571" cy="73" r="2.6" fill="' + INK + '"/><path d="M575 66l10-8M570 64l4-12" stroke="#ffc53d" stroke-width="3" stroke-linecap="round"/>');
+    // the ground: grass, then the stone plaza
+    o.push('<path d="M0 360Q250 330 500 352T1000 350V620H0Z" fill="#bfe0a8" stroke="' + INK + '" stroke-width="3"/>');
+    o.push('<path d="M40 420Q500 360 960 420L1000 620H0Z" fill="url(#ct-tile)" stroke="' + INK + '" stroke-width="3"/>');
+    o.push('<path d="M0 560Q60 540 120 552L160 620H0Z" fill="#bfe0a8" stroke="' + INK + '" stroke-width="2.5"/>');
+    // buildings
+    o.push(house(190, 300, 150, 92, '#7a5cff', '#fffaf0', 'library'));
+    o.push(house(790, 315, 180, 104, '#ff4b2b', '#fffaf0', 'dojo'));
+    o.push(house(120, 432, 130, 78, '#19b48a', '#fff3df', 'teahouse'));
+    o.push(house(340, 420, 112, 70, '#4fb3ff', '#fffaf0', 'tailor'));
+    // notice board
+    o.push('<g><rect x="505" y="345" width="10" height="70" fill="#8a5a3a" stroke="' + INK + '" stroke-width="2.5"/><rect x="555" y="345" width="10" height="70" fill="#8a5a3a" stroke="' + INK + '" stroke-width="2.5"/>' +
+      '<rect x="492" y="330" width="86" height="58" rx="3" fill="#c89a62" stroke="' + INK + '" stroke-width="3"/><rect x="502" y="338" width="26" height="30" fill="#fff" transform="rotate(-5 515 353)"/><rect x="536" y="340" width="32" height="22" fill="#fffaf0" transform="rotate(4 552 351)"/><rect x="530" y="366" width="36" height="16" fill="#ffe7a0"/>' +
+      '<circle cx="514" cy="340" r="3" fill="#ff4b2b"/><circle cx="552" cy="342" r="3" fill="#2f4bff"/></g>');
+    // training ground: sand, posts and target rings
+    o.push('<ellipse cx="690" cy="470" rx="110" ry="40" fill="url(#ct-sand)" stroke="' + INK + '" stroke-width="3"/>');
+    [[640, 452], [690, 446], [740, 452]].forEach(function (t) {
+      o.push('<rect x="' + (t[0] - 4) + '" y="' + (t[1] - 40) + '" width="8" height="44" fill="#8a5a3a" stroke="' + INK + '" stroke-width="2"/><circle cx="' + t[0] + '" cy="' + (t[1] - 46) + '" r="16" fill="#fff" stroke="' + INK + '" stroke-width="2.5"/><circle cx="' + t[0] + '" cy="' + (t[1] - 46) + '" r="10" fill="#ff4b2b"/><circle cx="' + t[0] + '" cy="' + (t[1] - 46) + '" r="4" fill="#fff"/>');
+    });
+    // the lifting stone
+    o.push('<rect x="840" y="446" width="90" height="22" rx="4" fill="#d9cbaa" stroke="' + INK + '" stroke-width="3"/><path d="M852 448q-6-44 30-50q40-6 40 30q0 18-6 20z" fill="#9aa0a8" stroke="' + INK + '" stroke-width="3"/><path d="M866 420q10-10 26-8" stroke="#fff" stroke-width="3" fill="none" opacity=".7"/>');
+    // the gate (to the forest)
+    o.push('<g><rect x="50" y="470" width="14" height="100" fill="#ff4b2b" stroke="' + INK + '" stroke-width="3"/><rect x="128" y="470" width="14" height="100" fill="#ff4b2b" stroke="' + INK + '" stroke-width="3"/>' +
+      '<path d="M30 462Q96 448 162 462L166 474Q96 462 26 474Z" fill="' + INK + '"/><rect x="42" y="486" width="108" height="10" fill="#ff4b2b" stroke="' + INK + '" stroke-width="2.5"/></g>');
+    // trees and blossoms around the plaza
+    [[40, 380, 1], [290, 392, 0], [460, 395, 1], [630, 380, 0], [965, 390, 1], [250, 560, 0], [990, 560, 1]].forEach(function (t) { o.push(t[2] ? blossom(t[0], t[1]) : pine(t[0], t[1], 22)); });
+    // lanterns on poles
+    [[300, 470], [600, 452], [820, 520], [180, 540]].forEach(function (l) {
+      o.push('<path d="M' + l[0] + ' ' + l[1] + 'V' + (l[1] + 70) + '" stroke="' + INK + '" stroke-width="3"/><rect x="' + (l[0] - 9) + '" y="' + (l[1] - 4) + '" width="18" height="24" rx="7" fill="#ffd98a" stroke="' + INK + '" stroke-width="2.5" class="ct-lamp"/>');
+    });
+    o.push('</svg>');
+    function pine(x, y, r) { return '<path d="M' + x + ' ' + (y - r * 2.4) + 'L' + (x + r) + ' ' + y + 'H' + (x - r) + 'Z" fill="#4f9a6a" stroke="' + INK + '" stroke-width="2.5" stroke-linejoin="round"/><rect x="' + (x - 3) + '" y="' + y + '" width="6" height="' + (r * .6) + '" fill="#8a5a3a" stroke="' + INK + '" stroke-width="2"/>'; }
+    function blossom(x, y) { return '<rect x="' + (x - 4) + '" y="' + (y - 10) + '" width="8" height="34" fill="#8a5a3a" stroke="' + INK + '" stroke-width="2"/><path d="M' + (x - 34) + ' ' + (y - 8) + 'q-6-30 22-34q8-20 30-10q28-4 26 24q14 20-12 26q-30 12-66-6z" fill="#ffc2dc" stroke="' + INK + '" stroke-width="2.5"/><circle cx="' + (x - 10) + '" cy="' + (y - 30) + '" r="3" fill="#ff6bd6"/><circle cx="' + (x + 12) + '" cy="' + (y - 20) + '" r="3" fill="#ff6bd6"/>'; }
+    function roof(cx, y, w, col) { return '<path d="M' + (cx - w / 2 - 18) + ' ' + y + 'Q' + (cx - w / 2) + ' ' + (y - 4) + ' ' + (cx - w / 2 + 12) + ' ' + (y - 22) + 'H' + (cx + w / 2 - 12) + 'Q' + (cx + w / 2) + ' ' + (y - 4) + ' ' + (cx + w / 2 + 18) + ' ' + y + 'Z" fill="' + col + '" stroke="' + INK + '" stroke-width="3" stroke-linejoin="round"/>'; }
+    function house(cx, by, w, hgt, rc, wc, id) {
+      var x = cx - w / 2, top = by - hgt;
+      var g = '<g class="ct-b ct-' + id + '"><rect x="' + x + '" y="' + (top + 18) + '" width="' + w + '" height="' + (hgt - 18) + '" fill="' + wc + '" stroke="' + INK + '" stroke-width="3"/>';
+      for (var c = x + 16; c < x + w - 10; c += 28) g += '<rect x="' + c + '" y="' + (top + 34) + '" width="16" height="18" fill="#cfe8ff" stroke="' + INK + '" stroke-width="2"/>';
+      g += '<rect x="' + (cx - 14) + '" y="' + (by - 34) + '" width="28" height="34" fill="#8a5a3a" stroke="' + INK + '" stroke-width="2.5"/>' + roof(cx, top + 20, w, rc) + '</g>';
+      return g;
+    }
+    function pagoda(cx, by) {
+      var g = '<g class="ct-b ct-pagoda">', tiers = [[90, 34], [70, 30], [50, 26]], y = by;
+      tiers.forEach(function (t) { g += '<rect x="' + (cx - t[0] / 2) + '" y="' + (y - t[1]) + '" width="' + t[0] + '" height="' + t[1] + '" fill="#fffaf0" stroke="' + INK + '" stroke-width="2.5"/>' +
+        '<rect x="' + (cx - 8) + '" y="' + (y - t[1] + 8) + '" width="16" height="' + (t[1] - 8) + '" fill="#ffc53d" stroke="' + INK + '" stroke-width="2"/>' + roof(cx, y - t[1] + 2, t[0] + 10, '#2f6f6a'); y -= t[1] + 18; });
+      g += '<path d="M' + cx + ' ' + (y - 6) + 'V' + (y + 18) + '" stroke="' + INK + '" stroke-width="3"/><circle cx="' + cx + '" cy="' + (y - 8) + '" r="6" fill="#ffc53d" stroke="' + INK + '" stroke-width="2.5"/></g>';
+      return g;
+    }
+    CITY_SVG = o.join('');
+    return CITY_SVG;
+  }
+  function cityView(place) {
+    var owner = isOwner(me.alias), k = SYS.kit(me);
+    var stage = h('div', { class: 'city-stage' }); stage.innerHTML = citySvg();
+    var layer = h('div', { class: 'city-layer' }), panel = h('section', { class: 'card city-panel' });
+    stage.appendChild(layer);
+    var pos = cityPos || { x: 14, y: 90 };
+    var meEl = h('div', { class: 'avatar me' }, portrait(me, 50, { round: true }), h('b', null, me.alias));
+    layer.appendChild(meEl);
+    function place_(p) { meEl.style.left = p.x + '%'; meEl.style.top = p.y + '%'; meEl.style.zIndex = Math.round(p.y); }
+    place_(pos);
+    // the three sparring monks stand outside their hall; Azarius waits on the stairs
+    D.monks.forEach(function (m, i) {
+      var el = h('div', { class: 'avatar npc' }, portrait({ alias: m.alias, species: 'Human', kit: { look: m.look } }, 40, { round: true }), h('b', null, m.alias.replace('Monk of the ', '')));
+      el.style.left = (72 + i * 6) + '%'; el.style.top = (60 + (i % 2) * 3) + '%'; el.style.zIndex = 60;
+      el.addEventListener('click', function (e) { e.stopPropagation(); go('dojo'); });
+      layer.appendChild(el);
+    });
+    CITY.forEach(function (c) {
+      var b = h('button', { class: 'spot' + (c.id === place ? ' on' : ''), style: { left: c.x + '%', top: c.y + '%' }, onclick: function (e) { e.stopPropagation(); go(c.id); } }, c.name);
+      layer.appendChild(b);
+    });
+    function walk(to, then) {
+      var d = Math.hypot(to.x - pos.x, to.y - pos.y), ms = Math.min(1400, 300 + d * 22);
+      meEl.style.transitionDuration = ms + 'ms'; pos = cityPos = to; place_(to);
+      meEl.classList.add('walking'); clearTimeout(meEl._t);
+      meEl._t = setTimeout(function () { meEl.classList.remove('walking'); if (then) then(); }, ms);
+    }
+    function go(id) {
+      var c = CITY.filter(function (x) { return x.id === id; })[0]; if (!c) return;
+      layer.querySelectorAll('.spot').forEach(function (b) { b.classList.toggle('on', b.textContent === c.name); });
+      walk({ x: c.stand[0], y: c.stand[1] }, function () { open(id); });
+    }
+    stage.addEventListener('click', function (e) {
+      var r = stage.getBoundingClientRect();
+      walk({ x: Math.max(4, Math.min(96, (e.clientX - r.left) / r.width * 100)), y: Math.max(62, Math.min(94, (e.clientY - r.top) / r.height * 100)) });
+    });
+    function head(title, sub) { return h('div', { class: 'cardhead' }, h('h3', null, title), sub ? chip(sub) : null); }
+    function open(id) {
+      panel.innerHTML = ''; panel.className = 'card city-panel at-' + id;
+      var body = [];
+      if (id === 'pagoda') {
+        var kg = D.region.king;
+        body = [head(kg.name, kg.title), h('div', { class: 'king' }, h('span', { class: 'kg' }, '🐉'), h('div', null, h('b', null, kg.name), h('span', null, kg.title))),
+          CFG.ai ? talk() : h('p', { class: 'note' }, 'Azarius is in meditation.')];
+      } else if (id === 'training') {
+        var sks = SYS.skills(me).filter(function (s) { return !s.sovereign; }), pickS = sks[0] && sks[0].id;
+        var wait = Math.max(0, TRAIN_COOL - (Date.now() - lastTrain));
+        var tb = h('button', { class: 'btn', disabled: owner || !sks.length || wait > 0, onclick: function () { drill(pickS); } }, 'Train');
+        if (wait > 0) setTimeout(function () { tb.disabled = false; }, wait);
+        body = [head('Training ground', owner ? null : k.trained + ' sessions'),
+          owner ? h('p', { class: 'note' }, 'Gods do not drill.') : h('p', { class: 'note' }, 'Drill a skill to raise its level.'),
+          owner ? null : h('div', { class: 'row' }, sks.length ? sel(sks.map(function (s) { return { v: s.id, t: s.name + ' · LV ' + s.lv }; }), pickS, function (v) { pickS = v; }) : null, tb)];
+      } else if (id === 'stone') {
+        var w2 = Math.max(0, TRAIN_COOL - (Date.now() - lastTrain));
+        body = [head('The lifting stone', owner ? null : 'best ' + fmt(k.lift || 0) + ' kg'),
+          h('p', { class: 'note' }, owner ? 'The stone would not survive you.' : 'Your body lifts what your might allows; a Kinetic soul adds what it can convert. The heaviest lift in the realm holds a title.'),
+          owner ? null : h('button', { class: 'btn', disabled: w2 > 0, onclick: function () { drill('lift'); } }, 'Lift')];
+      } else if (id === 'dojo') {
+        var monks = owner ? [] : D.monks.map(monkAt);
+        body = [head('Sparring Hall', owner ? null : 'at your level'),
+          owner ? h('p', { class: 'note' }, 'No monk will spar with a god.') :
+          h('ul', { class: 'foes' }, monks.map(function (m, i) { var tr = D.trees[Object.keys(m.kit.nodes || {})[0] || ''];
+            return h('li', null, portrait(m, 48, { round: true, frame: false }), h('div', null, h('b', null, m.alias), h('small', null, 'LV ' + m.level + ' · ' + m.affinity + (tr ? ' · ' + tr.name : ''))), h('span'),
+              h('button', { class: 'btn', onclick: function () { sparIdx(i); } }, 'Spar')); }))];
+      } else if (id === 'tailor') {
+        body = owner ? [head('Tailor'), h('p', { class: 'note' }, 'Nothing here fits a god.')] : [wardrobe()];
+      } else if (id === 'board') {
+        body = owner ? [head('Notice board'), h('p', { class: 'note' }, 'Bounties are for mortals.')] : [bountyCard()];
+      } else if (id === 'teahouse') {
+        body = [head('Teahouse'), h('p', { class: 'note' }, 'The common room: whoever is in Elysium right now.'), h('button', { class: 'btn', onclick: function () { show('room'); } }, 'Go in')];
+      } else if (id === 'library') {
+        body = [head('The Library'), h('p', { class: 'note' }, 'The Codex: what is known of Elysium, opening as you rise.'), h('button', { class: 'btn', onclick: function () { show('codex'); } }, 'Read')];
+      } else if (id === 'gate') {
+        body = [head('Gate to the forest'), h('p', { class: 'note' }, 'The Forest Edge lies beyond.'), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: function () { show('map', 'edge'); } }, 'To the forest'), h('button', { class: 'btn ghost', onclick: function () { show('map', 'city'); } }, 'Map'))];
+      }
+      body.flat(Infinity).forEach(function (x) { if (x) panel.appendChild(x); });
+      if (window.innerWidth < 760) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    if (place) setTimeout(function () { go(place); }, 50);
+    else panel.append(head('The City of Monks', 'safe'), h('p', { class: 'note' }, 'Walk anywhere on the stone. Click a place to go there.'));
+    return h('div', { class: 'stack' }, h('div', { class: 'row city-top' }, h('button', { class: 'linkish', onclick: function () { show('map', 'city'); } }, '← map'), h('h2', null, 'The City of Monks')), h('div', { class: 'city-scroll' }, stage), panel);
   }
 
   /* ───────────── map: the City of Monks and its forest ───────────── */
@@ -1117,18 +1292,10 @@
       var you = wrap.querySelector('#you'); you.setAttribute('transform', 'translate(' + p[0] + ' ' + (id === 'city' ? 300 : p[1] - 26) + ')');
       side.innerHTML = '';
       if (z.safe) {
-        var k = D.region.king, sks = SYS.skills(me).filter(function (s) { return !s.sovereign; }), pickS = sks[0] && sks[0].id;
-        var wait = Math.max(0, TRAIN_COOL - (Date.now() - lastTrain));
-        var tb = h('button', { class: 'btn', disabled: !sks.length || wait > 0, onclick: function () { drill(pickS); } }, 'Train');
-        if (wait > 0) setTimeout(function () { tb.disabled = false; }, wait);
+        var k = D.region.king;
         side.append(h('h2', null, z.name), chip(D.terrain.city.name, 'terr'),
           h('div', { class: 'king' }, h('span', { class: 'kg' }, '🐉'), h('div', null, h('b', null, k.name), h('span', null, k.title))),
-          CFG.ai ? talk() : null,
-          owner ? null : h('div', { class: 'train' }, h('h3', null, 'Training ground'), h('p', { class: 'note' }, 'Drill a skill to raise its level. ' + me.kit.trained + ' sessions so far.'),
-            sks.length ? sel(sks.map(function (s) { return { v: s.id, t: s.name + ' · LV ' + s.lv }; }), pickS, function (v) { pickS = v; }) : null, tb),
-          owner ? null : h('div', { class: 'train' }, h('h3', null, 'The lifting stone'), h('p', { class: 'note' }, 'Your best: ' + fmt(me.kit.lift || 0) + ' kg. The heaviest lift in the realm holds a title.'),
-            h('button', { class: 'btn', disabled: wait > 0, onclick: function () { drill('lift'); } }, 'Lift')),
-          owner ? null : h('button', { class: 'btn ghost', onclick: function () { sub.sheet = 'wardrobe'; show('sheet'); } }, 'Wardrobe'));
+          h('button', { class: 'btn big', onclick: function () { show('city'); } }, 'Enter the City'));
         return;
       }
       var left = me.last_venture ? new Date(me.last_venture) - Date.now() + HUNT_COOL : 0;
@@ -1263,10 +1430,10 @@
     if (roomOff) roomOff();
     tab = t;
     var nav = h('nav', { class: 'ely-tabs' }, [['sheet', 'Character'], ['magic', 'Magic'], ['style', 'Style'], ['map', 'Map'], ['room', 'Common room'], ['arena', 'Arena'], ['guild', 'Guild'], ['roster', 'Roster'], ['codex', 'Codex']].filter(function (x) { return !isOwner(me.alias) || (x[0] !== 'magic' && x[0] !== 'style'); }).map(function (x) {
-      return h('button', { class: tab === x[0] ? 'on' : '', onclick: function () { show(x[0]); } }, x[1]);
+      return h('button', { class: tab === x[0] || (x[0] === 'map' && tab === 'city') ? 'on' : '', onclick: function () { show(x[0]); } }, x[1]);
     }));
     if (t === 'sheet') await refreshTitles();
-    var body = t === 'sheet' ? sheet() : t === 'magic' ? magic() : t === 'style' ? styleView() : t === 'map' ? mapView(arg) : t === 'room' ? commonRoom() : t === 'codex' ? codex() : t === 'guild' ? await guild(arg) : t === 'roster' ? await roster() : await arena();
+    var body = t === 'sheet' ? sheet() : t === 'magic' ? magic() : t === 'style' ? styleView() : t === 'map' ? mapView(arg) : t === 'city' ? cityView(arg) : t === 'room' ? commonRoom() : t === 'codex' ? codex() : t === 'guild' ? await guild(arg) : t === 'roster' ? await roster() : await arena();
     mount(h('div', null, nav, body));
   }
   var titlesAt = 0;

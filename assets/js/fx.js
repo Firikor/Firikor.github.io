@@ -169,6 +169,7 @@
   var skipSel = 'input, textarea, select, label, button, .fb, #prompt';
   addEventListener('pointerdown', function (e) {
     if (e.button !== 0 || e.target.closest(skipSel) || root.classList.contains('voiding')) return;
+    if (document.body.classList.contains('elysium')) return; // no fireworks on every click inside Elysium
     burst(e.clientX, e.clientY);
   });
 
