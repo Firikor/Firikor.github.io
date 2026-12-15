@@ -132,6 +132,15 @@ export function createWorld(opt) {
   const grid = new Map(), CELL = 16;
   const key = (i, j) => i * 100003 + j;
   function addCollider(c) { const i = Math.floor(c.x / CELL), j = Math.floor(c.z / CELL); const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); }
+  function solidAt(x, y, z) {
+    const list = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL))); if (!list) return false;
+    for (const c of list) {
+      if (c.top != null && y > c.top) continue;
+      if (c.w) { const cs = Math.cos(-c.rot || 0), sn = Math.sin(-c.rot || 0), dx = x - c.x, dz = z - c.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs; if (Math.abs(lx) < c.w / 2 - 0.6 && Math.abs(lz) < c.d / 2 - 0.6 && y < G.height(c.x, c.z) + 14) return true; }
+      else if (c.r > 1 && Math.hypot(x - c.x, z - c.z) < c.r - 0.2) return true;
+    }
+    return false;
+  }
   function collide(p, r) {
     const i0 = Math.floor((p.x - 8) / CELL), i1 = Math.floor((p.x + 8) / CELL), j0 = Math.floor((p.z - 8) / CELL), j1 = Math.floor((p.z + 8) / CELL);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
@@ -750,6 +759,10 @@ export function createWorld(opt) {
     const off = new THREE.Vector3(Math.sin(yawCam) * Math.cos(pitch), Math.sin(pitch), Math.cos(yawCam) * Math.cos(pitch)).multiplyScalar(dist);
     camPos.copy(head).add(off);
     const side = new THREE.Vector3(Math.cos(yawCam), 0, -Math.sin(yawCam)).multiplyScalar(phone ? 0 : 0.55); camPos.add(side);
+    // walls come between you and the camera: pull it in front of them
+    { const steps = Math.ceil(dist / 0.4); let hit = 1;
+      for (let i = 2; i <= steps; i++) { const f = i / steps, x = head.x + (camPos.x - head.x) * f, y = head.y + (camPos.y - head.y) * f, z = head.z + (camPos.z - head.z) * f; if (solidAt(x, y, z)) { hit = Math.max(0.12, (i - 1.5) / steps); break; } }
+      if (hit < 1) { camPos.lerpVectors(head, camPos, hit); camera.position.lerp(camPos, 0.6); } }
     const gy = G.height(camPos.x, camPos.z) + 0.6; if (camPos.y < gy) camPos.y = gy;
     camera.position.lerp(camPos, 1 - Math.pow(0.0001, dt));
     if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt); }

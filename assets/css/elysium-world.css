@@ -141,7 +141,7 @@ html.flying .gate { background: linear-gradient(180deg, rgba(20, 16, 36, .78), r
 .h-spellbar .s-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .h-slot.forge { border-top-color: var(--jade); border-style: dashed; color: var(--jade); }
 .h-slot.forge b { color: var(--jade); }
-.h-hint { position: absolute; left: 50%; top: 34%; transform: translateX(-50%); padding: 8px 16px; font-family: var(--disp); font-style: italic; font-size: 19px; color: #efe3ca; background: rgba(8, 6, 16, .55); border: 1px solid var(--hair); transition: opacity 1.2s; pointer-events: none; text-align: center; }
+.h-hint { position: absolute; left: 50%; top: 21%; transform: translateX(-50%); padding: 8px 16px; font-family: var(--disp); font-style: italic; font-size: 19px; color: #efe3ca; background: rgba(8, 6, 16, .55); border: 1px solid var(--hair); transition: opacity 1.2s; pointer-events: none; text-align: center; }
 .h-hint.gone { opacity: 0; }
 .hud.touch .h-spellbar { bottom: 150px; } .hud.touch .h-slot.forge b { font-size: 9.5px; }
 .h-spellbar .s-ex { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
