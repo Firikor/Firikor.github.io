@@ -168,6 +168,8 @@
   }
   /* beasts leave something for the smithy */
   function dropFrom(c, mon, rnd, r) {
+    // v6-camp: other engine files add to a kill's spoils (elysium-camp.js: meat, an ent's wood). Each is fn(c, mon, rnd, r)
+    (root.ELY_ACT_SPOILS || []).forEach(function (f) { try { f(c, mon, rnd, r); } catch (e) { /* theirs */ } });
     var dr = ITEMS() && ITEMS().drop(mon, rnd); if (!dr) return;
     var k = SYS.kit(c); k.mats[dr.mat] = (k.mats[dr.mat] || 0) + dr.n; if (r) r.drop = dr;
   }
