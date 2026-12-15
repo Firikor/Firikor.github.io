@@ -272,6 +272,8 @@
     a = a || {}; ctx = ctx || {};
     var now = ctx.now || Date.now(), rnd = ctx.rnd || Math.random, world = ctx.world || { count: 0 };
     var c = me, k = SYS.kit(c), owner = isOwner(c), res = {};
+    // hooks from other engine files (elysium-party.js): before(c, k, action, a, ctx) → state; after(c, k, action, a, ctx, res, state, tools)
+    var HOOKS = root.ELY_ACT_HOOKS || [], pre = HOOKS.map(function (x) { return x.before ? x.before(c, k, action, a, ctx) : null; });
     switch (action) {
       case 'create': fail('Characters are created with ACT.create.');
       case 'prefs': {
@@ -541,6 +543,7 @@
         res = ext(c, k, a, ctx, { fail: fail, now: now, rnd: rnd, owner: owner, SYS: SYS, D: D, isOwner: isOwner, GEO: GEO }) || {};
       }
     }
+    HOOKS.forEach(function (x, i) { if (x.after) x.after(c, k, action, a, ctx, res, pre[i], { fail: fail, now: now, rnd: rnd, owner: owner }); });
     if (ctx.roster && action !== 'titles') refreshTitles(c, ctx.roster);
     guard(c);
     return { me: c, res: res };

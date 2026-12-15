@@ -111,8 +111,10 @@
       ch.on('presence', { event: 'sync' }, function () { var st = ch.presenceState(), list = []; for (var k in st) if (st[k].length) list.push(st[k][st[k].length - 1]); cb.onSync(list); });
       ch.on('broadcast', { event: 'pos' }, function (m) { cb.onPos(m.payload); });
       ch.on('broadcast', { event: 'say' }, function (m) { cb.onSay(m.payload); });
+      ch.on('broadcast', { event: 'party' }, function (m) { if (cb.onParty) cb.onParty(m.payload); }); // parties (elysium-party-ui.js): display only
       ch.subscribe(function (status) { if (status === 'SUBSCRIBED') ch.track(ident); });
       return { pos: function (p) { ch.send({ type: 'broadcast', event: 'pos', payload: Object.assign({ id: me.id, alias: me.alias, species: me.species, level: me.level, look: ident.look }, p) }); },
+        party: function (m) { ch.send({ type: 'broadcast', event: 'party', payload: Object.assign({ id: me.id, alias: me.alias }, m) }); },
         say: function (t) { var m = { id: me.id, alias: me.alias, text: t }; ch.send({ type: 'broadcast', event: 'say', payload: m }); cb.onSay(m); }, leave: function () { sb.removeChannel(ch); } };
     };
     this.room = function (me, cb) { // live presence + chat over Supabase Realtime; nothing is stored
@@ -161,7 +163,9 @@
     this.act = async function (me, action, args) {
       var cs = chars(), i = cs.findIndex(function (c) { return c.id === me.id; }); if (i < 0) throw new Error('No such soul.');
       var c = JSON.parse(JSON.stringify(cs[i])), foe = args && args.foe != null ? cs.filter(function (x) { return x.id === args.foe; })[0] : null;
-      var r = ACT.run(c, action, args, { now: Date.now(), world: load('world', { count: 0 }), roster: ACT.ACTIONS_WITH_ROSTER[action] ? cs : null, foe: foe });
+      var rowsFn = window.ELY_ACT_ROWS && window.ELY_ACT_ROWS[action], rows = null; // other souls an action reads (elysium-party.js), read-only
+      if (rowsFn) { rows = {}; rowsFn(c, args || {}).forEach(function (id) { var o = cs.filter(function (x) { return String(x.id) === String(id); })[0]; if (o) rows[o.id] = ACT.guard(JSON.parse(JSON.stringify(o))); }); }
+      var r = ACT.run(c, action, args, { now: Date.now(), world: load('world', { count: 0 }), roster: ACT.ACTIONS_WITH_ROSTER[action] ? cs : null, foe: foe, rows: rows });
       if (!r.nosave) { cs[i] = r.me; store('chars', cs); }
       return { me: r.me, res: r.res };
     };
@@ -188,9 +192,10 @@
     };
     this.worldRoom = function (me, cb) { // offline: other tabs of this browser walk the same world
       var bc = 'BroadcastChannel' in window ? new BroadcastChannel('ely-world') : null, ident = { id: me.id, alias: me.alias, species: me.species, level: me.level, look: lookOf(me) };
-      if (bc) bc.onmessage = function (e) { var d = e.data || {}; if (d.t === 'pos') cb.onPos(d.p); else if (d.t === 'say') cb.onSay(d.m); };
+      if (bc) bc.onmessage = function (e) { var d = e.data || {}; if (d.t === 'pos') cb.onPos(d.p); else if (d.t === 'say') cb.onSay(d.m); else if (d.t === 'party' && cb.onParty) cb.onParty(d.m); };
       cb.onSync([ident]);
       return { pos: function (p) { if (bc) bc.postMessage({ t: 'pos', p: Object.assign({}, ident, p) }); },
+        party: function (m) { if (bc) bc.postMessage({ t: 'party', m: Object.assign({ id: me.id, alias: me.alias }, m) }); },
         say: function (t) { var m = { id: me.id, alias: me.alias, text: t }; cb.onSay(m); if (bc) bc.postMessage({ t: 'say', m: m }); }, leave: function () { if (bc) bc.close(); } };
     };
     this.room = function (me, cb) { // offline: other tabs of this browser share the room

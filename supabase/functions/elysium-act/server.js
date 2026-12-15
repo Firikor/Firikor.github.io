@@ -19,6 +19,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8ae
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-tech.js"; // techniques (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-trade.js"; // Pell the trader (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-dig.js"; // digging and the pack (v5): load before elysium-act.js
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-party.js"; // parties and the Rootwarden (v6): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-act.js";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
@@ -170,6 +171,13 @@ export async function handle(req, sb) {
     if (action === "duel" || (action === "engage" && args.kind === "duel")) {
       const f = await sb.from("characters").select("*").eq("id", String(args.foe || "")).maybeSingle();
       ctx.foe = f.data ? ACT.guard(f.data) : null;
+    }
+    // other characters an action reads (parties: elysium-party.js names them). Read-only: only the caller's row is written.
+    const rowsFn = globalThis.ELY_ACT_ROWS && globalThis.ELY_ACT_ROWS[action];
+    if (rowsFn) {
+      const ids = rowsFn(me, args).map(String).slice(0, 10);
+      ctx.rows = {};
+      if (ids.length) { const r = await sb.from("characters").select("*").in("id", ids); (r.data || []).forEach((c) => { ctx.rows[c.id] = ACT.guard(c); }); }
     }
     if ((action === "judge" || action === "attempt" || action === "bind") && !args.recipe && Deno.env.get("LLM_API_KEY") && (await aiAllowed(sb, user.id))) {
       try { ctx.judged = await readSpell(me, args.text || ""); } catch (_) { ctx.judged = null; }
