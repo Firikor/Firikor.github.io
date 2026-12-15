@@ -341,6 +341,10 @@
         [['Forge', function () { closeDialog(); openSmith('forge'); }], ['Your arms', function () { closeDialog(); openSmith('gear'); }, 'ghost'], window.ELY_INV ? ['Spades and picks', function () { closeDialog(); window.ELY_INV.open('dig'); }, 'ghost'] : null, ['Leave', closeDialog, 'ghost']].filter(Boolean));
     }
     else if (who === 'tailor') openStatus('look', true);
+    else if (who === 'trader') { // Pell the Haggler's stall (elysium-trader-ui.js; the rules are elysium-trade.js)
+      if (!window.ELY_TRADER || !window.ELY_TRADE) return showDialog('Pell the Haggler', ['The stall is shuttered. A sign says: BACK SOON. FAMILY EMERGENCY. (THE FAMILY IS HUNGRY.)']);
+      window.ELY_TRADER.open({ h: h, call: call, me: me, toast: toast, banner: banner, openPanel: openPanel, closePanel: closePanel, phone: phone });
+    }
     else if (who === 'azarius') {
       var opts = [];
       if (CFG.ai) opts.push(['Speak', function () { closeDialog(); openAzarius(); }]);

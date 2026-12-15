@@ -401,6 +401,11 @@ export function createWorld(opt) {
       put(I3.forge(), sx + 2, sz - 4.5, Math.PI / 2); addCollider({ x: sx + 2, z: sz - 4.5, w: 1.6, d: 1.8 });
     }
   }
+  { // Pell the Haggler's stall, between the plaza's east and south ways (elysium-trade.js, elysium-trader-ui.js)
+    const wl = G.place('well'), sx = wl.x + 16, sz = wl.z + 9.5, yaw = Math.atan2(wl.x - sx, wl.z - sz), fx = Math.sin(yaw), fz = Math.cos(yaw);
+    put(M.stall(), sx, sz, yaw); addCollider({ x: sx, z: sz, w: 3.9, d: 1.1, rot: -yaw });
+    npc('trader', 'Pell the Haggler', (globalThis.ELY_TRADE || {}).TRADER ? globalThis.ELY_TRADE.TRADER.look : { skin: '#e0a878', hair: 'curls', hairCol: '#6b3a1e', outfit: 'coat', outCol: '#7a5a1e', trim: '#ffd98a', acc: 'hoops' }, 'Human', sx - fx * 1.25, sz - fz * 1.25, yaw, 'trader');
+  }
   { const az = npc('azarius', 'Azarius', null, 'Human', G.PEAK.x, G.PEAK.z + 16, 0, 'azarius'); az.hidden = true; az.model.visible = false; }
   const remotes = new Map();
 

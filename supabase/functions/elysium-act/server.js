@@ -4,8 +4,9 @@
 // Players cannot write their rows directly any more (migration-004.sql), so levels, skills, bottlenecks and titles
 // can only come from here.
 //
-// Secrets it reads: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (both provided by Supabase automatically).
-// Optional, for reading spell descriptions and for Azarius to talk: LLM_API_KEY, plus LLM_BASE_URL and LLM_MODEL
+// Secrets it reads: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (both provided by Supabase automatically). Optional: TRADE_SALT
+// (the trader's secret prices are derived from it; without it, from a hash of the service key).
+// Optional, for reading spell descriptions and for Azarius and Pell the trader to talk: LLM_API_KEY, plus LLM_BASE_URL and LLM_MODEL
 // (default: Groq's free tier, https://console.groq.com). Without them the rules reader and the physics check still work.
 //
 // To update the rules after changing the site's game files: put the new commit in ENGINE below and redeploy.
@@ -16,6 +17,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ca101c3b65cae0e90b
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ca101c3b65cae0e90bd47e043ffa29cfd8577877/assets/js/elysium-phys.js";
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ca101c3b65cae0e90bd47e043ffa29cfd8577877/assets/js/elysium-items.js"; // arms and the smithy: load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ca101c3b65cae0e90bd47e043ffa29cfd8577877/assets/js/elysium-tech.js"; // techniques (v5): load before elysium-act.js
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ca101c3b65cae0e90bd47e043ffa29cfd8577877/assets/js/elysium-trade.js"; // Pell the trader (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ca101c3b65cae0e90bd47e043ffa29cfd8577877/assets/js/elysium-dig.js"; // digging and the pack (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ca101c3b65cae0e90bd47e043ffa29cfd8577877/assets/js/elysium-act.js";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
@@ -90,6 +92,29 @@ Answer the traveller in one or two short sentences, in character. You cannot giv
     { name: "speak", description: "Say one short line in character.", parameters: { type: "object", properties: { line: { type: "string" } }, required: ["line"] } });
   return { line: String(out?.line || "Azarius is silent.").slice(0, 300) };
 }
+/* ───── Pell the trader's voice: the game decided the numbers; the model only says them in character ───── */
+const TRADE_ACTS = { haggle: 1, deal: 1, buy: 1, sell: 1, walkAway: 1 }, TRADE_TALK = { haggle: 1, deal: 1 }; // TALK: worth a model call
+let tradeSaltV = null;
+async function tradeSalt() { // his secret limits are derived from this, so they never sit on the row the browser can read
+  if (tradeSaltV != null) return tradeSaltV;
+  const s = Deno.env.get("TRADE_SALT") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEYS") || "";
+  if (!s) return (tradeSaltV = "");
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("elysium-trade|" + s));
+  return (tradeSaltV = [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32));
+}
+async function traderLine(t) {
+  const key = Deno.env.get("LLM_API_KEY"), TR = globalThis.ELY_TRADE;
+  if (!key || !TR?.prompt || !t) return null;
+  const base = Deno.env.get("LLM_BASE_URL") ?? "https://api.groq.com/openai/v1";
+  const model = Deno.env.get("LLM_MODEL") ?? "openai/gpt-oss-120b";
+  const body = { model, temperature: 0.9, max_tokens: 300, messages: TR.prompt(t) };
+  if (/gpt-oss/.test(model)) body.reasoning_effort = "low";
+  const r = await fetch(base.replace(/\/$/, "") + "/chat/completions", { method: "POST", signal: AbortSignal.timeout(5000),
+    headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) return null;
+  const j = await r.json();
+  return TR.cleanLine(j.choices?.[0]?.message?.content, t);
+}
 async function aiAllowed(sb, uid) {
   const since = new Date(Date.now() - 3600e3).toISOString();
   const q = await sb.from("judge_calls").select("id", { count: "exact", head: true }).eq("user_id", uid).gte("at", since);
@@ -150,6 +175,7 @@ export async function handle(req, sb) {
       try { ctx.judged = await readSpell(me, args.text || ""); } catch (_) { ctx.judged = null; }
     }
 
+    if (TRADE_ACTS[action]) ctx.tradeSalt = await tradeSalt();
     const out = ACT.run(me, action, args, ctx);
     if (out.nosave) return json({ me, res: out.res }, 200, h);
 
@@ -160,6 +186,9 @@ export async function handle(req, sb) {
     const saved = await up.select().maybeSingle();
     if (saved.error) throw new Error(saved.error.message);
     if (!saved.data) return json({ error: "Something else changed your character a moment ago. Try again." }, 409, h);
+    if (TRADE_TALK[action] && out.res?.talk && Deno.env.get("LLM_API_KEY")) { // his line, if a model is free to write it; else the scripted one stands
+      try { if (await aiAllowed(sb, user.id)) { const line = await traderLine(out.res.talk); if (line) out.res.line = line; } } catch (_) { /* scripted */ }
+    }
     return json({ me: saved.data, res: out.res }, 200, h);
   } catch (e) {
     if (e && e.game) return json({ error: e.message }, 400, h);
