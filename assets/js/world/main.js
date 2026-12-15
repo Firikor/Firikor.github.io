@@ -1246,7 +1246,7 @@ export function createWorld(opt) {
     MF.update(dt, now / 1000);
     // what is near enough to use
     let best = null, bd = 1e9;
-    for (const it of INTER) { if (!it.label) continue; const d = Math.hypot(it.x - player.pos.x, it.z - player.pos.z); if (d < it.r && d < bd) { bd = d; best = it; } }
+    for (const it of INTER) { if (!it.label) continue; const ix = it.ent ? it.ent.pos.x : it.x, iz = it.ent ? it.ent.pos.z : it.z, d = Math.hypot(ix - player.pos.x, iz - player.pos.z); if (d < it.r && d < bd) { bd = d; best = it; } }
     if (best !== promptFor) { promptFor = best; emit('prompt', best ? best.label : null); }
     // wells announce themselves as you pass
     for (const p of G.WORLD_PLACES) if (p.kind === 'well' && !known.has(p.id) && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 7) { known.add(p.id); emit('discover', p); }
