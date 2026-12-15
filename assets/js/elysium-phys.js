@@ -141,6 +141,8 @@
     var mine = sys() ? sys().schoolsOf(c) : [school];
     var mech = null;
     for (var i = 0; i < MECH_WORDS.length && !mech; i++) if (MECH_WORDS[i][1].test(t) && M[MECH_WORDS[i][0]].schools.some(function (s) { return mine.indexOf(s) >= 0 || isOwner(c); })) mech = MECH_WORDS[i][0];
+    // words that name something your soul cannot do are kept, so the check can say so plainly
+    for (i = 0; i < MECH_WORDS.length && !mech; i++) if (MECH_WORDS[i][1].test(t)) mech = MECH_WORDS[i][0];
     if (!mech) { for (var k in M) if (M[k].schools.some(function (s) { return mine.indexOf(s) >= 0; })) { mech = k; break; } }
     if (!mech) mech = 'launch';
     var r = defaults(c, mech), got = {}, energy = null;
@@ -176,6 +178,24 @@
       case 'react': case 'toxin': case 'annihilate': case 'heal': case 'regen': r.mass *= f; break;
       case 'ward': r.absorb *= f; break; case 'disrupt': case 'drain': r.share = clamp(r.share * f, 1, 100); break;
     }
+  }
+
+  /* spells a new soul of each school can say on day one */
+  var EXAMPLES = {
+    Kinetic: ['hurl a 50 g stone at 300 m/s', 'crush them with 20 kN over 10 cm', 'a ward that soaks up 5 kJ', 'speed myself up to 9 m/s'],
+    Thermal: ['set them alight: heat 20 g of skin by 150 degrees', 'freeze 30 g of their blood by 60 degrees', 'a scalding wave of steam releasing 8 kJ'],
+    Electromagnetic: ['a lightning bolt of 100 kW for 0.1 s', 'a laser beam of 50 kW for 0.2 s', 'a ward that soaks up 5 kJ'],
+    Chemistry: ['corrode their armour with 5 g of acid', 'a nerve toxin of 0.2 g', 'an explosive reaction releasing 9 kJ'],
+    Antimatter: ['annihilate a speck of antimatter releasing 12 kJ', 'erase them with antimatter releasing 6 kJ at 8 m'],
+    Healing: ['heal 0.5 g of my torn flesh', 'regenerate 0.4 g of flesh slowly over 10 s'],
+    Manipulation: ['disrupt 30% of their mana', 'drain 20% of their mana', 'a ward that soaks up 5 kJ'],
+    Demon: ['a pact: pay 10% of my life to tear them apart']
+  };
+  function examples(c) {
+    var mine = sys() ? sys().schoolsOf(c) : [], out = [];
+    if (isOwner(c)) mine = Object.keys(EXAMPLES);
+    mine.forEach(function (s) { (EXAMPLES[s] || []).forEach(function (e) { if (out.indexOf(e) < 0) out.push(e); }); });
+    return out.slice(0, 6);
   }
 
   function fmtJ(E) {
@@ -269,5 +289,5 @@
     return { key: (h >>> 0).toString(36), statement: stmt };
   }
 
-  root.ELY_PHYS = { C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, defaults: defaults, parse: parse, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
+  root.ELY_PHYS = { C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -283,6 +283,7 @@ export function createWorld(opt) {
   npc('guide', 'Brother Ilo', { skin: '#c98d5e', hair: 'none', outfit: 'monk', outCol: '#7a3b22', trim: '#e9b65c', eyes: 'sleepy' }, 'Human', G.place('arrival').x - 6, G.place('arrival').z + 3, -Math.PI / 2, 'guide');
   npc('strategist', 'Strategist Veyl', { skin: '#e6c3a0', hair: 'long', hairCol: '#c8c8d8', outfit: 'scholar', outCol: '#2a2f55', trim: '#e9b65c', eyes: 'narrow', acc: 'circlet' }, 'Elf-kin', G.place('guild').door[0] + 4, G.place('guild').door[1] + 3, Math.PI, 'strategist');
   npc('clerk', 'Guild clerk', { skin: '#9a5e3a', hair: 'bob', hairCol: '#1b1b2f', outfit: 'coat', outCol: '#3a2a20', trim: '#e9b65c' }, 'Human', G.place('guild').door[0] - 4, G.place('guild').door[1] + 3, Math.PI, 'guild');
+  npc('spellwright', 'Spellwright Oru', { skin: '#7a4528', hair: 'braids', hairCol: '#e9d3a8', outfit: 'scholar', outCol: '#1f3e4a', trim: '#5effc8', eyes: 'glow', eyeCol: '#5effc8' }, 'Human', G.place('library').door[0] + 5, G.place('library').door[1] + 4, 0, 'spellwright');
   npc('librarian', 'Archivist', { skin: '#f6cfa6', hair: 'hood', outfit: 'scholar', outCol: '#2b2440', trim: '#c46bff' }, 'Human', G.place('library').door[0], G.place('library').door[1] + 3, 0, 'library');
   npc('tailor', 'Tailor', { skin: '#d39a6a', hair: 'topknot', hairCol: '#2a1810', outfit: 'coat', outCol: '#5e1d24', trim: '#e9b65c' }, 'Human', G.place('tailor').door[0], G.place('tailor').door[1] + 3, 0, 'tailor');
   (D0.monks || []).forEach((m, i) => { const d = G.place('dojo'); npc('monk' + i, m.alias, m.look, 'Human', d.door[0] - 6 + i * 6, d.door[1] + 5, Math.PI, 'monk:' + i); });
@@ -301,9 +302,11 @@ export function createWorld(opt) {
     if (!down) return;
     if (k === 'Space') { e.preventDefault(); jump(); }
     else if (k === 'KeyQ' || (k === 'ShiftLeft' && keys.KeyW && false)) roll();
-    else if (k === 'KeyE' || k === 'KeyF') interact();
+    else if (k === 'KeyE') interact();
+    else if (k === 'KeyF') emit('menu', 'spell');
+    else if (k === 'KeyL') { if (document.pointerLockElement) document.exitPointerLock(); else if (canvas.requestPointerLock) canvas.requestPointerLock(); }
     else if (k === 'Tab') { e.preventDefault(); cycleTarget(); }
-    else if (/^Digit[1-6]$/.test(k)) cast(+k.slice(5) - 1);
+    else if (/^Digit[1-8]$/.test(k)) cast(+k.slice(5) - 1);
     else if (k === 'KeyT') tame();
     else if (k === 'KeyC' || k === 'KeyI') emit('menu', 'status');
     else if (k === 'KeyM') emit('menu', 'map');
@@ -313,22 +316,26 @@ export function createWorld(opt) {
   const kd = (e) => onKey(e, true), ku = (e) => onKey(e, false);
   addEventListener('keydown', kd); addEventListener('keyup', ku);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  let sens = +(localStorage.getItem('ely.sens') || 1), lastLook = 0;
   canvas.addEventListener('pointerdown', (e) => {
     if (!enabled || paused) return;
-    if (e.pointerType === 'mouse') {
-      if (e.button === 2) { roll(); return; }
-      if (!document.pointerLockElement && !phone && opt.pointerLock !== false) { canvas.requestPointerLock && canvas.requestPointerLock(); return; }
-      if (e.button === 0) { if (!pickAt(e)) cast(selSlot); }
-      return;
-    }
-    // touch: the right half of the screen looks around (and taps pick targets)
-    if (e.clientX > innerWidth * 0.4) { lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 }; canvas.setPointerCapture(e.pointerId); }
+    if (document.pointerLockElement === canvas) { if (e.button === 0) cast(selSlot); else if (e.button === 2) roll(); return; }
+    lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, button: e.button, touch: e.pointerType !== 'mouse' };
+    try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (document.pointerLockElement === canvas) { yawCam -= e.movementX * 0.0032; pitch = clamp(pitch + e.movementY * 0.0026, -0.35, 1.25); return; }
-    if (lookDrag && e.pointerId === lookDrag.id) { const dx = e.clientX - lookDrag.x, dy = e.clientY - lookDrag.y; lookDrag.moved += Math.abs(dx) + Math.abs(dy); yawCam -= dx * 0.006; pitch = clamp(pitch + dy * 0.005, -0.35, 1.25); lookDrag.x = e.clientX; lookDrag.y = e.clientY; }
+    if (document.pointerLockElement === canvas) { yawCam -= e.movementX * 0.0032 * sens; pitch = clamp(pitch + e.movementY * 0.0026 * sens, -0.7, 1.3); lastLook = performance.now(); return; }
+    if (lookDrag && e.pointerId === lookDrag.id) {
+      const dx = e.clientX - lookDrag.x, dy = e.clientY - lookDrag.y, k = (lookDrag.touch ? 0.009 : 0.0055) * sens;
+      lookDrag.moved += Math.abs(dx) + Math.abs(dy); yawCam -= dx * k; pitch = clamp(pitch + dy * k * 0.85, -0.7, 1.3);
+      lookDrag.x = e.clientX; lookDrag.y = e.clientY; lastLook = performance.now(); emit('did', 'look');
+    }
   });
-  canvas.addEventListener('pointerup', (e) => { if (lookDrag && e.pointerId === lookDrag.id) { if (lookDrag.moved < 8 && performance.now() - lookDrag.t < 300) pickAt(e); lookDrag = null; } });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!lookDrag || e.pointerId !== lookDrag.id) return;
+    const quick = lookDrag.moved < 8 && performance.now() - lookDrag.t < 350, b = lookDrag.button; lookDrag = null;
+    if (quick) { if (b === 2) roll(); else pickAt(e); }
+  });
   canvas.addEventListener('wheel', (e) => { dist = clamp(dist + Math.sign(e.deltaY) * 0.8, 2.6, 16); }, { passive: true });
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   function pickAt(e) {
@@ -356,7 +363,7 @@ export function createWorld(opt) {
   }
   const tmpV = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   function moveDir() {
-    const fx = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + joy.y, sx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x;
+    const fx = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + joy.y, sx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x;
     const fwd = new THREE.Vector3(-Math.sin(yawCam), 0, -Math.cos(yawCam)), right = new THREE.Vector3().crossVectors(fwd, up);
     const v = fwd.multiplyScalar(clamp(fx, -1, 1)).add(right.multiplyScalar(clamp(sx, -1, 1)));
     if (v.lengthSq() > 1) v.normalize();
@@ -392,7 +399,10 @@ export function createWorld(opt) {
   /* ───────────── fights ───────────── */
   let skills = [], selSlot = 0, gcdUntil = 0, castState = null, enc = null, lastManual = 0, combatT = 0;
   const projectiles = [];
-  function refreshSkills() { skills = SYS().skills(me).slice(0, 6); emit('skills', skills); }
+  function refreshSkills() {
+    const all = SYS().skills(me), forged = all.filter((x) => x.forged), rest = all.filter((x) => !x.forged);
+    skills = rest.slice(0, Math.max(3, 8 - forged.length)).concat(forged).slice(0, 8); emit('skills', skills);
+  }
   refreshSkills();
   function setTarget(t) { locked = t; emit('target', t ? targetInfo(t) : null); if (t && t.kind === 'monster' && !t.engaged && !t.dead && !t.practice) engage(t); }
   function cycleTarget() {
@@ -414,10 +424,10 @@ export function createWorld(opt) {
   }
   function statsFor(src) { const st = src.st || SYS().stats(src); return { maxHp: st.hp, hp: st.hp, mp: st.mp, maxMp: st.mp, agi: st.agi }; }
   function skillById(id) { return skills.find((s) => s.id === id) || SYS().skills(me).find((s) => s.id === id); }
-  function cast(slot, auto) {
+  function cast(slot, auto, improv) {
     if (player.dead || paused) return;
-    const s = skills[slot]; if (!s) return;
-    selSlot = slot; emit('slot', slot);
+    const s = improv || skills[slot]; if (!s) return;
+    if (!improv) { selSlot = slot; emit('slot', slot); }
     const now = performance.now(); if (now < gcdUntil || castState) return;
     if (player.status.stun > 0 || player.status.freeze > 0) { emit('toast', player.status.freeze > 0 ? 'Frozen.' : 'Stunned.'); return; }
     const owner = SYS().isOwner(me);
@@ -441,7 +451,8 @@ export function createWorld(opt) {
   function release(cs) {
     const s = cs.s, col = SCHOOL_COL[s.school] || '#ffd98a';
     player.st.charge = false; player.st.cast = 0.35; player.st.castCol = col;
-    if (enc && (cs.tgt === enc.foe || cs.tgt === player)) enc.casts.push({ t: Math.round(performance.now() - enc.t0), s: s.id });
+    if (enc && (cs.tgt === enc.foe || cs.tgt === player)) enc.casts.push(s.improv ? { t: Math.round(performance.now() - enc.t0), r: s.recipe } : { t: Math.round(performance.now() - enc.t0), s: s.id });
+    if (s.improv) emit('did', 'improv');
     if (practice && cs.tgt && cs.tgt.practice) { practice.shots++; practice.skill = s.id; emit('practice', practice); }
     if (s.self || cs.tgt === player) { applyHit(player, player, s, 1); burst(player.pos.clone().setY(player.pos.y + 1), col, 30, 3); return; }
     const from = player.pos.clone().add(new THREE.Vector3(Math.sin(player.yaw) * 0.6, player.H * 0.75, Math.cos(player.yaw) * 0.6));
@@ -679,6 +690,11 @@ export function createWorld(opt) {
       camPos.set(G.CITY.x + Math.cos(t) * R, G.CITY.top + 55 + Math.sin(t * 2) * 8, G.CITY.z + Math.sin(t) * R);
       camera.position.lerp(camPos, 0.05); camera.lookAt(G.CITY.x, G.CITY.top + 20, G.CITY.z - 30); return;
     }
+    if (keys.ArrowLeft) yawCam += dt * 2.2 * sens; if (keys.ArrowRight) yawCam -= dt * 2.2 * sens;
+    // walking forward, the camera drifts back behind you unless you have just looked around yourself
+    if (player.st.speed > 1 && performance.now() - lastLook > 1200 && !lookDrag && !(locked && enc) && !keys.KeyS && !(joy.y < -0.2)) {
+      const behind = player.yaw + Math.PI; yawCam = lerpAngle(yawCam, behind, 1 - Math.pow(0.35, dt));
+    }
     const head = player.pos.clone().setY(player.pos.y + player.H * 0.86);
     const off = new THREE.Vector3(Math.sin(yawCam) * Math.cos(pitch), Math.sin(pitch), Math.cos(yawCam) * Math.cos(pitch)).multiplyScalar(dist);
     camPos.copy(head).add(off);
@@ -861,6 +877,9 @@ export function createWorld(opt) {
     pause(p) { paused = !!p; for (const k in keys) keys[k] = false; if (p && document.pointerLockElement) document.exitPointerLock(); },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
     jump, roll, interact, cast, cycleTarget, tame,
+    castSpell(spell) { cast(-1, false, Object.assign({ id: 'imp', improv: true, lv: 1 }, spell)); },
+    setSensitivity(v) { sens = v; localStorage.setItem('ely.sens', String(v)); },
+    get target() { return locked; },
     setMe(m) { Object.assign(me, m); const s = meSys(); player.maxHp = s.hp; player.maxMp = s.mp; refreshSkills(); refreshPet(); },
     setSpawns(list) { clearMonsters((e) => e.engaged || list.some((s) => s.id === e.id)); list.forEach((s) => { if (!s.used) addMonster(s); }); },
     spawnFoe(src, kind, args) { const e = spawnFoe(src, kind, args); return e; },

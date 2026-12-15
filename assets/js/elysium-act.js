@@ -129,7 +129,9 @@
     var st = SYS.stats(c), owner = isOwner(c), foe = e.foe, foeHp = foe.st ? foe.st.hp : SYS.stats(foe).hp;
     var gcd = SYS.RT.gcdMs(st.agi), mp = st.mp, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city';
     casts.forEach(function (x) {
-      var s = byId[x && x.s]; if (!s) fail('A cast in that fight is not one of your skills.');
+      var s = byId[x && x.s];
+      if (!s && x && x.r) { var ck = PHYS.check(c, x.r, ''); if (!ck.ok) fail('An improvised spell in that fight breaks the laws: ' + ck.why[0]); s = PHYS.toSpell('Improvised', '', ck); s.id = 'imp'; s.improv = true; }
+      if (!s) fail('A cast in that fight is not one of your skills.');
       var t = +x.t; if (!(t >= 0) || t > dur + 1000) fail('That fight’s timings do not add up.');
       if (last !== null) {
         if (t - last < (gcd + SYS.RT.castMs(s)) * 0.82) fail('You cannot cast that fast.');
@@ -137,7 +139,7 @@
       }
       if (!owner && !s.soul && mp + 0.5 < (s.mp || 0) * 0.95) fail('You did not have the mana for that.');
       if (!s.soul) mp -= (s.mp || 0);
-      last = t; used[s.id] = (used[s.id] || 0) + 1; if (s.school) schoolUse[s.school] = (schoolUse[s.school] || 0) + 1;
+      last = t; if (!s.improv) used[s.id] = (used[s.id] || 0) + 1; if (s.school) schoolUse[s.school] = (schoolUse[s.school] || 0) + 1;
       if (!s.self) { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }); dmg += h; best = Math.max(best, h); if ((s.fx || []).some(function (f) { return f === 'burn' || f === 'poison'; })) dmg += foeHp * 0.1; }
     });
     var k = SYS.kit(c);

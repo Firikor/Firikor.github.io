@@ -76,11 +76,15 @@
     H.floats = h('div', { class: 'h-floats' });
     H.banner = h('div', { class: 'h-banner', hidden: true });
     H.dialog = h('div', { class: 'h-dialog', hidden: true });
+    H.spell = h('div', { class: 'h-spellbar', hidden: true });
+    H.hint = h('div', { class: 'h-hint' }, phone ? 'Drag anywhere to look around' : 'Drag with the mouse to look · arrow keys turn · scroll to zoom · F to speak a spell');
     var menu = h('div', { class: 'h-menu' },
+      h('button', { class: 'h-btn spell', title: 'Speak a spell (F)', onclick: function () { spellBar(); } }, h('span', null, '✧'), h('small', null, 'Spell')),
       h('button', { class: 'h-btn', title: 'Status (C)', onclick: function () { openStatus(); } }, h('span', null, '✦'), h('small', null, 'Status')),
       h('button', { class: 'h-btn', title: 'Map (M)', onclick: function () { openMap(); } }, h('span', null, '◈'), h('small', null, 'Map')),
       h('button', { class: 'h-btn', title: 'Help', onclick: function () { openHelp(); } }, h('span', null, '?'), h('small', null, 'Help')));
-    hud.append(who, h('div', { class: 'h-top' }, H.compass, H.zone, H.target), menu, H.tut, H.prompt, H.cast, H.bar, H.phys, h('div', { class: 'h-talk' }, H.chat, H.say), H.floats, H.banner, H.dialog);
+    hud.append(who, h('div', { class: 'h-top' }, H.compass, H.zone, H.target), menu, H.tut, H.prompt, H.cast, H.bar, H.phys, h('div', { class: 'h-talk' }, H.chat, H.say), H.floats, H.banner, H.dialog, H.spell, H.hint);
+    setTimeout(function () { if (H.hint) H.hint.classList.add('gone'); }, 9000);
     if (phone) buildTouch();
     drawHotbar(SYS.skills(m).slice(0, 6));
   }
@@ -93,6 +97,7 @@
         h('span', { class: 'h-key' }, String(i + 1)), h('b', null, s.name), h('small', null, s.soul ? Math.round(s.soul * 100) + '% life' : (s.mp || 0) + ' mp'), h('i', { class: 'h-cd' }));
       H.bar.append(el); return el;
     });
+    if (!isOwner()) H.bar.append(h('button', { class: 'h-slot forge', title: 'Speak a spell of your own (F)', onclick: function () { spellBar(); } }, h('span', { class: 'h-key' }, 'F'), h('b', null, '✧ Your spell'), h('small', null, 'say it')));
   }
   var last = {};
   function updateHud(s) {
@@ -214,7 +219,7 @@
     practice: function (p) { if (!practiceOn) return; H.prompt.hidden = false; H.prompt.innerHTML = 'Practice · ' + p.hits + ' hits of ' + p.shots + ' casts' + (p.shots >= 5 ? '' : ' · cast at the dummy'); if (p.shots >= 5) finishPractice(); },
     combat: function (o) { combatOn = o.on; },
     inspect: function (e) { if (e.kind === 'remote') toast(e.name + ' · LV ' + (e.level || '?') + ' · ' + (e.species || '')); },
-    menu: function (m) { if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
+    menu: function (m) { if (m === 'spell') spellBar(); else if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
     presence: function (p) { if (room) room.pos(p); },
     hurt: function () { hud.classList.remove('hit'); void hud.offsetWidth; hud.classList.add('hit'); }
   };
@@ -237,6 +242,9 @@
       if (k.style || owner) showDialog('Strategist Veyl', ['Your habits are yours now. Open your status and shape them under Style: when you stop acting in a fight, they act for you.'], [['Open Style', function () { closeDialog(); openStatus('style'); }], ['Leave', closeDialog, 'ghost']]);
       else if ((k.sparWins || 0) >= 1) showDialog('Strategist Veyl', ['You won a bout. Then you are ready to fight with intent, even when your hands are busy.'], [['Learn', async function () { var r = await call('learnStyle'); closeDialog(); if (r) { banner('Style learned', 'your habits now act when you do not'); openStatus('style'); } }], ['Not yet', closeDialog, 'ghost']]);
       else showDialog('Strategist Veyl', ['Habits win fights you are too slow to win yourself. But I teach no one who has not first won a bout in the Sparring Hall.'], [['I will', closeDialog]]);
+    } else if (who === 'spellwright') {
+      showDialog('Spellwright Oru', ['There are no spell lists here. Say what your soul does to matter, and how much: “hurl a 50 g stone at 300 m/s”, “heat their blood by 60 degrees”, “a ward that soaks up 5 kJ”.', 'The world prices it in joules against what your soul converts in one cast. Lawful, it is yours: cast it once, or bind it to your hand.'],
+        [['Speak a spell', function () { closeDialog(); spellBar(); }], ['Open the full forge', function () { closeDialog(); openStatus('forge'); }, 'ghost'], ['Leave', closeDialog, 'ghost']]);
     } else if (who === 'guild') openGuild('board');
     else if (who === 'library') openStatus('codex');
     else if (who === 'tailor') openStatus('look', true);
@@ -272,6 +280,55 @@
     closePanel();
     var e = W.spawnFoe(foe, 'duel', { kind: 'duel', foe: foe.id }); W.engageFoe(e);
     var t = setInterval(function () { if (!W.encounter) { clearInterval(t); setTimeout(function () { W.removeFoe(e); }, 3000); } }, 500);
+  }
+
+  /* ───────────── speak a spell: any spell, in your own words, priced by physics ───────────── */
+  var spellDraft = { text: '', res: null };
+  function closeSpell() { H.spell.hidden = true; if ((!panel || panel.hidden) && H.dialog.hidden) W && W.pause(false); }
+  function spellBar() {
+    if (!W) return; if (isOwner()) { /* the god may speak anything */ }
+    W.pause(true); H.spell.hidden = false; H.spell.innerHTML = '';
+    var inp = h('input', { maxlength: 300, placeholder: 'what does your soul do? e.g. hurl a 50 g stone at 300 m/s', value: spellDraft.text, 'aria-label': 'Describe a spell' });
+    var out = h('div', { class: 's-out' }), btns = h('div', { class: 's-btns' });
+    function render() {
+      out.innerHTML = ''; btns.innerHTML = ''; var r = spellDraft.res;
+      var chips = h('div', { class: 's-ex' }, h('small', null, 'try:'), PHYS.examples(me()).map(function (x) { return h('button', { class: 'chip', type: 'button', onclick: function () { inp.value = x; read(); } }, x); }));
+      if (!r) { out.append(h('p', { class: 'note' }, 'There is no spell list. Your ' + SYS.schoolsOf(me()).join(' and ') + ' soul can do anything the physics allows: say what it does to matter and how much, and real formulas price it in joules against what your soul converts in one cast.'), chips); return; }
+      var m = PHYS.MECH[r.recipe.mech];
+      out.append(h('div', { class: 's-line' }, h('b', null, m ? m.name : 'spell'), h('span', null, r.facts[0] ? r.facts[0].split(': ').slice(1).join(': ') : '')));
+      if (!r.ok) { out.append(h('p', { class: 's-why' }, r.why.join(' ')), chips); btns.append(h('button', { class: 'btn ghost', onclick: function () { closeSpell(); openStatus('forge'); } }, 'Tune the numbers')); return; }
+      var sp = r.spell;
+      out.append(h('div', { class: 's-stats' }, h('span', null, 'power ', h('b', null, sp.p || (sp.self ? 'self' : '—'))), h('span', null, 'cost ', h('b', null, sp.soul ? Math.round(sp.soul * 100) + '% life' : sp.mp + ' mana')),
+        h('span', null, 'energy ', h('b', null, fmtJ(r.E) + ' of ' + fmtJ(r.budget))), sp.fx.length ? h('span', null, sp.fx.join(', ')) : null, sp.charge ? h('span', null, 'charged') : null));
+      btns.append(h('button', { class: 'btn big', onclick: castNow }, 'Cast it'), h('button', { class: 'btn', onclick: bindIt }, 'Bind to your hand'), h('button', { class: 'btn ghost', onclick: function () { X.views && (window.ELY_UI.forgeSeed = { text: spellDraft.text, recipe: r.recipe }); closeSpell(); openStatus('forge'); } }, 'Tune'));
+    }
+    async function read() {
+      var t = inp.value.trim(); spellDraft.text = t; if (!t) return;
+      var recipe = null;
+      if (CFG.ai && X.realm().call) { try { var j = await X.realm().call('judge', { text: t }); recipe = j.res && j.res.recipe; } catch (e) {} }
+      if (!recipe) recipe = PHYS.parse(me(), t);
+      spellDraft.res = PHYS.check(me(), recipe, t); spellDraft.res.recipe = spellDraft.res.recipe || recipe; render();
+    }
+    function castNow() {
+      var r = spellDraft.res; if (!r || !r.ok) return;
+      var sp = PHYS.toSpell(spellDraft.text.split(/\s+/).slice(0, 3).join(' ') || 'Improvised', spellDraft.text, r);
+      closeSpell(); W.castSpell(sp); tutorial.did('improv');
+    }
+    function bindIt() {
+      var r = spellDraft.res; if (!r || !r.ok) return;
+      var nm = h('input', { maxlength: 40, value: spellDraft.text.split(/\s+/).slice(0, 3).join(' '), 'aria-label': 'Name your spell' });
+      btns.innerHTML = '';
+      btns.append(h('span', { class: 'note' }, 'Name it:'), nm, h('button', { class: 'btn big', onclick: async function () {
+        var res = await call('bind', { name: nm.value.trim() || 'Unnamed', text: spellDraft.text, recipe: r.recipe });
+        if (res) { banner('Bound to your hand', res.spell.name + ' · on your hotbar', 'win'); spellDraft = { text: '', res: null }; closeSpell(); tutorial.did('improv'); }
+      } }, 'Bind'));
+      nm.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') closeSpell(); });
+      nm.focus(); nm.select();
+    }
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeSpell(); return; } if (e.key === 'Enter') { e.preventDefault(); if (spellDraft.res && spellDraft.res.ok && inp.value.trim() === spellDraft.text) castNow(); else read(); } e.stopPropagation(); });
+    H.spell.append(h('div', { class: 's-head' }, h('b', null, 'Speak a spell'), h('button', { class: 'linkish', onclick: closeSpell }, 'close')),
+      h('form', { class: 's-row', onsubmit: function (e) { e.preventDefault(); read(); } }, inp, h('button', { class: 'btn', type: 'submit' }, 'Read')), out, btns);
+    render(); setTimeout(function () { inp.focus(); }, 30);
   }
 
   /* ───────────── the lifting stones: physics you can feel ───────────── */
@@ -374,13 +431,14 @@
     var q = localStorage.getItem('ely.q') || (phone ? 'low' : 'high');
     return h('section', { class: 'card' }, h('h3', null, 'Settings'),
       h('div', { class: 'row' }, h('span', null, 'Quality'), ['high', 'low'].map(function (x) { return h('button', { class: 'btn' + (x === q ? '' : ' ghost'), onclick: function () { localStorage.setItem('ely.q', x); closePanel(); start(); } }, x); })),
+      h('div', { class: 'row' }, h('span', null, 'Look speed'), [0.6, 1, 1.5, 2.2].map(function (v) { var cur = +(localStorage.getItem('ely.sens') || 1); return h('button', { class: 'btn' + (v === cur ? '' : ' ghost'), onclick: function () { W && W.setSensitivity(v); openStatus('settings'); } }, v === 1 ? 'normal' : v < 1 ? 'slow' : v < 2 ? 'fast' : 'faster'); })),
       h('div', { class: 'row' }, h('span', null, 'Sound'), h('button', { class: 'btn ghost', onclick: function (e) { e.target.textContent = X.SFX.toggle() ? 'on' : 'off'; } }, X.SFX.on ? 'on' : 'off')),
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: function () { openHelp(); } }, 'Controls'), tutorial.done() ? h('button', { class: 'btn ghost', onclick: function () { tutorial.restart(); closePanel(); } }, 'Walk the novice’s path again') : null),
       h('div', { class: 'row' }, h('button', { class: 'btn warn', onclick: async function () { if (room) room.leave(); room = null; if (W) { W.dispose(); W = null; } hud.hidden = true; closePanel(); await X.signOut(); } }, 'Leave Elysium')));
   }
   function openHelp() {
-    var keys = phone ? [['Left thumb', 'walk (push far to run)'], ['Right side', 'drag to look, tap to target'], ['Jump · Roll · Use', 'the round buttons'], ['1–6', 'cast your skills'], ['✦ Status', 'your body, skills, magic, style, look'], ['◈ Map', 'what you have seen']]
-      : [['W A S D', 'walk'], ['Shift', 'run (stamina)'], ['Space', 'jump'], ['Q or right click', 'roll: a moment where nothing can touch you'], ['Mouse', 'look (click to capture, Esc to release)'], ['Tab or click', 'choose a target'], ['1–6 or left click', 'cast'], ['T', 'tame a weakened beast'], ['E', 'talk, lift, read, gather, enter'], ['C', 'status sheet'], ['M', 'map'], ['Enter', 'speak']];
+    var keys = phone ? [['Left thumb', 'walk (push far to run)'], ['Anywhere else', 'drag to look, tap to target'], ['Jump · Roll · Use', 'the round buttons'], ['✧ Spell', 'speak a spell of your own'], ['Hotbar', 'cast your skills'], ['✦ Status', 'your body, skills, magic, style, look'], ['◈ Map', 'what you have seen']]
+      : [['W A S D', 'walk'], ['Shift', 'run (stamina)'], ['Space', 'jump'], ['Drag the mouse', 'look around (arrow keys turn; L captures the mouse)'], ['Scroll', 'zoom'], ['F', 'speak a spell of your own'], ['1–8', 'cast from your hotbar'], ['Tab or click', 'choose a target'], ['Q or a quick right click', 'roll: a moment where nothing can touch you'], ['T', 'tame a weakened beast'], ['E', 'talk, lift, read, gather, enter'], ['C', 'status sheet'], ['M', 'map'], ['Enter', 'talk to everyone']];
     openPanel('help', 'How to move through Elysium', null, null, h('section', { class: 'card' }, h('div', { class: 'kv keys' }, keys.map(function (k) { return [h('span', null, k[0]), h('b', null, k[1])]; }))));
   }
   /* the Adventurers' Guild: every hall is the same hub */
@@ -486,6 +544,7 @@
       { id: 'jump', title: 'Feel the ground', text: phone ? 'Press Jump. Watch your potential energy rise and fall.' : 'Press Space to jump. Watch PE rise and fall at the bottom of the screen.', line: 'Jump. The planet pulls at 9.81 metres per second, every second. Fall too far and it will break you.' },
       { id: 'lift', title: 'The lifting stones', text: phone ? 'Walk to the stones by the eastern wall and press Use.' : 'Walk to the stones by the eastern wall, press E, then time the ring.', line: 'Lift a stone. Fifty kilograms, then two hundred, then more. Your soul can add what your body cannot.' },
       { id: 'train', title: 'The training ground', text: phone ? 'At the dummies south of the well, press Use, then cast (1–6) five times.' : 'At the dummies south of the well, press E, then cast (1–6) at them five times.', line: 'Casting is aiming energy. Practise on the dummies until your hands know it.' },
+      { id: 'improv', title: 'Speak a spell', text: phone ? 'Press ✧ Spell and describe any spell in your own words, then cast it at the dummy.' : 'Press F (or ✧ Spell) and describe any spell in your own words, then cast it at the dummy.', line: 'You are not limited to what you were born with. Say what your soul does to matter, and how much. The world will tell you if it is possible.' },
       { id: 'spar', title: 'The Sparring Hall', text: phone ? 'Talk to a monk at the hall to the south-east. Press Roll when they gather power.' : 'Talk to a monk at the south-east hall. Q or right-click rolls you out of harm.', line: 'Now a monk who strikes back. When they gather themselves, roll away or break their focus.' },
       { id: 'guild', title: 'The Adventurers’ Guild', text: phone ? 'Go to the gold-bannered hall to the north-east and press Use at its door.' : 'Go to the gold-bannered hall to the north-east and press E at its door.', line: 'The Guild is every adventurer’s hearth: who is here, what is wanted, who will duel. Its strategist teaches habits.' },
       { id: 'hunt', title: 'Into the forest', text: phone ? 'Leave by the great stair to the east. Tap a beast to target it, then cast.' : 'Leave by the great stair to the east. Tab targets a beast; cast with 1–6.', line: 'The stair east leads down into the forest. The beasts there are real. So is the fall from the stair.' }
@@ -511,7 +570,7 @@
     if (!W || !hud || hud.hidden) return;
     var t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
     var open = panel && !panel.hidden;
-    if (e.code === 'Escape') { if (open) { closePanel(); e.preventDefault(); } else if (!H.dialog.hidden) closeDialog(); return; }
+    if (e.code === 'Escape') { if (open) { closePanel(); e.preventDefault(); } else if (!H.spell.hidden) closeSpell(); else if (!H.dialog.hidden) closeDialog(); return; }
     if (typing || !open) return;
     if ((e.code === 'KeyC' || e.code === 'KeyI') && panel.dataset.v === 'status') closePanel();
     else if (e.code === 'KeyM' && panel.dataset.v === 'map') closePanel();

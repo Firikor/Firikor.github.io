@@ -124,3 +124,27 @@ html.flying .gate { background: linear-gradient(180deg, rgba(20, 16, 36, .78), r
 .pt.p3d.round { border-radius: 50%; }
 .pt.p3d img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pt.p3d.sov { border-color: var(--gold2); box-shadow: 0 0 18px rgba(255, 200, 110, .4); }
+
+/* speaking a spell */
+.h-btn.spell { border-color: rgba(94, 255, 200, .5); color: var(--jade); }
+.h-spellbar { position: absolute; left: 50%; bottom: 108px; transform: translateX(-50%); width: min(680px, 94vw); padding: 14px 18px; z-index: 9;
+  background: linear-gradient(180deg, rgba(18, 30, 34, .95), rgba(8, 10, 16, .96)); border: 1px solid rgba(94, 255, 200, .45); box-shadow: 0 30px 80px rgba(0, 0, 0, .6), 0 0 40px rgba(94, 255, 200, .08); }
+.h-spellbar .s-head { display: flex; justify-content: space-between; align-items: baseline; }
+.h-spellbar .s-head b { font-family: var(--disp); font-weight: 600; font-size: 14px; letter-spacing: .26em; text-transform: uppercase; color: var(--jade); }
+.h-spellbar .s-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 8px 0; }
+.h-spellbar .s-row input { font-family: var(--disp); font-size: 21px; font-style: italic; }
+.h-spellbar .s-line { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 13.5px; color: #dfe9e4; }
+.h-spellbar .s-line b { font-family: var(--disp); font-size: 19px; font-weight: 600; color: var(--bone); }
+.h-spellbar .s-stats { display: flex; gap: 14px; flex-wrap: wrap; margin: 6px 0; font-size: 13px; color: var(--mute); }
+.h-spellbar .s-stats b { color: var(--jade); font-weight: 600; }
+.h-spellbar .s-why { color: #ffb3a8; margin: 6px 0; }
+.h-spellbar .s-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.h-slot.forge { border-top-color: var(--jade); border-style: dashed; color: var(--jade); }
+.h-slot.forge b { color: var(--jade); }
+.h-hint { position: absolute; left: 50%; top: 34%; transform: translateX(-50%); padding: 8px 16px; font-family: var(--disp); font-style: italic; font-size: 19px; color: #efe3ca; background: rgba(8, 6, 16, .55); border: 1px solid var(--hair); transition: opacity 1.2s; pointer-events: none; text-align: center; }
+.h-hint.gone { opacity: 0; }
+.hud.touch .h-spellbar { bottom: 150px; } .hud.touch .h-slot.forge b { font-size: 9.5px; }
+.h-spellbar .s-ex { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.h-spellbar .s-ex small { color: var(--mute); letter-spacing: .14em; text-transform: uppercase; font-size: 10.5px; }
+.h-spellbar .chip { font: italic 15px var(--disp); text-transform: none; letter-spacing: 0; color: #dff7ee; background: rgba(94, 255, 200, .06); border: 1px solid rgba(94, 255, 200, .28); padding: 4px 10px; cursor: pointer; }
+.h-spellbar .chip:hover { background: rgba(94, 255, 200, .16); }

@@ -612,6 +612,7 @@
     var k = SYS.kit(me), slots = SYS.slots(me), mine = SYS.schoolsOf(me), owner = isOwner(me.alias);
     var mechs = Object.keys(PHYS.MECH).filter(function (id) { return owner || PHYS.MECH[id].schools.some(function (s) { return mine.indexOf(s) >= 0; }); });
     var d = forgeDraft = forgeDraft || { name: '', text: '', recipe: null };
+    if (window.ELY_UI.forgeSeed) { d.text = window.ELY_UI.forgeSeed.text; d.recipe = window.ELY_UI.forgeSeed.recipe; window.ELY_UI.forgeSeed = null; }
     var name = h('input', { maxlength: 40, placeholder: 'name your spell', value: d.name, oninput: function () { d.name = name.value; } });
     var text = h('textarea', { rows: 3, maxlength: 600, placeholder: 'describe what your soul does, with numbers if you like: "hurl a 50 g stone at 300 m/s"', oninput: function () { d.text = text.value; } });
     text.value = d.text;
