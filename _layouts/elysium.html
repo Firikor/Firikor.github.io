@@ -35,7 +35,7 @@
       url: {{ site.supabase_url | jsonify }},
       key: {{ site.supabase_anon_key | jsonify }},
       home: {{ '/' | relative_url | jsonify }},
-      judge: {{ site.elysium_judge | default: '' | jsonify }}
+      ai: {{ site.elysium_ai | default: false | jsonify }}
     };
   </script>
   {% if site.supabase_url != "" and site.supabase_anon_key != "" %}
@@ -47,6 +47,8 @@
   <script src="{{ '/assets/js/elysium-data.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium-content.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium-sys.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/js/elysium-phys.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/js/elysium-act.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium-look.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium.js' | relative_url }}" defer></script>
 </body>

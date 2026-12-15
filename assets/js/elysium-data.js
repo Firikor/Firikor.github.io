@@ -1,6 +1,6 @@
 /* Elysium game data. Edit freely: schools, species, starting locations, codex.
    Keep the species/origin pairs in step with supabase/migration-002.sql. */
-window.ELY_DATA = {
+(typeof window !== 'undefined' ? window : globalThis).ELY_DATA = {
   /* Magic types. effect: burn | corrode | crit | swift | annihilate | heal | interrupt | soulcost */
   schools: {
     Electromagnetic: { c: '#ffd84d', g: 'λ', effect: 'swift',      skills: [['Infrared Burn', 16, 3], ['Ultraviolet Lance', 30, 9]] },

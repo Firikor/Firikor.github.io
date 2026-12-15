@@ -105,6 +105,18 @@
       var top = Object.keys(tot).sort(function (a, b) { return tot[b] - tot[a]; }).slice(0, 3);
       if (top.indexOf(String(c.id)) >= 0 && tot[c.id] >= 10) out.push({ id: 'bane:' + f, name: 'Bane of ' + f, buff: { vs: f, v: .1 } });
     });
+    // one title for every monster in the region: whoever has slain the most of it (bosses from 3 kills, the rest from 10)
+    D.region.zones.forEach(function (z) { (z.monsters || []).forEach(function (m) {
+      var best = null, bv = 0; players.forEach(function (p) { var n = ((p.kit || {}).kills || {})[m.name] || 0; if (n > bv) { bv = n; best = p.id; } });
+      if (String(best) === String(c.id) && bv >= (m.type === 'boss' ? 3 : 10)) out.push({ id: 'slayer:' + m.name, name: m.name + ' Slayer', sp: 1 });
+    }); });
+    // records: the most damage dealt, the most damage taken, the heaviest lift
+    [['dealt', 'The Devastator', function (p) { return ((p.kit || {}).dmg || {}).dealt || 0; }, 500, { stat: 'might', v: .05 }],
+     ['taken', 'The Unbroken', function (p) { return ((p.kit || {}).dmg || {}).taken || 0; }, 500, { stat: 'vitality', v: .05 }],
+     ['lift', 'Heaviest Lifter', function (p) { return (p.kit || {}).lift || 0; }, 1, { stat: 'might', v: .05 }]].forEach(function (r) {
+      var best = null, bv = 0; players.forEach(function (p) { var v = r[2](p); if (v > bv) { bv = v; best = p.id; } });
+      if (String(best) === String(c.id) && bv >= r[3]) out.push({ id: 'rec:' + r[0], name: r[1], buff: r[4], sp: 2 });
+    });
     if (k.trained >= D.studentAt) out.push({ id: 'student', name: 'Student of the Monks', buff: { skillXp: .1 } });
     if (k.storms >= 3) out.push({ id: 'storm3', name: 'Storm-tempered', buff: { stat: 'vitality', v: .05 }, sp: 2 });
     else if (k.storms >= 1) out.push({ id: 'storm1', name: 'Survivor of the Storm', sp: 1 });
@@ -468,6 +480,28 @@
     return r;
   }
 
+  /* every fight adds to your damage record (each blow counted up to the victim's full health) */
+  function tally(c, out, side) {
+    var k = kit(c), d = k.dmg = k.dmg || { dealt: 0, taken: 0, best: 0 }; side = side || 'A';
+    var cap = { A: out.A.max.hp, B: out.B.max.hp };
+    out.events.forEach(function (e) {
+      if (!(e.dmg > 0)) return;
+      var victim = e.kind === 'tick' ? e.who : (e.who === 'A' ? 'B' : 'A'), v = Math.min(e.dmg, cap[victim]);
+      if (victim === side) d.taken += v; else { d.dealt += v; d.best = Math.max(d.best, v); }
+    });
+    return d;
+  }
+  /* the lifting stone in the City: your body's strength, and Kinetic souls add what they can convert */
+  function lift(c, accuracy) {
+    var k = kit(c), acc = clamp(+accuracy || 0, 0, 1), st = stats(c, true);
+    var body = 6 * st.str * (0.6 + 0.4 * acc), magic = 0;
+    if (schoolsOf(c).indexOf('Kinetic') >= 0 && root.ELY_PHYS) magic = root.ELY_PHYS.budget(c, 'Kinetic') * 0.02 * acc / (9.81 * 0.5);
+    var kg = Math.round(body + magic), best = kg > (k.lift || 0);
+    if (best) k.lift = kg;
+    var gx = addXp(c, needAt(c.level) * 0.03 * acc * (1 + titleBuff(c, 'allXp')));
+    return { kg: kg, body: Math.round(body), magic: Math.round(magic), record: best, best: k.lift || kg, xp: gx.gained, capped: gx.capped };
+  }
+
   /* ───── exploring a zone: small, varied discoveries ───── */
   function explore(c, zone, rnd) {
     rnd = rnd || Math.random;
@@ -524,5 +558,5 @@
     kit: kit, schoolsOf: schoolsOf, nextGate: nextGate, addXp: addXp, gate: gate, passGate: passGate, titles: titles, sp: sp, STATS: STATS,
     statCeiling: statCeiling, pointsFree: pointsFree, spendBody: spendBody, alloc: alloc, nodeState: nodeState, buyNode: buyNode,
     skills: skills, skNeed: skNeed, skillXp: skillXp, passives: passives, slots: slots, stats: stats, monster: monster, fighter: fighter, fight: fight,
-    judge: judge, validate: validate, TUNE: TUNE, bounties: bounties, bountyTick: bountyTick, claimBounty: claimBounty, explore: explore, stormBeast: stormBeast, stormSurvived: stormSurvived, spellFrom: spellFrom, EFFECTS: EFFECTS, train: train, afterHunt: afterHunt, maxComplexity: maxComplexity };
+    judge: judge, validate: validate, TUNE: TUNE, bounties: bounties, bountyTick: bountyTick, claimBounty: claimBounty, explore: explore, stormBeast: stormBeast, stormSurvived: stormSurvived, spellFrom: spellFrom, EFFECTS: EFFECTS, train: train, afterHunt: afterHunt, maxComplexity: maxComplexity, tally: tally, lift: lift, titleBuff: titleBuff, dayKey: dayKey };
 })(typeof window !== 'undefined' ? window : globalThis);
