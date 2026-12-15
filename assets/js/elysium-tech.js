@@ -26,7 +26,7 @@
     { id: 'block', name: 'Block', school: null, kind: 'guard', mech: null, tier: 'self', needs: { punch: 2 }, teacher: 'guide', doing: { what: 'block-hit', count: 3, every: 1.5 },
       body: 'guard', hold: 1, mps: [0], fx: ['guard'], castMs: 150, what: 'the guard up: the arms take a blow over a longer stopping distance' },
     { id: 'dodge', name: 'Dodge', school: null, kind: 'move', mech: null, tier: 'self', needs: { punch: 2 }, teacher: 'guide', doing: { what: 'dodge-hit', count: 3, every: 1.5 },
-      body: 'roll', fx: ['evade'], castMs: 350, what: 'a roll: a moment nothing can touch you' },
+      body: 'roll', fx: ['evade'], castMs: 350, what: 'a fast roll that carries your body out of where the blow will land' },
     { id: 'sense-mana', name: 'Sense mana', school: null, kind: 'sense', mech: null, tier: 'self', needs: { punch: 1 }, teacher: 'librarian', doing: { what: 'well-stand', count: 1, every: 20 },
       hold: 1, mps: [0.004], sense: 'mana', castMs: 200, what: 'feel mana: souls, wells and caches within (10 + 2·mastery) m, through walls and fog' },
     { id: 'mana-shield', name: 'Mana shield', school: null, kind: 'guard', mech: 'ward', tier: 'self', needs: { 'sense-mana': 5 }, teacher: 'spellwright',

@@ -47,14 +47,18 @@ export function createWorld(opt) {
   const SUN_DIR = new THREE.Vector3(0.62, 0.2, -0.76).normalize();
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { uSun: { value: SUN_DIR }, uT: { value: 0 }, uStorm: { value: 0 } },
+    uniforms: { uSun: { value: SUN_DIR }, uT: { value: 0 }, uStorm: { value: 0 }, uDay: { value: 0.3 } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }',
-    fragmentShader: `varying vec3 vDir; uniform vec3 uSun; uniform float uT; uniform float uStorm;
+    fragmentShader: `varying vec3 vDir; uniform vec3 uSun; uniform float uT; uniform float uStorm; uniform float uDay;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
       float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
       void main(){
         vec3 d = normalize(vDir); float y = d.y;
         vec3 zen = vec3(0.012,0.01,0.035), mid = vec3(0.09,0.06,0.2), hor = vec3(0.42,0.2,0.28), gold = vec3(1.0,0.66,0.3);
+        // the planet turns: a pale violet day, the long dusk, a deep night
+        float day = clamp(uDay, 0.0, 1.0), night = smoothstep(0.08, -0.25, uSun.y);
+        zen = mix(zen, vec3(0.12,0.14,0.32), day); mid = mix(mid, vec3(0.36,0.34,0.58), day); hor = mix(hor, vec3(0.78,0.58,0.52), day);
+        zen = mix(zen, vec3(0.004,0.004,0.014), night); mid = mix(mid, vec3(0.02,0.02,0.06), night); hor = mix(hor, vec3(0.06,0.05,0.1), night);
         vec3 c = mix(hor, mid, smoothstep(0.0, 0.28, y)); c = mix(c, zen, smoothstep(0.25, 0.9, y));
         c = mix(c, vec3(0.06,0.04,0.08), smoothstep(0.0, -0.25, y));
         float sd = max(dot(d, uSun), 0.0);
@@ -68,7 +72,7 @@ export function createWorld(opt) {
         float ring2 = smoothstep(0.0009, 0.0, abs(ang - 0.065)); c += vec3(1.0,0.75,0.35) * ring2 * 0.6;
         // stars
         vec2 sp = vec2(atan(d.z, d.x) * 160.0, y * 160.0); vec2 cell = floor(sp); float st = step(0.993, h(cell)) * smoothstep(0.35, 0.0, length(fract(sp) - 0.5)) * smoothstep(0.08, 0.5, y);
-        c += vec3(0.9,0.85,1.0) * st * (0.6 + 0.4 * sin(uT * 2.0 + h(floor(sp)) * 40.0));
+        c += vec3(0.9,0.85,1.0) * st * (0.6 + 0.4 * sin(uT * 2.0 + h(floor(sp)) * 40.0)) * (1.0 - day * 0.9);
         // mana streams: slow bands of jade and violet in the high air
         float band = n(vec2(atan(d.z,d.x) * 3.0 + uT * 0.015, y * 6.0 - uT * 0.03)) * n(vec2(atan(d.z,d.x) * 7.0 - uT * 0.01, y * 13.0));
         float m = smoothstep(0.35, 0.75, band) * smoothstep(0.12, 0.45, y) * (1.0 - smoothstep(0.7, 1.0, y));
@@ -88,7 +92,7 @@ export function createWorld(opt) {
   sun.castShadow = HQ; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 10, far: 500 }); sun.shadow.bias = -0.0006;
   scene.add(sun); scene.add(sun.target);
-  scene.add(new THREE.AmbientLight('#3a2e5a', 0.35));
+  const amb = new THREE.AmbientLight('#3a2e5a', 0.35); scene.add(amb);
 
   /* ───── the ground ───── */
   const SEG = HQ ? 300 : 170;
@@ -488,10 +492,10 @@ export function createWorld(opt) {
 
   /* ───────────── movement and the laws of motion ───────────── */
   const g = G.g;
-  function jumpHeight() { const s = meSys(); return 0.55 + s.str / 140 + (SYS().isOwner(me) ? 6 : 0); }
+  function jumpHeight() { const s = meSys(), load = window.ELY_DIG && ELY_DIG.load ? ELY_DIG.load(me) : 0; return 0.45 * Math.sqrt(Math.max(1, s.str) / 13) * Math.cbrt(70 / player.mass) * (player.mass / (player.mass + load)) + (SYS().isOwner(me) ? 6 : 0); }
   function jump() { if (player.dead) return; if (player.onGround || player.swim) { player.vel.y = Math.sqrt(2 * g * jumpHeight()); player.onGround = false; player.jumped = true; emit('did', 'jump'); } }
-  function roll() { // Dodge, once learnt, is a roll nothing can touch; untaught, it is a plain sidestep
-    if (player.dead || player.rollT > 0) return;
+  function roll() { // Dodge, once learnt, is a fast roll (out of reach in half a second); untaught, a short sidestep
+    if (player.dead || player.rollT > 0) return; player.rolledAt = performance.now();
     const dz = techs.get('dodge'), can = !!dz || legacy(), cost = can ? 22 : 12;
     if (player.stamina < cost) return;
     player.stamina -= cost;
@@ -554,7 +558,8 @@ export function createWorld(opt) {
   // everything else here runs on the game clock `gms` (which only advances while the world runs), so a stepped or paused world stays consistent.
   let skills = [], allSk = [], selSlot = 0, gcdUntil = 0, castState = null, enc = null, lastManual = 0, combatT = 0, holding = null, gms = 0, punchSide = 0;
   const techs = new Map();
-  const MF = createManifest({ scene, camera, renderer, container, HQ, float: (o) => emit('float', o), fmtJ: (j) => fmtJ(j), lights: { hemi, hemiI: hemi.intensity, sun, sunI: sun.intensity, bloom, bloomS: bloom ? bloom.strength : 0 } });
+  const LIGHTS = { hemi, hemiI: hemi.intensity, sun, sunI: sun.intensity, bloom, bloomS: bloom ? bloom.strength : 0 };
+  const MF = createManifest({ scene, camera, renderer, container, HQ, float: (o) => emit('float', o), fmtJ: (j) => fmtJ(j), lights: LIGHTS });
   const fmtJ = (j) => PHYS() ? PHYS().fmtJ(j) : Math.round(j) + ' J';
   const SCHOOL_MECH = { Thermal: 'heat', Kinetic: 'launch', Electromagnetic: 'current', Chemistry: 'react', Antimatter: 'annihilate', Healing: 'heal', Manipulation: 'disrupt', Demon: 'pact', Divine: 'light' };
   const THROWN_MECH = { launch: 1, react: 1, annihilate: 1 };
@@ -860,7 +865,7 @@ export function createWorld(opt) {
     if (def.practice) { if (practice && atk === player) { practice.hits++; emit('practice', practice); } if (!o.quiet || J) emit('float', { text: 'hit' + J, pos: def.pos.clone().setY(def.pos.y + 2), col: '#ffd98a' }); return { landed: true, dmg: 0 }; }
     const atkSrc = atk === player ? me : atk.src, defSrc = def === player ? me : def.src;
     if (!atkSrc || !defSrc) return null;
-    if (def === player && player.iframes > 0) { emit('float', { text: 'dodged', pos: player.pos.clone(), col: '#bfe3ff' }); emit('did', 'dodged'); return { dodged: true, dmg: 0 }; }
+    // (no invulnerable frames: a dodge works only by your body not being where the blow or the thrown thing arrives)
     if (s.self) {
       if (s.heal) { const h = SYS().expectedHit(atkSrc, s, atkSrc); atk.hp = Math.min(atk.maxHp, atk.hp + h); emit('float', { text: '+' + h + J, pos: atk.pos.clone(), col: '#6bffb8' }); MF.heal(atk); }
       (s.fx || []).forEach((f) => { if (f === 'shield') atk.shield = atk.maxHp * 0.2; else if (f !== 'guard' && f !== 'evade') atk.status[f] = 5; });
@@ -1033,7 +1038,7 @@ export function createWorld(opt) {
         knock(player, toP, clamp(p / player.mass, 0.4, 8) * (1 - (r.blocked || 0)), w.heavy ? 1.5 : 0.4);
         MF.punch(player, toP, E, w.heavy);
       }
-    } else emit('float', { text: 'evaded', pos: player.pos.clone().setY(player.pos.y + 2), col: '#bfe3ff' });
+    } else { emit('float', { text: player.rollT > 0 ? 'dodged' : 'evaded', pos: player.pos.clone().setY(player.pos.y + 2), col: '#bfe3ff' }); if (player.rollT > 0 || performance.now() - (player.rolledAt || 0) < 700) emit('did', 'dodged'); }
     if (w.heavy) shake = 0.4;
   }
   function throwAt(e, w, E) {
@@ -1129,6 +1134,20 @@ export function createWorld(opt) {
 
   /* ───────────── the loop ───────────── */
   const perf = { tick: 0, render: 0, frame: 0 };
+  // one game day (the same hour-long day the attempts reset on): the sun rises in the east, crosses the south, sets in the west
+  const DAY_MS = (DATA() && DATA().gameDayMs) || 3600000, _sunV = new THREE.Vector3(), _sunC = new THREE.Color(), DUSK = new THREE.Color('#ffb070'), NOON = new THREE.Color('#fff0dc'), MOON = new THREE.Color('#8ea2e0');
+  let dayT = 0, daylight = 0.5;
+  function dayPhase() { return (Date.now() % DAY_MS) / DAY_MS; } // 0 sunrise, .25 noon, .5 sunset, .75 midnight
+  function sunCourse() {
+    const ph = dayPhase(), a = ph * Math.PI * 2, el = Math.asin(0.82 * Math.sin(a));
+    SUN_DIR.set(Math.cos(a) * Math.cos(el), Math.sin(el), 0.45 * Math.cos(el) * Math.sin(a) + 0.2).normalize();
+    const up = SUN_DIR.y; daylight = clamp((up + 0.05) / 0.45, 0, 1);
+    skyMat.uniforms.uDay.value = daylight;
+    if (up > -0.02) { sun.color.copy(DUSK).lerp(NOON, clamp(up / 0.5, 0, 1)); LIGHTS.sunI = sun.intensity = 3.6 * clamp((up + 0.02) / 0.2, 0, 1); }
+    else { sun.color.copy(MOON); LIGHTS.sunI = sun.intensity = 0.3; } // the moon's light, from the other side of the sky
+    LIGHTS.hemiI = hemi.intensity = 0.32 + 1.5 * daylight; amb.intensity = 0.12 + 0.25 * daylight; renderer.toneMappingExposure = 1.05 + 0.3 * daylight;
+  }
+  function clock() { const ph = dayPhase(), mins = Math.floor(((ph * 24 + 6) % 24) * 60); return { day: Math.floor(Date.now() / DAY_MS) % 10000, h: Math.floor(mins / 60), m: mins % 60, light: daylight }; }
   let cullT = 0, viewFar = 1e9;
   function cull() {
     const dd = clamp(2.25 / scene.fog.density, 300, 1400);
@@ -1149,7 +1168,8 @@ export function createWorld(opt) {
     updateCamera(dt);
     sky.position.copy(camera.position);
     cullT -= dt; if (cullT <= 0) { cullT = 0.2; cull(); }
-    sun.position.copy(player.pos).add(SUN_DIR.clone().multiplyScalar(220)); sun.target.position.copy(player.pos);
+    dayT -= dt; if (dayT <= 0) { dayT = 0.5; sunCourse(); }
+    sun.position.copy(player.pos).add(_sunV.copy(SUN_DIR).multiplyScalar(SUN_DIR.y < -0.02 ? -220 : 220)); sun.target.position.copy(player.pos);
     drag.rotation.y = Math.sin(now / 9000) * 0.12; drag.userData.head.rotation.z = Math.sin(now / 1300) * 0.05;
     const t2 = performance.now(); renderer.info.reset();
     if (composer && usingBloom) composer.render(); else renderer.render(scene, camera);
@@ -1184,13 +1204,16 @@ export function createWorld(opt) {
     const shift = keys.ShiftLeft || keys.ShiftRight, wantRun = CTL.run === 'always' ? !shift : CTL.run === 'toggle' ? runToggle : shift;
     if (player.stamina <= 1 && CTL.run === 'toggle') runToggle = false;
     const guarding = holding && holding.pose, sprint = (wantRun || joy.sprint) && want.lengthSq() > 0.1 && player.stamina > 1 && !guarding;
-    let speed = (4.2 + s.agi * 0.02) * (sprint ? 1.65 : 1) * (player.status.haste > 0 ? 1.3 : 1) * (player.status.slow > 0 || player.status.shock > 0 ? 0.6 : 1) * (player.swim ? 0.45 : 1) * (SYS().isOwner(me) ? 2.2 : 1) * (guarding ? 0.55 : 1);
+    let grade = 0; if (want.lengthSq() > 0.01 && player.onGround && !player.swim) { const wl = Math.sqrt(want.lengthSq()); grade = (G.height(player.pos.x + want.x / wl, player.pos.z + want.z / wl) - G.height(player.pos.x, player.pos.z)); }
+    const slopeK = grade > 0 ? clamp(1 - grade * 2.2, 0.3, 1) : clamp(1 - grade * 0.4, 1, 1.12); // Tobler-like: a 1-in-4 climb roughly halves your pace
+    player.grade = grade;
+    let speed = (4.2 + s.agi * 0.02) * slopeK * (window.ELY_DIG && ELY_DIG.speedFactor ? ELY_DIG.speedFactor(me) : 1) * (sprint ? 1.65 : 1) * (player.status.haste > 0 ? 1.3 : 1) * (player.status.slow > 0 || player.status.shock > 0 ? 0.6 : 1) * (player.swim ? 0.45 : 1) * (SYS().isOwner(me) ? 2.2 : 1) * (guarding ? 0.55 : 1);
     if (player.rollT > 0) { // a roll (Dodge) or, untaught, a plain sidestep
       player.rollT -= dt; want = player.rollDir.clone(); speed = player.rolling ? 10 : 6.5; const k = 1 - player.rollT / player.rollLen;
       player.st.roll = player.rolling ? k : 0; player.st.sidestep = player.rolling ? 0 : Math.sin(Math.min(1, k) * Math.PI) * 0.3 * player.sideSign;
     } else { player.st.roll = 0; player.st.sidestep = 0; }
     if (player.iframes > 0) player.iframes -= dt;
-    player.stamina = clamp(player.stamina + (sprint ? -18 : 22) * dt, 0, 100);
+    player.stamina = clamp(player.stamina + (sprint ? -18 * (1 + Math.max(0, player.grade || 0) * 3) : 22) * dt, 0, 100);
     if (want.lengthSq() > 0.01 && player.rollT <= 0) player.yaw = lerpAngle(player.yaw, Math.atan2(want.x, want.z), 1 - Math.pow(0.001, dt));
     else if (locked && enc) player.yaw = lerpAngle(player.yaw, Math.atan2(locked.pos.x - player.pos.x, locked.pos.z - player.pos.z), 1 - Math.pow(0.01, dt));
     const impact = stepBody(player, want, speed, dt);
@@ -1252,7 +1275,7 @@ export function createWorld(opt) {
     for (const p of G.WORLD_PLACES) if (p.kind === 'well' && !known.has(p.id) && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 7) { known.add(p.id); emit('discover', p); }
     // the air changes with the land
     const zn0 = G.zoneAt(player.pos.x, player.pos.z), airC = AIR[zn0] || AIR.city;
-    scene.fog.color.lerp(airC.c, Math.min(1, dt * 0.6)); scene.fog.density += ((HQ ? airC.d : airC.d * 1.35) - scene.fog.density) * Math.min(1, dt * 0.6);
+    scene.fog.color.lerp(_sunC.copy(airC.c).multiplyScalar(0.35 + 0.85 * daylight), Math.min(1, dt * 0.6)); scene.fog.density += ((HQ ? airC.d : airC.d * 1.35) - scene.fog.density) * Math.min(1, dt * 0.6);
     // zones
     const zn = G.zoneAt(player.pos.x, player.pos.z);
     if (zn !== zone) { zone = zn; emit('zone', zn); }
@@ -1305,7 +1328,7 @@ export function createWorld(opt) {
       ke: 0.5 * m * v * v, pe: m * g * player.pos.y, manaJ: player.mp * jPerMp, budget: B, reach: PHYS() ? PHYS().reach(me) : 0, jump: jumpHeight(),
       gcd: Math.max(0, gcdUntil - gms), casting: castState ? { name: castState.s.name, p: 1 - (castState.until - gms) / SYS().RT.castMs(castState.s) } : null,
       holding: holding ? { name: holding.s.name, tech: holding.s.tech || null, ms: Math.round(gms - holding.t0) } : null, guard: !!(holding && holding.pose), invisible: !!player.invis, sensing: !!MF.senseOn,
-      target: locked ? targetInfo(locked) : null, combat: !!enc, objective: (() => { const o = objPos(); return o ? { label: objective.label || '', x: o.x, z: o.z, d: Math.hypot(o.x - player.pos.x, o.z - player.pos.z) } : null; })(), fps: Math.round(fps), status: Object.keys(player.status).filter((k) => player.status[k] > 0), shield: player.shield || 0
+      clock: clock(), target: locked ? targetInfo(locked) : null, combat: !!enc, objective: (() => { const o = objPos(); return o ? { label: objective.label || '', x: o.x, z: o.z, d: Math.hypot(o.x - player.pos.x, o.z - player.pos.z) } : null; })(), fps: Math.round(fps), status: Object.keys(player.status).filter((k) => player.status[k] > 0), shield: player.shield || 0
     };
   }
   const AIR = { city: { c: new THREE.Color('#2a2143'), d: 0.0022 }, edge: { c: new THREE.Color('#25283a'), d: 0.0032 }, hollows: { c: new THREE.Color('#2c2433'), d: 0.0042 }, jungle: { c: new THREE.Color('#14302c'), d: 0.0055 }, grove: { c: new THREE.Color('#1d2b24'), d: 0.0045 }, heart: { c: new THREE.Color('#123236'), d: 0.0036 } };

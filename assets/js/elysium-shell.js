@@ -122,7 +122,7 @@
     var zn = s.zone && zoneName(s.zone);
     if (zn !== last.zone) { H.zone.textContent = zn || ''; last.zone = zn; }
     // the body, in numbers
-    H.phys.innerHTML = '<span>alt ' + s.y.toFixed(1) + ' m</span><span>v ' + s.v.toFixed(1) + ' m/s</span><span>KE ' + fmtJ(s.ke < 0.01 ? 0 : s.ke) + '</span><span>PE ' + fmtJ(s.pe) + '</span><span>mana ≈ ' + fmtJ(s.manaJ) + '</span>';
+    H.phys.innerHTML = (s.clock ? '<span class="clk">day ' + s.clock.day + ' · ' + String(s.clock.h).padStart(2, '0') + ':' + String(s.clock.m).padStart(2, '0') + '</span>' : '') + '<span>alt ' + s.y.toFixed(1) + ' m</span><span>v ' + s.v.toFixed(1) + ' m/s</span><span>KE ' + fmtJ(s.ke < 0.01 ? 0 : s.ke) + '</span><span>PE ' + fmtJ(s.pe) + '</span><span>mana ≈ ' + fmtJ(s.manaJ) + '</span>';
     // target
     if (s.target) {
       H.target.hidden = false; var t = s.target;

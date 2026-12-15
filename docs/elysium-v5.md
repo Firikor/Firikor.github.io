@@ -27,7 +27,7 @@ Delivery tiers, easiest first: **self** (your own body) → **touch** (contact) 
 |---|---|---|---|---|
 | punch | Punch | — | fist (≈0.6 kg effective with forearm) at a speed set by Might; E = ½mv² | start |
 | block | Block | — | raise the guard; the arms take the blow's force over a longer stopping distance | punch 2 |
-| dodge | Dodge | — | a roll; a moment nothing can touch you | punch 2 |
+| dodge | Dodge | — | a fast roll that carries you out of where the blow lands (no invulnerability) | punch 2 |
 | sense-mana | Sense mana | any soul | feel mana: souls, wells and caches within (10 + 2·mastery) m, even through walls and fog | punch 1 |
 | mana-shield | Mana shield | any soul | raw mana held at the skin absorbs energy, 1 mana per 50 J (better with mastery) | sense-mana 5 |
 | push-off | Push off | Kinetic | add kinetic energy to your own body in one direction: a dash, a sharper turn, faster acceleration | punch 3 |
