@@ -10,11 +10,11 @@
 //
 // To update the rules after changing the site's game files: put the new commit in ENGINE below and redeploy.
 // @ts-nocheck
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ENGINE_COMMIT/assets/js/elysium-data.js";
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ENGINE_COMMIT/assets/js/elysium-content.js";
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ENGINE_COMMIT/assets/js/elysium-sys.js";
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ENGINE_COMMIT/assets/js/elysium-phys.js";
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ENGINE_COMMIT/assets/js/elysium-act.js";
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@d3177902fd47b94a58a9d043cce6541e7d5cb579/assets/js/elysium-data.js";
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@d3177902fd47b94a58a9d043cce6541e7d5cb579/assets/js/elysium-content.js";
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@d3177902fd47b94a58a9d043cce6541e7d5cb579/assets/js/elysium-sys.js";
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@d3177902fd47b94a58a9d043cce6541e7d5cb579/assets/js/elysium-phys.js";
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@d3177902fd47b94a58a9d043cce6541e7d5cb579/assets/js/elysium-act.js";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const ACT = globalThis.ELY_ACT, PHYS = globalThis.ELY_PHYS, SYS = globalThis.ELY_SYS, D = globalThis.ELY_DATA;
