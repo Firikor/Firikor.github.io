@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import G from './geo.js';
 import * as M from './models.js';
 import * as I3 from './items3d.js';
+import { createDig } from './dig.js'; // digging and the pack's weight (v5-dig)
 import { createManifest } from './manifest.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -437,7 +438,9 @@ export function createWorld(opt) {
     else if (k === 'KeyX') { if (!e.repeat) guardKey(true); }
     else if (k === 'KeyT') tame();
     else if (k === 'KeyR') strikeKey();
-    else if (k === 'KeyC' || k === 'KeyI') emit('menu', 'status');
+    else if (k === 'KeyC') emit('menu', 'status');
+    else if (k === 'KeyI') { if (window.ELY_INV) window.ELY_INV.toggle(); else emit('menu', 'status'); } // the pack (elysium-inventory-ui.js)
+    else if (k === 'KeyG') { if (window.ELY_INV) window.ELY_INV.dig(); } // dig where you stand
     else if (k === 'KeyM') emit('menu', 'map');
     else if (k === 'KeyK') emit('menu', 'controls');
     else if (k === 'Enter') emit('menu', 'chat');
@@ -1089,6 +1092,7 @@ export function createWorld(opt) {
     return out;
   }
   const INTER = interactables();
+  const DIG = createDig({ scene, G, player, me, terrain, inter: INTER, emit, lights: { sun, hemi } }); // digging (dig.js): pits, heaps, the pose, finds
   function fmtKg(kg) { return kg >= 1000 ? (kg / 1000) + ' t' : kg + ' kg'; }
   function interact() { if (promptFor && promptFor.act) promptFor.act(); }
 
@@ -1265,6 +1269,7 @@ export function createWorld(opt) {
       M.animate(e.model, dt, e.st);
       if (e.model.userData.held) I3.pose(e.model, e.st);
     }
+    DIG.tick(dt); // digging, and the weight of the pack on your breath
     // what techniques do to the world: dust, stone, heat, frost, current, light
     MF.update(dt, now / 1000);
     // what is near enough to use
@@ -1352,7 +1357,7 @@ export function createWorld(opt) {
   }
 
   return {
-    renderer, scene, camera, player,
+    renderer, scene, camera, player, dig: DIG,
     get state() { return hud(); },
     setMode(m) { opt.mode = m; enabled = m !== 'flyover'; },
     pause(p) { paused = !!p; for (const k in keys) keys[k] = false; if (p) holdEnd(); if (p && document.pointerLockElement) document.exitPointerLock(); },

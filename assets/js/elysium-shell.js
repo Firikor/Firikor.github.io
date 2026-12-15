@@ -338,7 +338,7 @@
     else if (who === 'smith') {
       if (!window.ELY_ITEMS) return showDialog('Smith Ogan', ['The forge is cold today.']);
       showDialog('Smith Ogan', ['Tell me the form, the metal and the measure. The rest is arithmetic: what it weighs, how fast your arm can move it, what it lands.', 'I sell oak, bronze, iron and steel. Bone, obsidian, heartwood and stranger things you bring me yourself.'],
-        [['Forge', function () { closeDialog(); openSmith('forge'); }], ['Your arms', function () { closeDialog(); openSmith('gear'); }, 'ghost'], ['Leave', closeDialog, 'ghost']]);
+        [['Forge', function () { closeDialog(); openSmith('forge'); }], ['Your arms', function () { closeDialog(); openSmith('gear'); }, 'ghost'], window.ELY_INV ? ['Spades and picks', function () { closeDialog(); window.ELY_INV.open('dig'); }, 'ghost'] : null, ['Leave', closeDialog, 'ghost']].filter(Boolean));
     }
     else if (who === 'tailor') openStatus('look', true);
     else if (who === 'azarius') {
@@ -580,7 +580,7 @@
   }
   function openHelp() {
     var keys = phone ? [['Left thumb', 'walk (push far to run)'], ['Anywhere else', 'drag to look, tap to target'], ['Jump · Roll · Use', 'the round buttons'], ['✧ Spell', 'speak a spell of your own'], ['Hotbar', 'cast your skills'], ['✦ Status', 'your body, skills, magic, style, look'], ['◈ Map', 'what you have seen']]
-      : [['W A S D', 'walk'], ['Shift', 'run (stamina)'], ['Space', 'jump'], ['Drag the mouse', 'look around (arrow keys turn; L captures the mouse)'], ['Scroll', 'zoom'], ['R, or click a foe in reach', 'punch (or strike with what you hold)'], ['Hold X', 'guard: Block, or Brace once you know it'], ['Q or a quick right click', 'dodge (a sidestep until you learn Dodge)'], ['1–8', 'use a technique; hold it for held ones'], ['F', 'try something in your own words'], ['Tab', 'choose a target'], ['R', 'strike with the weapon in your hand'], ['T', 'tame a weakened beast'], ['E', 'talk, lift, read, gather, enter'], ['C', 'status sheet'], ['M', 'map'], ['Enter', 'talk to everyone']];
+      : [['W A S D', 'walk'], ['Shift', 'run (stamina)'], ['Space', 'jump'], ['Drag the mouse', 'look around (arrow keys turn; L captures the mouse)'], ['Scroll', 'zoom'], ['R, or click a foe in reach', 'punch (or strike with what you hold)'], ['Hold X', 'guard: Block, or Brace once you know it'], ['Q or a quick right click', 'dodge (a sidestep until you learn Dodge)'], ['1–8', 'use a technique; hold it for held ones'], ['F', 'try something in your own words'], ['Tab', 'choose a target'], ['R', 'strike with the weapon in your hand'], ['T', 'tame a weakened beast'], ['E', 'talk, lift, read, gather, enter'], ['C', 'status sheet'], ['I', 'your pack: what you carry, and what it weighs'], ['G', 'dig where you stand'], ['M', 'map'], ['Enter', 'talk to everyone']];
     openPanel('help', 'How to move through Elysium', null, null, h('section', { class: 'card' }, h('div', { class: 'kv keys' }, keys.map(function (k) { return [h('span', null, k[0]), h('b', null, k[1])]; }))));
   }
   /* ───────────── the smithy: forge arms from real materials; every number from the recipe ───────────── */
@@ -909,8 +909,9 @@
     var open = panel && !panel.hidden;
     if (e.code === 'Escape') { if (open) { closePanel(); e.preventDefault(); } else if (!H.spell.hidden) closeSpell(); else if (!H.ctl.hidden) closeCtl(); else if (!H.dialog.hidden) closeDialog(); return; }
     if (typing || !open) return;
-    if ((e.code === 'KeyC' || e.code === 'KeyI') && panel.dataset.v === 'status') closePanel();
+    if (e.code === 'KeyC' && panel.dataset.v === 'status') closePanel(); // (I is the pack: elysium-inventory-ui.js)
     else if (e.code === 'KeyM' && panel.dataset.v === 'map') closePanel();
   });
   X.world3d = { flyover: flyover, start: start, openStatus: openStatus, openSmith: openSmith, openMap: openMap, openGuild: openGuild, get W() { return W; }, stop: function () { if (room) room.leave(); room = null; if (W) { W.dispose(); W = null; } if (hud) hud.hidden = true; document.documentElement.classList.remove('in-world', 'flying'); } };
+  X.world3d.ui = { openPanel: openPanel, closePanel: closePanel, banner: banner, call: call, showDialog: showDialog, closeDialog: closeDialog }; // for elysium-inventory-ui.js (the pack)
 })();
