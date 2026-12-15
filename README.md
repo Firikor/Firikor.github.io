@@ -74,6 +74,14 @@ Supabase Edge Function `elysium-act`, which runs the same rules files the site u
    any of `assets/js/elysium-{data,content,sys,phys,act}.js`, push, put the new commit hash in those lines and redeploy.
 2. Push the site, then run `supabase/migration-004.sql` in the SQL Editor.
 
+### The 3D world
+
+`assets/js/world/` holds the world: `geo.js` (the ground, places and bodies, pure maths that the server also uses), `models.js`
+(people, beasts and buildings built from simple solids), and `main.js` (rendering, movement under gravity, real-time fights).
+`assets/js/elysium-shell.js` is everything over it: HUD, status sheet, Adventurers' Guild, map, conversations, touch controls and
+the novice's path. Fights are simulated in the browser, then the server re-checks the log of casts (timing, mana, expected damage)
+before it gives any reward.
+
 ### Spells and the physics check
 
 A spell is a recipe: what the soul does to matter and how much (mass, speed, temperature change, power and time...).
@@ -89,6 +97,13 @@ Without this, the rules reader turns descriptions into recipes and Azarius stays
 2. In Supabase, **Edge Functions → Secrets**, add `LLM_API_KEY` with that key. Optional: `LLM_BASE_URL` and `LLM_MODEL`
    for any other OpenAI-compatible provider (defaults: Groq, `openai/gpt-oss-120b`).
 3. Set `elysium_ai: true` in `_config.yml`.
+
+### Lean proofs
+
+`lean/Elysium/Spell.lean` states the laws every spell obeys (energy within the soul's cast, slower than light, above absolute zero,
+within reach) in exact whole-number units, with theorems about them. The workflow `.github/workflows/lean.yml` runs every two hours:
+it proves every newly bound spell with Lean (`by decide`, checked by Lean's kernel) and publishes the results to
+`assets/data/proofs.json`, which the spell forge shows as "proved in Lean".
 
 The model only writes down the recipe a description asks for; the physics check decides everything, and the player can edit
 the numbers anyway. Each player gets 30 model calls an hour.

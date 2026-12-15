@@ -1,7 +1,7 @@
 name: Prove spells in Lean
 on:
   push:
-    branches: [main, world3d]
+    branches: [main]
     paths: ['lean/**', 'assets/js/elysium-phys.js', '.github/workflows/lean.yml']
   schedule:
     - cron: '23 */2 * * *'
