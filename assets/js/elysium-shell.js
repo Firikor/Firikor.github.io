@@ -251,7 +251,7 @@
     return T.tree(me()).filter(function (t) { return t.teacher === tid && t.state !== 'known' && (!t.school || mine.indexOf(t.school) >= 0); });
   }
   function teachOpts(who) {
-    return teachable(who).map(function (t) {
+    return teachable(who).filter(function (t) { return t.state === 'reach'; }).map(function (t) {
       if (t.state === 'reach') return ['Learn ' + t.name, async function () { var r = await call('learn', { id: t.id, npc: teacherOf(who) }); closeDialog(); if (r) { banner('Learnt: ' + t.name, t.what || '', 'win'); tutorial.did('learn:' + t.id); refreshBar(); } }];
       return ['Learn ' + t.name + ' (needs ' + t.needs.filter(function (n) { return n.have < n.lv; }).map(function (n) { return n.name + ' ' + n.lv; }).join(', ') + ')', function () { toast('Not yet: ' + t.needs.filter(function (n) { return n.have < n.lv; }).map(function (n) { return n.name + ' ' + n.lv + ' (yours ' + n.have + ')'; }).join(', ') + '.'); }, 'ghost'];
     });
@@ -288,8 +288,19 @@
     doingCount[ev] = (doingCount[ev] || 0) + 1;
     if (doingCount[ev] >= (info.count || 1)) { doingCount[ev] = 0; call('did', { event: ev, n: info.count || 1 }, true).then(function (r) { if (r && r.learnt) { banner('Learnt by doing: ' + (T.BY[r.learnt] || {}).name, (T.BY[r.learnt] || {}).what || '', 'win'); tutorial.did('learn:' + r.learnt); refreshBar(); } }); }
   }
+  // practice on the posts in the training yard: every few strikes there, the drill is sent and the technique grows
+  var drill = {}, drillAt = 0;
+  function nearPosts() { return lastHud && GEO.DUMMIES.some(function (d) { return Math.hypot(d.x - lastHud.x, d.z - lastHud.z) < 6; }); }
+  function drillDid(what) {
+    var m = /^(use|hit):(.+)$/.exec(what); if (!m || !nearPosts() || isOwner()) return;
+    var d = drill[m[2]] = drill[m[2]] || { shots: 0, hits: 0 }; if (m[1] === 'use') d.shots++; else d.hits++;
+    if (d.shots >= 3 && Date.now() - drillAt > 5200) {
+      drillAt = Date.now(); var sent = { tech: m[2], shots: d.shots, hits: Math.min(d.hits, d.shots) }; drill[m[2]] = { shots: 0, hits: 0 };
+      call('train', sent, true).then(function (r) { if (!r) return; var t = window.ELY_TECH && window.ELY_TECH.BY[sent.tech]; toast((t ? t.name : 'Drill') + ' · mastery ' + (r.lv || '') + (r.skillUps ? ' (+' + r.skillUps + ')' : '')); refreshBar(); tutorial.did('drill'); });
+    }
+  }
   function worldDid(what) {
-    tutorial.did(what);
+    tutorial.did(what); drillDid(what);
     var m = { dodged: 'dodge-hit', blocked: 'block-hit' }[what]; if (m) reportDoing(m);
     if (what === 'hit:punch' && lastHud && lastHud.v > 6) reportDoing('sprint-punch');
     if (DOING[what]) reportDoing(what);
@@ -875,7 +886,7 @@
       if (stepAt !== i) { stepAt = i; enter(i); }
       var pr = s.progress ? s.progress() : '';
       H.tut.hidden = false; H.tut.innerHTML = '';
-      H.tut.append(h('small', null, 'The novice’s path · ' + (i + 1) + ' of ' + STEPS.length), h('b', null, val(s.title)), h('p', null, val(s.text)), pr ? h('p', { class: 'tq-prog' }, pr) : null,
+      H.tut.append(h('small', null, 'The novice’s path · ' + (i + 1) + ' of ' + STEPS.length), h('b', null, val(s.title)), h('p', null, val(s.text)), pr ? h('p', { class: 'tq-prog' }, pr) : '',
         h('button', { class: 'linkish', onclick: function () { skip(); } }, 'skip the path'));
       var to = val(s.to); W.setObjective(to || null);
     }
