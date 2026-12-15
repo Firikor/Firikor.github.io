@@ -156,4 +156,4 @@
     grove: { name: 'an old bark spirit', buff: { hp: .06 } },
     heart: { name: 'a heartwood spirit', buff: { power: .06 } }
   }; // training sessions in the City for Student of the Monks
-})(window.ELY_DATA);
+})((typeof window !== 'undefined' ? window : globalThis).ELY_DATA);

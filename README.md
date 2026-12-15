@@ -64,12 +64,31 @@ Levels, stats and the sovereign skills are enforced by the database, so nobody c
 1. In Supabase **SQL Editor**, run `supabase/migration-002.sql`, then `supabase/migration-003.sql` (in that order; each is safe to run twice).
 2. Merge the `elysium-v2` branch into `main`.
 
-### The AI spell judge and Azarius (optional)
+### v4: the server runs the game
 
-Without this, the spell forge uses a built-in rules judge and Azarius stays silent. To use a real model:
+Every change to a character (creating it, hunting, training, lifting, spending SP, binding spells, titles) is made by the
+Supabase Edge Function `elysium-act`, which runs the same rules files the site uses. Players can read rows but not write them.
 
-1. In Supabase, go to **Edge Functions → Deploy a new function → Via editor**, name it `elysium-judge`, paste `supabase/functions/elysium-judge/index.ts`, and deploy.
-2. Go to **Edge Functions → Secrets** and add `ANTHROPIC_API_KEY` (from console.anthropic.com). Optional: `ELYSIUM_MODEL` to choose the model, `ALLOWED_ORIGIN` if the site moves.
-3. Put the function's URL (`https://<project>.supabase.co/functions/v1/elysium-judge`) in `elysium_judge` in `_config.yml`.
+1. **Edge Functions → Deploy a new function → Via editor**, name it `elysium-act`, paste `supabase/functions/elysium-act/index.ts`, deploy.
+   The file imports the rules from this repo at one fixed commit (`ENGINE_COMMIT` in the import lines). After changing
+   any of `assets/js/elysium-{data,content,sys,phys,act}.js`, push, put the new commit hash in those lines and redeploy.
+2. Push the site, then run `supabase/migration-004.sql` in the SQL Editor.
 
-The model only fills a fixed form (magic type, effect, target, shape, complexity). The function checks it against the player's real row, caps complexity by their mastery, and limits each player to 30 calls an hour; the game sets every number itself.
+### Spells and the physics check
+
+A spell is a recipe: what the soul does to matter and how much (mass, speed, temperature change, power and time...).
+`assets/js/elysium-phys.js` turns it into joules with real formulas, refuses anything that breaks a law (light speed,
+absolute zero, energy from nothing, teleporting, time), and prices it against what the player's soul converts per cast,
+which grows with level and mastery. Power and mana cost come from that, never from the description.
+
+### Reading descriptions with a free model, and Azarius (optional)
+
+Without this, the rules reader turns descriptions into recipes and Azarius stays silent. To use a model:
+
+1. Make a free API key at console.groq.com (no card needed).
+2. In Supabase, **Edge Functions → Secrets**, add `LLM_API_KEY` with that key. Optional: `LLM_BASE_URL` and `LLM_MODEL`
+   for any other OpenAI-compatible provider (defaults: Groq, `openai/gpt-oss-120b`).
+3. Set `elysium_ai: true` in `_config.yml`.
+
+The model only writes down the recipe a description asks for; the physics check decides everything, and the player can edit
+the numbers anyway. Each player gets 30 model calls an hour.

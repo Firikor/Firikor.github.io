@@ -211,6 +211,17 @@ input[type=password], input[name=password] { font-family: ui-monospace, monospac
 .formcard { margin-top: 12px; padding: 14px; border: var(--line); background: repeating-linear-gradient(-55deg, #fff 0 18px, var(--paper2) 18px 36px); border-left: 12px solid var(--c); }
 .formcard .kv { margin-bottom: 12px; }
 .refuse { margin-top: 12px; padding: 10px 14px; border: var(--line); background: var(--ink); color: var(--paper); font-weight: 700; box-shadow: 4px 4px 0 var(--red); }
+.refuse p + p { margin-top: 6px; }
+/* the recipe a spell is made of */
+.recipe { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 14px; margin-top: 14px; padding: 14px; border: var(--line); background: #fff; }
+.recipe .rf { display: grid; gap: 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; color: var(--mute); }
+.recipe .rf.wide { grid-column: 1 / -1; }
+.recipe .ri { display: flex; align-items: center; gap: 6px; }
+.recipe .ri input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.recipe .ri small { color: var(--ink); font-weight: 800; min-width: 30px; text-transform: none; letter-spacing: 0; }
+.recipe .law { grid-column: 1 / -1; font-family: ui-monospace, Menlo, monospace; text-transform: none; letter-spacing: 0; }
+.verdict .facts { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.verdict .facts li { padding-left: 14px; border-left: 4px solid var(--sun); }
 
 /* style (habits) */
 .habits { list-style: none; display: grid; gap: 8px; margin: 6px 0; }

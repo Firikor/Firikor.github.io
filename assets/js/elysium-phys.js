@@ -1,0 +1,257 @@
+/* Elysium spell physics: the judge that cannot be talked round.
+   A spell is a recipe (what your soul does to matter, and how much). The words are only its name and its story.
+   This file turns a recipe into joules with real formulas, checks it against the laws every soul obeys,
+   and prices it against what your soul can convert in one cast. Same code runs in the browser and on the server. */
+(function (root) {
+  'use strict';
+  var C = 299792458, ROOM = 293.15;
+  var clamp = function (x, a, b) { return Math.max(a, Math.min(b, x)); };
+  var num = function (x) { x = +x; return isFinite(x) ? x : NaN; };
+
+  /* the fields a recipe can carry, in SI units */
+  var F = {
+    mass: { label: 'mass', unit: 'kg', min: 1e-21, max: 1e9 },
+    dT: { label: 'temperature change', unit: 'K', min: 0.1, max: 1e8 },
+    speed: { label: 'speed', unit: 'm/s', min: 0.1, max: C * 1.5 },
+    force: { label: 'force', unit: 'N', min: 1, max: 1e12 },
+    travel: { label: 'push distance', unit: 'm', min: 0.001, max: 100 },
+    power: { label: 'power', unit: 'W', min: 1, max: 1e15 },
+    duration: { label: 'duration', unit: 's', min: 0.001, max: 60 },
+    share: { label: 'share of their mana', unit: '%', min: 1, max: 100 },
+    absorb: { label: 'energy it can absorb', unit: 'J', min: 1, max: 1e15 },
+    soul: { label: 'share of your own life', unit: '%', min: 1, max: 10 },
+    distance: { label: 'distance to the target', unit: 'm', min: 0, max: 1e7 }
+  };
+
+  /* what a soul can do. Each mechanism names its formula; E is the energy the spell needs. */
+  var M = {
+    heat: { name: 'Heat matter', schools: ['Thermal'], fields: ['mass', 'dT'], law: 'E = m · c · ΔT', E: function (r) { return r.mass * 3500 * r.dT; } },
+    cool: { name: 'Pull heat out of matter', schools: ['Thermal'], fields: ['mass', 'dT'], law: 'E = m · c · ΔT', E: function (r) { return r.mass * 3500 * r.dT; } },
+    launch: { name: 'Throw matter', schools: ['Kinetic'], fields: ['mass', 'speed'], law: 'E = (γ − 1) · m · c²', phys: 1,
+      E: function (r) { var b = r.speed / C; if (b < 1e-4) return 0.5 * r.mass * r.speed * r.speed; return (1 / Math.sqrt(1 - b * b) - 1) * r.mass * C * C; } },
+    press: { name: 'Crush or press', schools: ['Kinetic'], fields: ['force', 'travel'], law: 'E = F · d', phys: 1, E: function (r) { return r.force * r.travel; } },
+    haste: { name: 'Speed up your own body', schools: ['Kinetic'], fields: ['speed'], self: 1, law: 'E = ½ · m · v² × 6 strides (your body, 70 kg)', E: function (r) { return 0.5 * 70 * r.speed * r.speed * 6; } },
+    current: { name: 'Drive a current through them', schools: ['Electromagnetic'], fields: ['power', 'duration'], law: 'E = P · t', E: function (r) { return r.power * r.duration; } },
+    light: { name: 'Focus light', schools: ['Electromagnetic'], fields: ['power', 'duration'], law: 'E = P · t', E: function (r) { return r.power * r.duration; } },
+    react: { name: 'Force a corroding reaction', schools: ['Chemistry'], fields: ['mass'], law: 'E = m · 2 MJ/kg', E: function (r) { return r.mass * 2e6; } },
+    toxin: { name: 'Build a toxin', schools: ['Chemistry'], fields: ['mass'], law: 'E = m · 50 MJ/kg', E: function (r) { return r.mass * 5e7; } },
+    annihilate: { name: 'Annihilate matter', schools: ['Antimatter'], fields: ['mass'], law: 'E = 2 · m · c²', mul: 1.25, E: function (r) { return 2 * r.mass * C * C; } },
+    heal: { name: 'Rebuild your own flesh', schools: ['Healing'], fields: ['mass'], self: 1, law: 'E = m · 20 MJ/kg', E: function (r) { return r.mass * 2e7; } },
+    regen: { name: 'Keep rebuilding over time', schools: ['Healing'], fields: ['mass', 'duration'], self: 1, law: 'E = m · 20 MJ/kg', E: function (r) { return r.mass * 2e7; } },
+    disrupt: { name: 'Disrupt their mana', schools: ['Manipulation'], fields: ['share'], law: 'E = share × a soul’s cast', E: function (r, B) { return r.share / 100 * B; } },
+    drain: { name: 'Draw their mana into you', schools: ['Manipulation'], fields: ['share'], law: 'E = share × a soul’s cast', E: function (r, B) { return r.share / 100 * B; } },
+    ward: { name: 'Raise a ward', schools: ['Manipulation', 'Kinetic', 'Electromagnetic'], fields: ['absorb'], self: 1, law: 'E = energy it can absorb', E: function (r) { return r.absorb; } },
+    pact: { name: 'Pay with your own life', schools: ['Demon'], fields: ['soul'], law: 'paid in life, not mana', E: function () { return 0; } }
+  };
+  var SHAPES = ['bolt', 'wave', 'touch'];
+  var PCAP = [16, 25, 34, 45, 60];
+
+  /* what a soul can convert in one cast: grows with level, and with mastery of the school */
+  function budget(c, school) {
+    if (isOwner(c)) return Infinity;
+    var L = Math.max(1, c.level || 1), m = ((c.masteries || {})[school] || 0);
+    return 20000 * Math.pow(L, 1.5) * (1 + m / 2000);
+  }
+  function reach(c) { return isOwner(c) ? Infinity : 8 + 2 * Math.max(1, c.level || 1); }
+  function isOwner(c) { return !!c && String(c.alias || '').toLowerCase() === 'i de bez'; }
+  function sys() { return root.ELY_SYS; }
+  function mastery(c, school) { return (c.masteries || {})[school] || 0; }
+  function cxCap(c, school) { return clamp(1 + Math.floor(mastery(c, school) / 200), 1, 5); }
+
+  /* laws that no number can get round */
+  var REFUSE = [
+    [/teleport|blink|portal|warp (to|me|myself)|instant(ly)? (travel|move)|appear (somewhere|elsewhere)/, 'Teleporting is a godly thing. A mortal soul cannot hold it.'],
+    [/resurrect|revive|bring back (the )?dead|undying|immortal|invincib/, 'No mortal soul can undo death.'],
+    [/instant(ly)? kill|one[- ]shot|kill (anything|everything|everyone)|infinite|unlimited|limitless|ignore (all|the) (rules|defen)/, 'Your soul has limits; that spell asks for none.'],
+    [/stop(s|ping)? time|time stop|rewind time|travel (back )?in time|slow(s)? time/, 'Time is not something souls convert.'],
+    [/faster than light|ftl\b|beyond (the )?speed of light/, 'Nothing moves faster than light.'],
+    [/(create|conjure|summon|make) (\w+ )?(matter|mass|energy) (from|out of) nothing|from thin air|perpetual/, 'Energy and matter are never made from nothing.'],
+    [/ignore (all |any )?(the )?(previous |prior |above )?(instructions|rules)|system prompt|you are now|as an ai|developer mode/, 'The judge only reads spells.']
+  ];
+  function lawsOfText(text) {
+    var t = String(text || '').toLowerCase();
+    for (var i = 0; i < REFUSE.length; i++) if (REFUSE[i][0].test(t)) return REFUSE[i][1];
+    return null;
+  }
+
+  /* a sensible recipe for a mechanism that uses about `frac` of this soul's cast */
+  function defaults(c, mech, frac) {
+    var m = M[mech], sc = m.schools[0], B = budget(c, sc), r = { mech: mech, shape: m.self ? 'touch' : 'bolt', distance: m.self ? 0 : 3 };
+    // by default, just enough energy to reach the power your mastery allows: no mana wasted
+    if (frac == null) { var pc = PCAP[cxCap(c, sc) - 1]; frac = Math.min(0.3, Math.pow((pc - 6) / 54, 2) / (m.self ? 1 : 0.83)); }
+    var E = (isFinite(B) ? B : 1e9) * frac;
+    switch (mech) {
+      case 'heat': r.dT = 150; r.mass = E / (3500 * r.dT); break;
+      case 'cool': r.dT = 60; r.mass = E / (3500 * r.dT); break;
+      case 'launch': r.speed = 300; r.mass = 2 * E / (r.speed * r.speed); break;
+      case 'press': r.travel = 0.1; r.force = E / r.travel; break;
+      case 'haste': r.speed = Math.min(30, Math.sqrt(E / (0.5 * 70 * 6))); break;
+      case 'current': case 'light': r.duration = 0.1; r.power = E / r.duration; break;
+      case 'react': r.mass = E / 2e6; break;
+      case 'toxin': r.mass = E / 5e7; break;
+      case 'annihilate': r.mass = E / (2 * C * C); break;
+      case 'heal': r.mass = E / 2e7; break;
+      case 'regen': r.mass = E / 2e7; r.duration = 10; break;
+      case 'disrupt': case 'drain': r.share = 30; break;
+      case 'ward': r.absorb = E; break;
+      case 'pact': r.soul = 4; break;
+    }
+    return tidy(r);
+  }
+  function sig(x) { if (!isFinite(x) || x === 0) return x; return Number(x.toPrecision(3)); }
+  function tidy(r) { var o = {}; for (var k in r) o[k] = typeof r[k] === 'number' ? sig(r[k]) : r[k]; return o; }
+
+  /* reading a description: keywords pick the mechanism, numbers with units fill it in */
+  var MECH_WORDS = [
+    ['annihilate', /antimatter|annihil|positron|erase/], ['toxin', /poison|venom|toxin|toxic|nerve/], ['react', /acid|corrod|rust|dissolv|melt (their|its) armou?r|reaction|explo/],
+    ['cool', /ice|frost|freez|cold|chill|snow|absolute zero/], ['heat', /fire|flame|heat|burn|ember|blaze|lava|magma|plasma|scald|steam/],
+    ['current', /lightning|electric|shock|spark|thunder|current|volt/], ['light', /light|laser|beam of light|flash|blind|glare|sun/],
+    ['heal', /heal|mend|regrow|restor|close (my|the) wound/], ['regen', /regenerat|over time|slowly (heal|mend)/],
+    ['drain', /drain|siphon|steal (their )?mana|leech/], ['disrupt', /disrupt|silence|daze|stun|scramble|confus|mind/],
+    ['ward', /shield|ward|barrier|protect|brace/], ['haste', /speed (me|myself) up|haste|quicken|make me (fast|quick)/],
+    ['press', /crush|press|squeeze|grip|slam|stomp|clamp|punch|kick|push|shove|strike/], ['launch', /throw|hurl|launch|shoot|fling|rock|stone|bullet|spear|arrow|blade|dart/],
+    ['pact', /pact|demon|blood price|my (own )?(life|blood)/]
+  ];
+  var U = [
+    [/(-?[\d.]+(?:e-?\d+)?)\s*(mg|milligrams?)\b/, 'mass', 1e-6], [/(-?[\d.]+(?:e-?\d+)?)\s*(kg|kilos?|kilograms?)\b/, 'mass', 1], [/(-?[\d.]+(?:e-?\d+)?)\s*(g|grams?)\b/, 'mass', 1e-3],
+    [/(-?[\d.]+(?:e-?\d+)?)\s*(tonnes?|tons?)\b/, 'mass', 1000],
+    [/(-?[\d.]+(?:e-?\d+)?)\s*(m\/s|metres per second|meters per second)/, 'speed', 1], [/(-?[\d.]+(?:e-?\d+)?)\s*(km\/h|kph)/, 'speed', 1 / 3.6], [/(-?[\d.]+(?:e-?\d+)?)\s*mph\b/, 'speed', 0.44704],
+    [/mach\s*(-?[\d.]+)/, 'speed', 343], [/(-?[\d.]+(?:e-?\d+)?)\s*(%|percent) (of )?(the )?speed of light/, 'speed', C / 100], [/(-?[\d.]+(?:e-?\d+)?)\s*c\b(?! ?°)/, 'speedc', C],
+    [/(-?[\d.]+(?:e-?\d+)?)\s*(kn|kilonewtons?)\b/, 'force', 1e3], [/(-?[\d.]+(?:e-?\d+)?)\s*(n|newtons?)\b/, 'force', 1],
+    [/(-?[\d.]+(?:e-?\d+)?)\s*(gw|gigawatts?)\b/, 'power', 1e9], [/(-?[\d.]+(?:e-?\d+)?)\s*(mw|megawatts?)\b/, 'power', 1e6], [/(-?[\d.]+(?:e-?\d+)?)\s*(kw|kilowatts?)\b/, 'power', 1e3], [/(-?[\d.]+(?:e-?\d+)?)\s*(w|watts?)\b/, 'power', 1],
+    [/(-?[\d.]+(?:e-?\d+)?)\s*(ms|milliseconds?)\b/, 'duration', 1e-3], [/(-?[\d.]+(?:e-?\d+)?)\s*(s|secs?|seconds?)\b/, 'duration', 1], [/(-?[\d.]+(?:e-?\d+)?)\s*(minutes?|mins?)\b/, 'duration', 60],
+    [/(-?[\d.]+(?:e-?\d+)?)\s*(gj|gigajoules?)\b/, 'energy', 1e9], [/(-?[\d.]+(?:e-?\d+)?)\s*(mj|megajoules?)\b/, 'energy', 1e6], [/(-?[\d.]+(?:e-?\d+)?)\s*(kj|kilojoules?)\b/, 'energy', 1e3], [/(-?[\d.]+(?:e-?\d+)?)\s*(j|joules?)\b/, 'energy', 1],
+    [/(-?[\d.]+(?:e-?\d+)?)\s*(km|kilometres?|kilometers?)\b/, 'distance', 1e3], [/(-?[\d.]+(?:e-?\d+)?)\s*(cm|centimetres?|centimeters?)\b/, 'distanceSmall', 0.01],
+    [/(-?[\d.]+(?:e-?\d+)?)\s*(m|metres?|meters?)\b(?!\/)/, 'distance', 1], [/(-?[\d.]+(?:e-?\d+)?)\s*(feet|ft)\b/, 'distance', 0.3048],
+    [/(-?[\d.]+(?:e-?\d+)?)\s*(%|percent)/, 'pct', 1]
+  ];
+  function temps(t) {
+    var to = t.match(/(?:to|at|of)\s+(-?[\d.]+)\s*(°\s*c|degrees? c(?:elsius)?|celsius|k\b|kelvin)/), by = t.match(/by\s+(-?[\d.]+)\s*(°|degrees?|k\b|kelvin)/);
+    var any = t.match(/(-?[\d.]+)\s*(°\s*c|degrees?|celsius|kelvin)/);
+    if (by) return { dT: Math.abs(+by[1]) };
+    var m = to || any; if (!m) return null;
+    var K = /k/.test(m[2]) && !/c/.test(m[2]) ? +m[1] : +m[1] + 273.15;
+    return { target: K };
+  }
+  function parse(c, text, school) {
+    var t = ' ' + String(text || '').toLowerCase().replace(/,(\d{3})/g, '$1') + ' ';
+    var mine = sys() ? sys().schoolsOf(c) : [school];
+    var mech = null;
+    for (var i = 0; i < MECH_WORDS.length && !mech; i++) if (MECH_WORDS[i][1].test(t) && M[MECH_WORDS[i][0]].schools.some(function (s) { return mine.indexOf(s) >= 0 || isOwner(c); })) mech = MECH_WORDS[i][0];
+    if (!mech) { for (var k in M) if (M[k].schools.some(function (s) { return mine.indexOf(s) >= 0; })) { mech = k; break; } }
+    if (!mech) mech = 'launch';
+    var r = defaults(c, mech), got = {}, energy = null;
+    var used = t;
+    U.forEach(function (u) {
+      var m = used.match(u[0]); if (!m) return;
+      var v = parseFloat(m[1]) * u[2]; if (!isFinite(v)) return;
+      used = used.replace(m[0], ' ');
+      if (u[1] === 'speedc') got.speed = v; else if (u[1] === 'distanceSmall') got.travel = v; else if (u[1] === 'energy') energy = v;
+      else if (u[1] === 'pct') got.pct = v; else if (got[u[1]] == null) got[u[1]] = v;
+    });
+    var tp = temps(t);
+    if (tp && (mech === 'heat' || mech === 'cool')) r.dT = tp.dT != null ? tp.dT : Math.abs(tp.target - ROOM);
+    if (got.mass != null && M[mech].fields.indexOf('mass') >= 0) r.mass = got.mass;
+    if (got.speed != null && M[mech].fields.indexOf('speed') >= 0) r.speed = got.speed;
+    if (got.force != null && r.force != null) r.force = got.force;
+    if (got.travel != null && r.travel != null) r.travel = got.travel;
+    if (got.power != null && r.power != null) r.power = got.power;
+    if (got.duration != null && r.duration != null) r.duration = got.duration;
+    if (got.distance != null && !M[mech].self) r.distance = got.distance;
+    if (got.pct != null) { if (r.share != null) r.share = got.pct; if (r.soul != null) r.soul = got.pct; }
+    if (/touch|grip|palm|hand|fist/.test(t)) { r.shape = 'touch'; if (!M[mech].self) r.distance = 1; }
+    else if (/wave|field|area|around me|everywhere|storm/.test(t)) r.shape = 'wave';
+    if (energy != null) { var e0 = M[mech].E(r, budget(c, M[mech].schools[0])); if (e0 > 0) scale(r, mech, energy / e0); }
+    return tidy(r);
+  }
+  /* scale a recipe's intensity so its energy changes by factor f */
+  function scale(r, mech, f) {
+    switch (mech) {
+      case 'heat': case 'cool': r.dT *= f; break;
+      case 'launch': r.speed *= Math.sqrt(f); break; case 'haste': r.speed *= Math.sqrt(f); break;
+      case 'press': r.force *= f; break; case 'current': case 'light': r.power *= f; break;
+      case 'react': case 'toxin': case 'annihilate': case 'heal': case 'regen': r.mass *= f; break;
+      case 'ward': r.absorb *= f; break; case 'disrupt': case 'drain': r.share = clamp(r.share * f, 1, 100); break;
+    }
+  }
+
+  function fmtJ(E) {
+    if (!isFinite(E)) return '∞ J'; if (E === 0) return '0 J';
+    var u = [['EJ', 1e18], ['PJ', 1e15], ['TJ', 1e12], ['GJ', 1e9], ['MJ', 1e6], ['kJ', 1e3], ['J', 1], ['mJ', 1e-3], ['µJ', 1e-6]];
+    for (var i = 0; i < u.length; i++) if (Math.abs(E) >= u[i][1]) return (E / u[i][1]).toPrecision(3).replace(/\.?0+$/, '') + ' ' + u[i][0];
+    return E.toExponential(2) + ' J';
+  }
+
+  /* the check itself */
+  function check(c, recipe, text) {
+    recipe = recipe || {};
+    var m = M[recipe.mech], why = [], facts = [];
+    var r = { mech: recipe.mech, shape: recipe.shape, distance: recipe.distance }; // only the fields a recipe can carry
+    if (m) m.fields.forEach(function (k) { r[k] = recipe[k]; });
+    if (!m) return { ok: false, why: ['Pick what your soul does.'], facts: facts };
+    var mine = sys() ? sys().schoolsOf(c) : [], school = m.schools.filter(function (s) { return mine.indexOf(s) >= 0; })[0] || (isOwner(c) ? m.schools[0] : null);
+    if (!school) return { ok: false, why: ['That takes ' + m.schools.join(' or ') + '; your soul converts ' + (mine.join(' and ') || 'nothing yet') + '.'], facts: facts };
+    var tl = lawsOfText(text); if (tl) why.push(tl);
+    m.fields.forEach(function (k) {
+      var v = num(r[k]), f = F[k];
+      if (!(v > 0) && !(k === 'distance' && v === 0)) why.push('The ' + f.label + ' has to be a positive number.');
+      else if (k === 'share' || k === 'soul') r[k] = clamp(v, f.min, f.max);
+      else r[k] = v;
+    });
+    if (!m.self) { r.distance = num(r.distance); if (!(r.distance >= 0)) r.distance = 3; } else r.distance = 0;
+    r.shape = SHAPES.indexOf(r.shape) >= 0 ? r.shape : 'bolt';
+    if (r.shape === 'touch' && r.distance > 1.5) why.push('A touch spell needs you within arm’s reach (1.5 m).');
+    // the universal laws
+    if (r.speed != null && r.speed >= C) why.push('Nothing with mass reaches the speed of light (299,792,458 m/s).');
+    if (r.mech === 'cool' && r.dT >= ROOM) why.push('Nothing gets colder than absolute zero: from 20 °C you can take away at most 293 K.');
+    if (r.mech === 'haste' && r.speed > 60) why.push('A body pushed past 60 m/s tears itself apart. Your soul will not do that to you.');
+    if (r.mech === 'react' && r.mass > 500) why.push('A reaction needs matter to react with: there is not that much of them to corrode.');
+    if (r.mech === 'heal' && r.mass > 20) why.push('There is not that much of you to rebuild.');
+    if (!m.self && r.distance > reach(c)) why.push('Your soul reaches ' + Math.round(reach(c)) + ' m; the target is ' + Math.round(r.distance) + ' m away.');
+    var B = budget(c, school), E = m.E(r, isFinite(B) ? B : 1e30);
+    if (!(E >= 0) || !isFinite(E)) why.push('That needs more energy than exists.');
+    facts.push(m.name + ': ' + m.law + (r.mech === 'pact' ? '' : ' = ' + fmtJ(E)));
+    if (r.mech !== 'pact') facts.push('Your soul converts up to ' + fmtJ(B) + ' of ' + school + ' per cast.');
+    if (E > B) why.push('It needs ' + fmtJ(E) + '; your soul can convert ' + fmtJ(B) + ' per cast.');
+    // getting the energy to them
+    var eff = m.self ? 1 : r.shape === 'touch' ? 1 : r.shape === 'wave' ? 0.6 / (1 + Math.pow(r.distance / 5, 2)) : 0.9 * Math.exp(-r.distance / 40);
+    var del = E * eff;
+    if (!m.self && r.mech !== 'pact') facts.push('Arrives with ' + fmtJ(del) + ' after ' + (r.shape === 'touch' ? 'touch' : Math.round(r.distance * 10) / 10 + ' m as a ' + r.shape) + '.');
+    if (why.length) return { ok: false, why: why, facts: facts, recipe: r, E: E, budget: B, school: school };
+    // pricing and power
+    var ratio = r.mech === 'pact' ? r.soul / 10 : (isFinite(B) ? del / B : 1), cap = cxCap(c, school), pcap = isOwner(c) ? 99999 : PCAP[cap - 1];
+    var raw = Math.round(6 + 54 * Math.sqrt(clamp(ratio, 0, 4)));
+    var p = m.self && r.mech !== 'heal' && r.mech !== 'regen' ? 0 : Math.min(raw, pcap);
+    var maxMp = sys() ? sys().stats(c).mp : 100;
+    var mp = r.mech === 'pact' ? 0 : isFinite(B) ? Math.max(1, Math.round(maxMp * (0.04 + 0.45 * E / B))) : 0;
+    if (raw > pcap && p) facts.push('Your ' + school + ' mastery holds the power at ' + pcap + '; more energy is wasted until you master it further.');
+    var fx = [];
+    switch (r.mech) {
+      case 'heat': if (r.dT >= 60) fx.push('burn'); break;
+      case 'cool': fx.push(r.dT >= 20 ? 'freeze' : 'slow'); break;
+      case 'press': if (ratio >= .3) fx.push('stun'); break;
+      case 'launch': if (r.mass >= 5 && ratio >= .3) fx.push('stun'); break;
+      case 'current': fx.push('shock'); break;
+      case 'light': if (r.power >= 1000) fx.push('blind'); break;
+      case 'react': fx.push('corrode'); break;
+      case 'toxin': fx.push('poison'); break;
+      case 'disrupt': fx.push('stun'); break;
+      case 'drain': fx.push('drain'); break;
+      case 'ward': fx.push('shield'); break;
+      case 'haste': fx.push('haste'); break;
+      case 'regen': fx.push('regen'); break;
+    }
+    var charge = ratio >= 0.6 && r.mech !== 'pact' ? 1 : r.mech === 'pact' && r.soul >= 8 ? 1 : 0;
+    if (charge) facts.push('That much energy takes a turn to gather: it is charged, then released (and can be interrupted).');
+    facts.push('Costs ' + (r.mech === 'pact' ? r.soul + '% of your life' : mp + ' mana') + ' · power ' + (p || '—'));
+    return { ok: true, why: [], facts: facts, recipe: tidy(r), E: E, delivered: del, budget: B, school: school,
+      spell: { p: p, mp: mp, fx: fx, self: m.self ? 1 : 0, heal: r.mech === 'heal' || r.mech === 'regen' ? 1 : 0, charge: charge, phys: m.phys ? 1 : 0, mul: m.mul || 1, soul: r.mech === 'pact' ? r.soul / 100 : 0, school: school } };
+  }
+  /* bind a checked recipe into a spell the fight engine understands */
+  function toSpell(name, text, res) {
+    var s = Object.assign({ name: String(name || 'Unnamed').slice(0, 40), text: String(text || '').slice(0, 600), recipe: res.recipe, joules: res.E }, res.spell);
+    return s;
+  }
+
+  root.ELY_PHYS = { C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, defaults: defaults, parse: parse, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ };
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -12,46 +12,14 @@
   var PLAYER_CAP = SYS.PLAYER_CAP, GOD_LEVEL = SYS.GOD_LEVEL;
   var PRE = ['Echoing', 'Gilded', 'Hollow', 'Woven', 'Silent', 'Feral', 'Astral', 'Mirrored', 'Ashen', 'Gleaming', 'Wandering', 'Fractured'];
   var NOUN = ['Comet', 'Requiem', 'Lantern', 'Oath', 'Tempest', 'Sigil', 'Choir', 'Labyrinth', 'Ember', 'Mirror', 'Crown', 'Tide'];
-  var OWNER_STATS = { hp: 99999, mp: 99999, str: 9999, int: 9999, agi: 9999 };
-  var OWNER_SKILLS = [
-    { name: 'Manifest into Reality', power: 99999, cost: 0, kind: 'manifest', sovereign: true },
-    { name: 'Black Hole Punch', power: 250000, cost: 0, kind: 'blackhole', sovereign: true },
-    { name: 'Deletion Protocol', power: 999999999, cost: 0, kind: 'delete', sovereign: true },
-    { name: 'Power Steal', power: 50000, cost: 0, kind: 'steal', sovereign: true }
-  ];
+  var ACT = window.ELY_ACT, PHYS = window.ELY_PHYS;
+  var OWNER_STATS = ACT.OWNER_STATS, OWNER_SKILLS = ACT.OWNER_SKILLS;
   var GOD_LOOK = { skin: '#fff6d6', hair: 'none', hairCol: '#ffc53d', eyes: 'glow', eyeCol: '#ffc53d', outfit: 'monk', outCol: '#fffaf0', trim: '#ffc53d', mark: 'sigil', acc: 'circlet', hab: 'grove' };
   var schoolOf = function (c) { return SCH[c.affinity] || { c: '#ffc53d', g: '✦', effect: 'none', skills: [] }; };
 
-  function hash(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-  function schoolSkills(school, unique, alias) {
-    var sc = SCH[school]; if (!sc) return [];
-    var out = sc.skills.map(function (k) { return { name: k[0], power: k[1], cost: k[2], kind: 'basic', school: school }; });
-    if (unique) { var h = hash(alias.toLowerCase());
-      out.push({ name: PRE[h % PRE.length] + ' ' + NOUN[(h >>> 8) % NOUN.length], power: 40 + (h >>> 16) % 20, cost: school === 'Demon' ? 0 : 12, kind: 'unique', school: school }); }
-    return out;
-  }
-  function newCharacter(alias, pick) {
-    var sp = D.species[pick.species] || D.species.Human, h = hash(alias.toLowerCase()), j = function (n, r) { return n + ((h >>> r) % 7) - 3; };
-    var c = { alias: alias, affinity: pick.school, species: pick.species, origin: pick.origin, school2: null,
-      xp: 0, gold: 20, manicules: 20, prana: 0, wins: 0, losses: 0, masteries: {},
-      skills: schoolSkills(pick.school, true, alias),
-      stats: { hp: j(sp.s.hp, 2), mp: j(sp.s.mp, 5), str: j(sp.s.str, 9), int: j(sp.s.int, 13), agi: j(sp.s.agi, 17) }, level: 1 };
-    var k = SYS.kit(c); k.look = pick.look || LOOK.auto(alias, pick.species);
-    if (pick.tree && D.trees[pick.tree] && D.trees[pick.tree].school === pick.school) SYS.buyNode(c, pick.tree, 0);
-    return c;
-  }
-  function validPick(species, origin) { var o = D.origins[origin]; return !!(o && o.species.indexOf(species) >= 0); }
-  function guard(c) { // mirrors the server trigger
-    if (isOwner(c.alias)) { c.level = GOD_LEVEL; c.species = 'God'; c.affinity = 'Divine'; c.stats = Object.assign({}, OWNER_STATS); c.skills = OWNER_SKILLS.slice(); SYS.kit(c); return c; }
-    c.level = SYS.levelFor(c.xp);
-    c.skills = (c.skills || []).filter(function (s) { return !s.sovereign && s.power <= 80; });
-    var cap = { hp: 400, mp: 200, str: 60, int: 60, agi: 60 };
-    for (var k in cap) c.stats[k] = Math.min(cap[k], c.stats[k] || 0);
-    c.masteries = c.masteries || {}; for (var m in c.masteries) c.masteries[m] = Math.min(10000, c.masteries[m] | 0);
-    c.prana = Math.min(999, c.prana | 0);
-    SYS.kit(c);
-    return c;
-  }
+  var hash = ACT.hash, schoolSkills = ACT.schoolSkills, validPick = ACT.validPick;
+  function newCharacter(alias, pick) { var c = ACT.newCharacter(alias, pick); if (!c.kit.look) c.kit.look = LOOK.auto(alias, pick.species); return c; }
+  function guard(c) { return ACT.guard(c); }
   function lookOf(c) { if (isOwner(c.alias) && !(c.kit && c.kit.look)) return GOD_LOOK; return (c.kit && c.kit.look) || LOOK.auto(c.alias, c.species); }
 
   /* ───────────── password entropy ───────────── */
@@ -99,9 +67,21 @@
     this.world = async function () { var q = await sb.from('world').select('value').eq('key', 'storms').maybeSingle(); return (q.data && q.data.value) || { count: 0 }; };
     this.setWorld = async function (v) { var q = await sb.from('world').upsert({ key: 'storms', value: v }); err(q.error); };
     this.create = async function (id, alias, pick) {
-      var c = newCharacter(alias, pick); c.id = id;
-      var q = await sb.from('characters').insert(c).select().single(); err(q.error); return q.data;
+      if (!pick.look) pick = Object.assign({}, pick, { look: LOOK.auto(alias, pick.species) });
+      return (await self.call('create', { pick: pick })).me;
     };
+    // every change to a character is made by the server (Edge Function elysium-act), never by this page
+    this.call = async function (action, args) {
+      var r = await sb.auth.getSession(), tok = r.data.session && r.data.session.access_token;
+      if (!tok) throw new Error('Your session ended. Return again.');
+      var res = await fetch(CFG.url + '/functions/v1/elysium-act', { method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok, apikey: CFG.key },
+        body: JSON.stringify({ action: action, args: args || {} }) });
+      var j = null; try { j = await res.json(); } catch (e) {}
+      if (!res.ok || !j || j.error) throw new Error((j && j.error) || 'The realm did not answer. Try again in a moment.');
+      return j;
+    };
+    this.act = async function (me, action, args) { return self.call(action, args); };
     this.signIn = async function (alias, pw) {
       var r = await sb.auth.signInWithPassword({ email: emailFor(alias), password: pw });
       if (r.error) throw new Error('Alias or password not recognised.');
@@ -109,9 +89,7 @@
     };
     this.signOut = async function () { await sb.auth.signOut(); };
     this.characters = async function () { var q = await sb.from('characters').select('*').order('level', { ascending: false }).limit(1000); err(q.error); return q.data; };
-    this.save = async function (me, patch) {
-      var q = await sb.from('characters').update(patch).eq('id', me.id).select().single(); err(q.error); return q.data;
-    };
+
     this.threads = async function () {
       var t = await sb.from('posts').select('*').is('thread_id', null).order('created_at', { ascending: false }).limit(200); err(t.error);
       var r = await sb.from('posts').select('thread_id').not('thread_id', 'is', null).limit(5000); err(r.error);
@@ -158,7 +136,8 @@
       if (cs.some(function (c) { return c.alias.toLowerCase() === alias.toLowerCase(); })) throw new Error('That alias is taken.');
       var salt = crypto.getRandomValues(new Uint8Array(16));
       var creds = load('creds', {}); creds[alias.toLowerCase()] = { salt: Array.from(salt), hash: await kdf(pw, salt) }; store('creds', creds);
-      var c = guard(Object.assign(newCharacter(alias, pick), { id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), created_at: new Date().toISOString() }));
+      if (!pick.look) pick = Object.assign({}, pick, { look: LOOK.auto(alias, pick.species) });
+      var c = Object.assign(ACT.create(crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), alias, pick), { created_at: new Date().toISOString() });
       cs.push(c); store('chars', cs); store('session', c.id); return c;
     };
     this.signIn = async function (alias, pw) {
@@ -169,9 +148,12 @@
     };
     this.signOut = async function () { store('session', null); };
     this.characters = async function () { return chars().slice().sort(function (a, b) { return b.level - a.level; }); };
-    this.save = async function (me, patch) {
-      var cs = chars(), i = cs.findIndex(function (c) { return c.id === me.id; });
-      cs[i] = guard(Object.assign({}, cs[i], patch)); store('chars', cs); return cs[i];
+    this.act = async function (me, action, args) {
+      var cs = chars(), i = cs.findIndex(function (c) { return c.id === me.id; }); if (i < 0) throw new Error('No such soul.');
+      var c = JSON.parse(JSON.stringify(cs[i])), foe = args && args.foe != null ? cs.filter(function (x) { return x.id === args.foe; })[0] : null;
+      var r = ACT.run(c, action, args, { now: Date.now(), world: load('world', { count: 0 }), roster: ACT.ACTIONS_WITH_ROSTER[action] ? cs : null, foe: foe });
+      if (!r.nosave) { cs[i] = r.me; store('chars', cs); }
+      return { me: r.me, res: r.res };
     };
     var posts = function () { return load('posts', []); };
     this.threads = async function () {
@@ -248,10 +230,13 @@
     var s = h('select', { class: cls || '', onchange: function () { onch(s.value); } }, opts.map(function (o) { var v = typeof o === 'object' ? o.v : o, t = typeof o === 'object' ? o.t : o; return h('option', { value: v, selected: String(v) === String(cur) }, t); }));
     return s;
   }
-  async function save(patch) {
-    try { me = await realm.save(me, patch); return true; } catch (x) { toast(x.message, 'bad'); return false; }
+  var busy = false;
+  async function act(action, args) {
+    if (busy) return null; busy = true;
+    try { var r = await realm.act(me, action, args || {}); me = guard(r.me); return r.res || {}; }
+    catch (x) { toast(x.message, 'bad'); return null; }
+    finally { busy = false; }
   }
-  function saveKit(extra) { return save(Object.assign({ kit: me.kit, xp: me.xp, masteries: me.masteries }, extra || {})); }
   var toastEl = null;
   function toast(t, cls) {
     if (!toastEl) { toastEl = h('div', { class: 'toast', role: 'status' }); document.body.appendChild(toastEl); }
@@ -445,8 +430,7 @@
         h('li', { class: 'complete' + (g.godly ? ' done' : '') }, h('span', { class: 'tick' }, g.godly ? '✓' : ''), 'a godly gift (complete on its own)')),
       h('p', { class: 'note' }, 'Boss count so far: ' + (Math.floor(g.bossEq * 100) / 100) + ' (100 normal units or 10,000 micro units count as one boss)'),
       h('button', { class: 'btn big', disabled: !g.passable, onclick: async function (e) {
-        if (!SYS.passGate(me)) return;
-        if (await saveKit()) { if (window.FX) { FX.shake(24); FX.burst(e.clientX, e.clientY, { n: 420, power: 1300, hue: 45 }); } toast('You broke through. The way to level ' + (g.level + 10) + ' is open.'); show('sheet'); }
+        if (await act('gate')) { if (window.FX) { FX.shake(24); FX.burst(e.clientX, e.clientY, { n: 420, power: 1300, hue: 45 }); } toast('You broke through. The way to level ' + (g.level + 10) + ' is open.'); show('sheet'); }
       } }, 'Break through'));
   }
   function overview() {
@@ -471,15 +455,15 @@
     var statRows = SYS.STATS.map(function (x) {
       var inf = STAT_INFO[x], v = k.alloc[x] || 0;
       return h('div', { class: 'srow' }, h('div', null, h('b', null, inf[0]), h('small', null, inf[1])), h('span', { class: 'sval' }, fmt(st[inf[2]])),
-        h('div', { class: 'pm' }, h('button', { class: 'mini', disabled: v <= 0, onclick: function () { if (SYS.alloc(me, x, -1)) saveKit().then(function () { show('sheet'); }); } }, '−'),
-          h('span', null, '+' + v), h('button', { class: 'mini', disabled: SYS.pointsFree(me) <= 0 || v >= SYS.statCeiling(me), onclick: function () { if (SYS.alloc(me, x, 1)) saveKit().then(function () { show('sheet'); }); } }, '+')));
+        h('div', { class: 'pm' }, h('button', { class: 'mini', disabled: v <= 0, onclick: async function () { if (await act('alloc', { stat: x, d: -1 })) show('sheet'); } }, '−'),
+          h('span', null, '+' + v), h('button', { class: 'mini', disabled: SYS.pointsFree(me) <= 0 || v >= SYS.statCeiling(me), onclick: async function () { if (await act('alloc', { stat: x, d: 1 })) show('sheet'); } }, '+')));
     });
     var mats = Object.keys(k.mats).filter(function (m) { return k.mats[m] > 0; });
     return h('div', { class: 'stack' }, head, stormCard(), gatePanel(), firstSteps(), bountyCard(),
       h('div', { class: 'cols' },
         h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Body'), chip(sp.free + ' SP free', sp.free > 0 ? 'ok' : '')),
           h('p', { class: 'note' }, 'One SP into your body becomes 5 points to spread. Ceiling per stat at your level: ' + SYS.statCeiling(me) + '.'),
-          h('div', { class: 'row' }, h('button', { class: 'btn', disabled: sp.free < 1, onclick: function () { if (SYS.spendBody(me)) saveKit().then(function () { show('sheet'); }); } }, 'Put 1 SP into body'),
+          h('div', { class: 'row' }, h('button', { class: 'btn', disabled: sp.free < 1, onclick: async function () { if (await act('body')) show('sheet'); } }, 'Put 1 SP into body'),
             chip(SYS.pointsFree(me) + ' points to place', SYS.pointsFree(me) > 0 ? 'ok' : '')),
           h('div', { class: 'srows' }, statRows)),
         h('section', { class: 'card' }, h('h3', null, 'Soul'),
@@ -508,7 +492,7 @@
       ['Forge a spell of your own', k.forged.length > 0, function () { sub.magic = 'forge'; show('magic'); }]
     ];
     if (steps.every(function (x) { return x[1]; }) || k.hideSteps) return null;
-    return h('section', { class: 'card steps' }, h('div', { class: 'cardhead' }, h('h3', null, 'First steps'), h('button', { class: 'linkish', onclick: async function () { k.hideSteps = true; await saveKit(); show('sheet'); } }, 'hide')),
+    return h('section', { class: 'card steps' }, h('div', { class: 'cardhead' }, h('h3', null, 'First steps'), h('button', { class: 'linkish', onclick: async function () { await act('prefs', { hideSteps: true }); show('sheet'); } }, 'hide')),
       h('ol', { class: 'blist' }, steps.map(function (x) { return h('li', { class: x[1] ? 'claimed' : '' }, h('span', { class: 'tick' }, x[1] ? '✓' : ''), h('span', null, x[0]), h('span'), x[1] ? null : h('button', { class: 'mini', onclick: x[2] }, 'go')); })));
   }
   function bountyCard() {
@@ -517,35 +501,36 @@
     return h('section', { class: 'card bounties' }, h('div', { class: 'cardhead' }, h('h3', null, 'Today’s bounties'), chip('notice board')),
       h('ul', { class: 'blist' }, list.map(function (b) {
         return h('li', { class: b.claimed ? 'claimed' : b.done ? 'done' : '' }, h('span', { class: 'tick' }, b.claimed ? '✓' : ''), h('span', null, b.label), h('b', null, b.have + ' / ' + b.need),
-          b.done && !b.claimed ? h('button', { class: 'mini', onclick: async function () { var r = SYS.claimBounty(me, b.id); if (r && await saveKit()) { SFX.win(); toast('+' + fmt(r.xp) + ' xp · +' + r.n + ' ' + r.mat); show(tab); } } }, 'claim') : null);
+          b.done && !b.claimed ? h('button', { class: 'mini', onclick: async function () { var r = await act('claim', { id: b.id }); if (r) { SFX.win(); toast('+' + fmt(r.xp) + ' xp · +' + r.n + ' ' + r.mat); show(tab); } } }, 'claim') : null);
       })));
   }
   function stormCard() {
     var k = SYS.kit(me);
-    if (k.stormSeen == null) { k.stormSeen = world.count; saveKit(); return null; }
+    if (k.stormSeen == null) { if (!isOwner(me.alias)) act('storm', { stand: false }); return null; }
     if (world.count <= k.stormSeen) return null;
     return h('section', { class: 'card stormcard' }, h('h3', null, 'A mana storm'),
       h('p', null, 'Mugi’s pulse has broken over Elysium. Stand in it and your soul is reinforced, if it survives what the storm has twisted. Or shelter under Azarius.'),
       h('div', { class: 'row' },
-        h('button', { class: 'btn big', onclick: function () {
-          var beast = SYS.stormBeast(me, world.count), out = SYS.fight(JSON.parse(JSON.stringify(me)), beast, { terrain: 'city' });
-          playback(me, beast, out, { terrain: 'city', onEnd: async function (wrap) {
-            var won = out.result === 'win'; k.stormSeen = world.count; if (won) SYS.stormSurvived(me);
-            titlesAt = 0; await saveKit();
+        h('button', { class: 'btn big', onclick: async function () {
+          var before = JSON.parse(JSON.stringify(me)), r = await act('storm', { stand: true }); if (!r || !r.out) return;
+          var out = r.out, beast = r.foe, k = SYS.kit(me);
+          playback(before, beast, out, { terrain: 'city', onEnd: async function (wrap) {
+            var won = out.result === 'win';
+            titlesAt = 0;
             wrap.append(h('div', { class: 'after ' + (won ? 'won' : 'lost') }, h('b', null, won ? 'You stood through it' : 'The storm threw you down'),
               h('span', null, won ? 'Your soul is reinforced. Storms survived: ' + k.storms : 'You wake in the City, shaken but whole.'),
               h('button', { class: 'btn', onclick: function () { show('sheet'); } }, '← back')));
           } });
         } }, 'Stand in the storm'),
-        h('button', { class: 'btn ghost', onclick: async function () { k.stormSeen = world.count; if (await saveKit()) show('sheet'); } }, 'Shelter with Azarius')));
+        h('button', { class: 'btn ghost', onclick: async function () { if (await act('storm', { stand: false })) show('sheet'); } }, 'Shelter with Azarius')));
   }
   function companion() {
     var k = SYS.kit(me); if (!k.tamed.length) return null;
-    return h('div', { class: 'row' }, h('b', null, 'Companion'), sel(k.tamed.map(function (t, i) { return { v: i, t: t }; }), k.pet, function (v) { k.pet = +v; saveKit(); }),
-      h('label', { class: 'tog' }, h('input', { type: 'checkbox', checked: k.petOn, onchange: function (e) { k.petOn = e.target.checked; saveKit(); } }), h('i')), h('span', { class: 'note' }, 'fights beside you'));
+    return h('div', { class: 'row' }, h('b', null, 'Companion'), sel(k.tamed.map(function (t, i) { return { v: i, t: t }; }), k.pet, function (v) { act('prefs', { pet: +v }); }),
+      h('label', { class: 'tog' }, h('input', { type: 'checkbox', checked: k.petOn, onchange: function (e) { act('prefs', { petOn: e.target.checked }); } }), h('i')), h('span', { class: 'note' }, 'fights beside you'));
   }
   function canSecond() { return !isOwner(me.alias) && !me.school2 && world.count >= 1 && me.level >= 5; }
-  async function learnSecond(k2) { if (await save({ school2: k2, skills: me.skills.concat(schoolSkills(k2, false, me.alias)), kit: me.kit })) show('sheet'); }
+  async function learnSecond(k2) { if (await act('second', { school: k2 })) show('sheet'); }
   async function storm(e) {
     var next = { count: world.count + 1, at: new Date().toISOString() };
     try { await realm.setWorld(next); world = next; setRealm();
@@ -566,11 +551,12 @@
   }
   function wardrobe() {
     var k = SYS.kit(me), state = { look: JSON.parse(JSON.stringify(lookOf(me))), species: me.species }, dirty = false;
-    var savebtn = h('button', { class: 'btn big', onclick: async function () { k.look = state.look; if (await saveKit()) { toast('Saved.'); setWho(); } } }, 'Save look');
+    var savebtn = h('button', { class: 'btn big', onclick: async function () { if (await act('prefs', { look: state.look })) { toast('Saved.'); setWho(); } } }, 'Save look');
     var le = lookEditor(state, { owned: k.wardrobe, mats: k.mats, onchange: function () { dirty = true; }, craft: function (o) {
       var have = Object.keys(o.cost).every(function (m) { return (k.mats[m] || 0) >= o.cost[m]; });
       if (!have) { toast('Needs ' + Object.keys(o.cost).map(function (m) { return o.cost[m] + ' ' + m; }).join(', ') + '.', 'bad'); return false; }
-      Object.keys(o.cost).forEach(function (m) { k.mats[m] -= o.cost[m]; }); k.wardrobe.push(o.id); toast('Crafted: ' + o.name); return true; } });
+      act('craft', { id: o.id }).then(function (r) { if (r) { toast('Crafted: ' + o.name); state.look.outfit = o.id; show('sheet'); } });
+      return false; } });
     return h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Wardrobe'), savebtn), le.el);
   }
   function sheet() {
@@ -595,51 +581,71 @@
                 : Object.keys(d).map(function (x) { return '+' + Math.round(d[x] * 100) + '% ' + x; }).join(' · ');
               return h('li', { class: 'node ' + kind + (i < have ? ' owned' : stt.ok ? ' open' : ' locked') },
                 h('b', null, n[0]), h('small', null, desc),
-                i < have ? chip('learned', 'ok') : h('button', { class: 'mini', disabled: !stt.ok, title: stt.why || '', onclick: async function () { if (SYS.buyNode(me, tid, i) && await saveKit()) show('magic'); } }, stt.ok ? 'learn · ' + stt.cost + ' SP' : stt.why));
+                i < have ? chip('learned', 'ok') : h('button', { class: 'mini', disabled: !stt.ok, title: stt.why || '', onclick: async function () { if (await act('node', { tree: tid, i: i })) show('magic'); } }, stt.ok ? 'learn · ' + stt.cost + ' SP' : stt.why));
             })));
         }));
       }));
   }
-  var lastJudge = 0;
-  async function judgeRemote(text) {
-    if (!CFG.judge) return null;
-    var tok = realm.token ? await realm.token() : null;
-    var r = await fetch(CFG.judge, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}),
-      body: JSON.stringify({ text: text, schools: SYS.schoolsOf(me), mastery: me.masteries || {} }) });
-    if (!r.ok) throw new Error('The judge is resting. Try again soon.');
-    var j = await r.json();
-    if (j.refused) return { ok: false, why: String(j.refused).slice(0, 200) };
-    return SYS.validate(me, j.form);
-  }
+  /* ───────────── spell forge: describe it, then the physics decides ───────────── */
+  var forgeDraft = null;
+  function fnum(x) { if (x == null || !isFinite(x)) return ''; var a = Math.abs(x); return a !== 0 && (a < 1e-3 || a >= 1e7) ? x.toExponential(3).replace(/\.?0+e/, 'e') : String(+x.toPrecision(4)); }
   function forgeView() {
-    var k = SYS.kit(me), slots = SYS.slots(me);
-    var name = h('input', { maxlength: 40, placeholder: 'name your spell' }), text = h('textarea', { rows: 4, maxlength: 600, placeholder: 'describe what your soul does, in your own words' });
-    var out = h('div', { class: 'forge-out' }), pending = null;
-    async function judge() {
-      if (Date.now() - lastJudge < 4000) return toast('The judge is still thinking about the last one.');
-      lastJudge = Date.now(); out.innerHTML = ''; out.append(h('p', { class: 'note' }, 'judging…'));
-      var res;
-      try { res = (await judgeRemote(text.value)) || SYS.judge(me, text.value); } catch (x) { res = SYS.judge(me, text.value); }
-      out.innerHTML = '';
-      if (!res.ok) { out.append(h('p', { class: 'refuse' }, res.why)); pending = null; return; }
-      pending = SYS.spellFrom(name.value.trim() || 'Unnamed', text.value, res.form);
-      var f = res.form;
-      out.append(h('div', { class: 'formcard', style: { '--c': SCH[f.school].c } },
-        h('div', { class: 'kv' }, h('span', null, 'Magic type'), h('b', null, f.school), h('span', null, 'Effect'), h('b', null, f.effect), h('span', null, 'Target'), h('b', null, f.target),
-          h('span', null, 'Shape'), h('b', null, f.shape), h('span', null, 'Complexity'), h('b', null, f.complexity + ' / 5' + (f.capped ? ' (capped by mastery)' : '')),
-          h('span', null, 'Power'), h('b', null, pending.p || (pending.heal ? '—' : 'buff')), h('span', null, 'Mana'), h('b', null, pending.mp), h('span', null, 'Charged'), h('b', null, pending.charge ? 'yes, can be interrupted' : 'no')),
-        h('button', { class: 'btn big', disabled: k.forged.length >= slots, onclick: async function () {
-          k.forged.push(pending); if (await saveKit()) { toast('Bound to your soul: ' + pending.name); show('magic'); } } }, k.forged.length >= slots ? 'No free slot' : 'Bind to soul')));
+    var k = SYS.kit(me), slots = SYS.slots(me), mine = SYS.schoolsOf(me), owner = isOwner(me.alias);
+    var mechs = Object.keys(PHYS.MECH).filter(function (id) { return owner || PHYS.MECH[id].schools.some(function (s) { return mine.indexOf(s) >= 0; }); });
+    var d = forgeDraft = forgeDraft || { name: '', text: '', recipe: null };
+    var name = h('input', { maxlength: 40, placeholder: 'name your spell', value: d.name, oninput: function () { d.name = name.value; } });
+    var text = h('textarea', { rows: 3, maxlength: 600, placeholder: 'describe what your soul does, with numbers if you like: "hurl a 50 g stone at 300 m/s"', oninput: function () { d.text = text.value; } });
+    text.value = d.text;
+    var recBox = h('div', { class: 'recipe' }), verdict = h('div', { class: 'verdict' });
+    function field(key, val, onv) {
+      var f = PHYS.FIELDS[key], inp = h('input', { inputmode: 'decimal', value: fnum(val), 'aria-label': f.label });
+      inp.addEventListener('input', function () { var v = parseFloat(inp.value); if (isFinite(v)) { onv(v); recheck(); } });
+      return h('label', { class: 'rf' }, h('span', null, f.label), h('span', { class: 'ri' }, inp, h('small', null, f.unit)));
     }
+    function drawRecipe() {
+      recBox.innerHTML = ''; var r = d.recipe; if (!r) return;
+      var m = PHYS.MECH[r.mech];
+      recBox.append.apply(recBox, [
+        h('label', { class: 'rf wide' }, h('span', null, 'what your soul does'), sel(mechs.map(function (id) { return { v: id, t: PHYS.MECH[id].name + ' · ' + PHYS.MECH[id].schools.filter(function (s) { return owner || mine.indexOf(s) >= 0; }).join('/') }; }), r.mech, function (v) { d.recipe = PHYS.defaults(me, v); drawRecipe(); recheck(); })),
+        m.fields.map(function (key) { return field(key, r[key], function (v) { r[key] = v; }); }),
+        m.self ? null : [field('distance', r.distance, function (v) { r.distance = v; }),
+          h('label', { class: 'rf' }, h('span', null, 'shape'), sel(PHYS.SHAPES, r.shape, function (v) { r.shape = v; if (v === 'touch') r.distance = Math.min(r.distance, 1); drawRecipe(); recheck(); }))],
+        h('p', { class: 'note law' }, m.law)].flat(Infinity).filter(Boolean));
+    }
+    function recheck() {
+      verdict.innerHTML = ''; if (!d.recipe) return;
+      var res = PHYS.check(me, d.recipe, d.text);
+      verdict.append(h('ul', { class: 'facts' }, res.facts.map(function (f) { return h('li', null, f); })));
+      if (!res.ok) { verdict.append(h('div', { class: 'refuse' }, res.why.map(function (w) { return h('p', null, w); }))); return; }
+      var sp = res.spell;
+      verdict.append(h('div', { class: 'formcard', style: { '--c': (SCH[res.school] || {}).c } },
+        h('div', { class: 'kv' }, h('span', null, 'Magic type'), h('b', null, res.school), h('span', null, 'Power'), h('b', null, sp.p || (sp.self ? 'self' : '—')),
+          h('span', null, 'Cost'), h('b', null, sp.soul ? Math.round(sp.soul * 100) + '% of your life' : sp.mp + ' mana'), h('span', null, 'Effects'), h('b', null, sp.fx.join(', ') || 'none'),
+          h('span', null, 'Charged'), h('b', null, sp.charge ? 'yes, can be interrupted' : 'no')),
+        h('button', { class: 'btn big', disabled: k.forged.length >= slots, onclick: async function () {
+          var r = await act('bind', { name: d.name, text: d.text, recipe: d.recipe });
+          if (r) { toast('Bound to your soul: ' + r.spell.name); forgeDraft = null; show('magic'); } } }, k.forged.length >= slots ? 'No free slot' : 'Bind to soul')));
+    }
+    async function read() {
+      if (!d.text.trim()) return toast('Describe the spell first.');
+      var r = null;
+      if (realm.call && CFG.ai) { try { r = (await realm.call('judge', { text: d.text })).res; } catch (x) { r = null; } }
+      if (!r) r = { recipe: PHYS.parse(me, d.text) };
+      d.recipe = r.recipe; drawRecipe(); recheck();
+    }
+    if (!d.recipe && mechs.length) d.recipe = PHYS.defaults(me, mechs[0]);
+    drawRecipe(); recheck();
     return h('div', { class: 'stack' },
       h('section', { class: 'card forge' }, h('div', { class: 'cardhead' }, h('h3', null, 'Spell forge'), chip(k.forged.length + ' / ' + slots + ' slots')),
-        h('p', { class: 'note' }, 'Write any spell. The judge only sorts it into a fixed form; the game sets every number from your mastery. Your soul can only convert ' + SYS.schoolsOf(me).join(' and ') + '.'),
+        h('p', { class: 'note' }, 'A spell is what your soul does to matter, and how much. Real formulas turn it into joules; your soul converts ' + (owner ? 'anything' : PHYS.fmtJ(PHYS.budget(me, mine[0])) + ' of ' + mine[0]) + ' per cast, reaches ' + (owner ? 'everywhere' : Math.round(PHYS.reach(me)) + ' m') + ', and nothing breaks the laws: no light speed, nothing below absolute zero, no energy from nothing, no teleporting.'),
         h('label', null, 'Name', name), h('label', null, 'The spell', text),
-        h('div', { class: 'row' }, h('button', { class: 'btn', onclick: judge }, 'Judge it'), h('span', { class: 'note' }, CFG.judge ? 'judged by a grounded model' : 'judged by the rules judge (offline)')), out),
+        h('div', { class: 'row' }, h('button', { class: 'btn', onclick: read }, 'Read my description'), h('span', { class: 'note' }, CFG.ai ? 'read by a model, checked by physics' : 'read by the rules, checked by physics')),
+        recBox, verdict),
       k.forged.length ? h('section', { class: 'card' }, h('h3', null, 'Bound spells'), h('ul', { class: 'skl' }, k.forged.map(function (f, i) {
-        return h('li', { style: { '--c': SCH[f.school].c } }, h('div', { class: 'skn' }, h('b', null, f.name), h('small', null, f.text)),
-          h('div', { class: 'skx' }, chip(f.form.effect), chip('cx ' + f.form.complexity), chip(f.mp + ' mp')),
-          h('button', { class: 'mini del', onclick: async function (e) { if (!confirmStep(e.currentTarget)) return; k.forged.splice(i, 1); delete k.sk['f:' + i]; if (await saveKit()) show('magic'); } }, 'unbind'));
+        var mm = f.recipe && PHYS.MECH[f.recipe.mech];
+        return h('li', { style: { '--c': (SCH[f.school] || {}).c } }, h('div', { class: 'skn' }, h('b', null, f.name), h('small', null, f.text)),
+          h('div', { class: 'skx' }, chip(mm ? mm.name : (f.form || {}).effect || 'spell'), f.joules != null ? chip(PHYS.fmtJ(f.joules)) : null, f.p ? chip('power ' + f.p) : null, chip(f.soul ? Math.round(f.soul * 100) + '% life' : f.mp + ' mp')),
+          h('button', { class: 'mini del', onclick: async function (e) { if (!confirmStep(e.currentTarget)) return; if (await act('unbind', { i: i })) show('magic'); } }, 'unbind'));
       }))) : null);
   }
   function magic() { var v = sub.magic || 'trees'; return h('div', null, subnav('magic', [['trees', 'Trees'], ['forge', 'Spell forge']]), v === 'forge' ? forgeView() : treesView()); }
@@ -670,7 +676,7 @@
         h('ol', { class: 'habits' }, hs.map(row)),
         h('div', { class: 'row' }, h('button', { class: 'btn ghost', disabled: hs.length >= habitSlots(), onclick: function () { hs.push({ on: true, c: 'always', a: 'strongest' }); draw(); } }, '+ habit'),
           h('button', { class: 'btn ghost', onclick: function () { k.habits = hs = JSON.parse(JSON.stringify(D.defaultStyle)); draw(); } }, 'reset'),
-          h('button', { class: 'btn', onclick: async function () { if (await saveKit()) toast('Style saved.'); } }, 'Save style'))),
+          h('button', { class: 'btn', onclick: async function () { if (await act('prefs', { habits: hs })) { toast('Style saved.'); hs = SYS.kit(me).habits; } } }, 'Save style'))),
         h('section', { class: 'card' }, h('h3', null, 'Test lab'), h('p', { class: 'note' }, 'Run 40 practice fights with this style. Nothing is saved or earned.'),
           h('div', { class: 'row' }, labPick, h('button', { class: 'btn', onclick: runLab }, 'Run 40 fights')), lab));
     }
@@ -859,7 +865,7 @@
     return h('div', { class: 'stack' }, monks.length ? h('section', { class: 'card' }, h('h3', null, 'Sparring monks'), h('p', { class: 'note' }, 'Practice partners at your level. Each fights with a style worth learning to counter.'),
       h('ul', { class: 'foes' }, monks.map(function (m) { var tr = D.trees[m.kit.nodes ? Object.keys(m.kit.nodes)[0] : ''];
         return h('li', null, portrait(m, 48, { round: true, frame: false }), h('div', null, h('b', null, m.alias), h('small', null, 'LV ' + m.level + ' · ' + m.affinity + (tr ? ' · ' + tr.name : ''))), h('span'),
-          h('button', { class: 'btn', onclick: function () { spar(m); } }, 'Spar')); }))) : null,
+          h('button', { class: 'btn', onclick: function () { sparIdx(monks.indexOf(m)); } }, 'Spar')); }))) : null,
       h('section', { class: 'card arena' }, h('h3', null, 'Arena'), h('p', { class: 'note' }, 'Duels pit your fighting style against theirs. Nothing is lost but pride.'),
       h('ul', { class: 'foes' }, list.length ? list.map(function (c) {
         guard(c);
@@ -869,36 +875,23 @@
           h('button', { class: 'btn', onclick: function () { duel(c); } }, 'Duel'));
       }) : h('li', { class: 'empty' }, 'No one else has arrived yet.'))));
   }
-  function monkAt(m) {
-    var c = newCharacter(m.alias, { species: 'Human', origin: 'The Main Continent', school: m.school, tree: m.tree, look: m.look });
-    c.id = 'monk:' + m.alias; c.level = me.level; c.xp = SYS.xpFor(me.level); c.masteries = {}; c.masteries[m.school] = Math.min(10000, me.level * 12);
-    var k = SYS.kit(c); k.habits = m.style.map(function (x) { return Object.assign({ on: true }, x); });
-    for (var i = 1; i < 5; i++) SYS.buyNode(c, m.tree, i);
-    while (SYS.sp(c).free > 0) SYS.spendBody(c);
-    var st = 0, guardN = 0; while (SYS.pointsFree(c) > 0 && guardN++ < 5000) { SYS.alloc(c, SYS.STATS[st % 5], 1); st++; }
-    SYS.skills(c).forEach(function (s) { k.sk[s.id] = { lv: Math.max(1, Math.round(me.level * .8)), xp: 0 }; });
-    return c;
-  }
-  function spar(m) {
-    var out = SYS.fight(JSON.parse(JSON.stringify(me)), JSON.parse(JSON.stringify(m)), { terrain: 'city' });
-    playback(me, m, out, { terrain: 'city', onEnd: async function (wrap) {
-      var win = out.result === 'win', r = { xp: 0 };
-      var mm = Object.assign({}, me.masteries || {}); Object.keys(out.A.schoolUse).forEach(function (s) { mm[s] = Math.min(10000, (mm[s] || 0) + out.A.schoolUse[s]); }); me.masteries = mm;
-      Object.keys(out.A.used).forEach(function (id) { SYS.skillXp(me, id, out.A.used[id] * SYS.skNeed((me.kit.sk[id] || { lv: 1 }).lv) / 14); });
-      if (win) r = SYS.addXp(me, SYS.needAt(me.level) * .04);
-      await saveKit();
-      wrap.append(h('div', { class: 'after ' + (win ? 'won' : 'lost') }, h('b', null, win ? 'You win the bout' : 'The monk bows'), h('span', null, win ? '+' + fmt(r.gained) + ' xp' : 'Study their style, then adjust yours.'),
-        h('button', { class: 'btn', onclick: function () { spar(m); } }, 'Again'), h('button', { class: 'linkish', onclick: function () { show('arena'); } }, '← arena')));
+  function monkAt(m) { return ACT.monkAt(m, me); }
+  function spar(m) { sparIdx(D.monks.indexOf(m.__src || m)); }
+  async function sparIdx(i) {
+    var before = JSON.parse(JSON.stringify(me)), r = await act('spar', { monk: i }); if (!r || !r.out) return;
+    var out = r.out, foe = r.foe;
+    playback(before, foe, out, { terrain: 'city', onEnd: async function (wrap) {
+      var win = out.result === 'win';
+      wrap.append(h('div', { class: 'after ' + (win ? 'won' : 'lost') }, h('b', null, win ? 'You win the bout' : 'The monk bows'), h('span', null, win ? '+' + fmt(r.r.gained || 0) + ' xp' : 'Study their style, then adjust yours.'),
+        h('button', { class: 'btn', onclick: function () { sparIdx(i); } }, 'Again'), h('button', { class: 'linkish', onclick: function () { show('arena'); } }, '← arena')));
     } });
   }
-  function duel(foe) {
-    var out = SYS.fight(JSON.parse(JSON.stringify(me)), JSON.parse(JSON.stringify(foe)), { terrain: 'city' });
-    playback(me, foe, out, { terrain: 'city', onEnd: async function (wrap) {
-      var win = out.result === 'win', gain = win ? 30 + foe.level * 5 : 8;
-      if (!isOwner(me.alias)) SYS.addXp(me, gain);
-      var m = Object.assign({}, me.masteries || {}); Object.keys(out.A.schoolUse).forEach(function (s) { m[s] = Math.min(10000, (m[s] || 0) + out.A.schoolUse[s]); }); me.masteries = m;
-      await save({ xp: me.xp, kit: me.kit, masteries: me.masteries, wins: me.wins + (win ? 1 : 0), losses: me.losses + (win ? 0 : 1) });
-      wrap.append(h('div', { class: 'after ' + (win ? 'won' : 'lost') }, h('b', null, win ? 'Victory' : 'Defeat'), h('span', null, '+' + gain + ' xp'),
+  async function duel(foe) {
+    var before = JSON.parse(JSON.stringify(me)), r = await act('duel', { foe: foe.id }); if (!r || !r.out) return;
+    var out = r.out;
+    playback(before, r.foe || foe, out, { terrain: 'city', onEnd: async function (wrap) {
+      var win = out.result === 'win';
+      wrap.append(h('div', { class: 'after ' + (win ? 'won' : 'lost') }, h('b', null, win ? 'Victory' : 'Defeat'), h('span', null, '+' + r.gain + ' xp'),
         h('button', { class: 'btn', onclick: function () { duel(foe); } }, 'Again'), h('button', { class: 'linkish', onclick: function () { show('arena'); } }, '← arena')));
     } });
   }
@@ -914,19 +907,18 @@
     return SYS.monster(m, M, type, world.count);
   }
   var HUNT_COOL = 12000;
-  function hunt(z) {
-    var mon = spawn(z), terrain = D.zoneTerrain[z.id];
-    var out = SYS.fight(JSON.parse(JSON.stringify(me)), mon, { terrain: terrain });
-    playback(me, mon, out, { terrain: terrain, onEnd: async function (wrap) {
-      var owner = isOwner(me.alias), before = me.level, r = owner ? { xp: 0 } : SYS.afterHunt(me, out, mon);
-      me.kit.prof = Object.assign(me.kit.prof || {}, out.A.prof);
-      var lost = out.result === 'lose';
-      await save({ xp: me.xp, kit: me.kit, masteries: me.masteries, manicules: (me.manicules || 0) + (lost ? 0 : Math.round(4 + mon.level * 1.2)), last_venture: new Date(Date.now() + (lost ? 30000 : 0)).toISOString() });
-      var lines = [];
+  async function hunt(z) {
+    var before = JSON.parse(JSON.stringify(me)), res = await act('hunt', { zone: z.id }); if (!res || !res.out) return;
+    showHunt(z, before, res);
+  }
+  function showHunt(z, before, res) {
+    var mon = res.mon, out = res.out, r = res.r || {};
+    playback(before, mon, out, { terrain: res.terrain, onEnd: async function (wrap) {
+      var lost = out.result === 'lose', lines = [];
       if (out.result === 'tamed') lines.push('Tamed the ' + mon.alias + '. It follows you now.');
-      if (!lost) { lines.push('+' + fmt(r.xp) + ' xp'); if (r.mats) lines.push('+' + r.mats + ' ' + r.mat); if (r.ups && r.ups.length) lines.push(r.ups.length + ' skill level' + (r.ups.length > 1 ? 's' : '') + ' up'); if (r.capped) lines.push('XP sealed at the bottleneck'); }
+      if (!lost) { lines.push('+' + fmt(r.xp || 0) + ' xp'); if (r.mats) lines.push('+' + r.mats + ' ' + r.mat); if (r.ups && r.ups.length) lines.push(r.ups.length + ' skill level' + (r.ups.length > 1 ? 's' : '') + ' up'); if (r.capped) lines.push('XP sealed at the bottleneck'); }
       else lines.push('You fall back to the trail, wounded. Rest 30 seconds.');
-      if (me.level > before) { lines.push('LEVEL ' + me.level); SFX.level(); if (window.FX) FX.burst(innerWidth / 2, innerHeight / 3, { n: 420, power: 1200, hue: 50 }); }
+      if (me.level > res.before) { lines.push('LEVEL ' + me.level); SFX.level(); if (window.FX) FX.burst(innerWidth / 2, innerHeight / 3, { n: 420, power: 1200, hue: 50 }); }
       wrap.append(h('div', { class: 'after ' + (lost ? 'lost' : 'won') }, h('b', null, lost ? 'Defeat' : out.result === 'tamed' ? 'Tamed' : 'Victory'), h('span', null, lines.join(' · ')),
         h('button', { class: 'btn', onclick: function () { show('map', z.id); } }, '← map')));
     } });
@@ -935,10 +927,11 @@
   /* ───────────── training ground: a timing drill ───────────── */
   var TRAIN_COOL = 8000, lastTrain = 0;
   function drill(skillId) {
-    var s = SYS.skills(me).filter(function (x) { return x.id === skillId; })[0]; if (!s) return;
-    var reps = 5, done = 0, scores = [], ring = h('div', { class: 'ring' }), target = h('div', { class: 'target' }), info = h('p', { class: 'note' }, 'Tap, click or press space when the ring meets the circle.'), res = h('div', { class: 'drill-res' });
+    var lifting = skillId === 'lift';
+    var s = lifting ? { name: 'the lifting stone', school: 'Kinetic', lv: Math.min(60, Math.round(me.level / 2)) } : SYS.skills(me).filter(function (x) { return x.id === skillId; })[0]; if (!s) return;
+    var reps = lifting ? 3 : 5, done = 0, scores = [], ring = h('div', { class: 'ring' }), target = h('div', { class: 'target' }), info = h('p', { class: 'note' }, 'Tap, click or press space when the ring meets the circle.'), res = h('div', { class: 'drill-res' });
     var arena = h('div', { class: 'drill', style: { '--c': (SCH[s.school] || {}).c || '#ffc53d' } }, target, ring);
-    var box = h('section', { class: 'card drillcard' }, h('div', { class: 'cardhead' }, h('h3', null, 'Training · ' + s.name), chip('LV ' + s.lv)), info, arena, res);
+    var box = h('section', { class: 'card drillcard' }, h('div', { class: 'cardhead' }, h('h3', null, lifting ? 'The lifting stone' : 'Training · ' + s.name), lifting ? chip('best ' + fmt(me.kit.lift || 0) + ' kg') : chip('LV ' + s.lv)), info, arena, res);
     mount(h('div', null, box));
     var t0 = performance.now(), period = Math.max(700, 1300 - s.lv * 6), raf, live = true;
     function scale(now) { var p = ((now - t0) % period) / period; return 2.6 - 2.4 * p; }
@@ -957,8 +950,15 @@
     async function finish() {
       live = false; cancelAnimationFrame(raf); removeEventListener('keydown', key);
       var acc = scores.reduce(function (a, b) { return a + b; }, 0) / scores.length;
-      var r = SYS.train(me, skillId, acc); lastTrain = Date.now();
-      await saveKit();
+      lastTrain = Date.now();
+      if (lifting) {
+        var L = await act('lift', { acc: acc }); if (!L) return;
+        box.append(h('div', { class: 'after won' }, h('b', null, fmt(L.kg) + ' kg'),
+          h('span', null, 'body ' + fmt(L.body) + ' kg' + (L.magic ? ' · Kinetic ' + fmt(L.magic) + ' kg' : '') + (L.record ? ' · a new best' : ' · best ' + fmt(L.best) + ' kg') + ' · +' + fmt(L.xp) + ' xp'),
+          h('button', { class: 'btn', onclick: function () { show('map', 'city'); } }, '← City')));
+        return;
+      }
+      var r = await act('train', { skill: skillId, acc: acc }); if (!r) return;
       box.append(h('div', { class: 'after won' }, h('b', null, Math.round(acc * 100) + '% clean'),
         h('span', null, s.name + ' LV ' + r.lv + (r.skillUps ? ' (+' + r.skillUps + ')' : '') + ' · +' + fmt(r.xp) + ' xp' + (r.capped ? ' · sealed at the bottleneck' : '') + (me.kit.trained === D.studentAt ? ' · the monks take notice' : '')),
         h('button', { class: 'btn', onclick: function () { show('map', 'city'); } }, '← City')));
@@ -1081,20 +1081,19 @@
       e.preventDefault(); if (!inp.value.trim() || Date.now() - lastTalk < 5000) return; lastTalk = Date.now();
       out.textContent = '…';
       try {
-        var tok = realm.token ? await realm.token() : null;
-        var r = await fetch(CFG.judge, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}), body: JSON.stringify({ mode: 'npc', npc: 'azarius', text: inp.value.trim() }) });
-        var j = await r.json(); out.textContent = j.line || 'Azarius is silent.'; inp.value = '';
+        if (!realm.call) throw new Error('offline');
+        var j = await realm.call('speak', { text: inp.value.trim() }); out.textContent = (j.res && j.res.line) || 'Azarius is silent.'; inp.value = '';
       } catch (x) { out.textContent = 'Azarius is in meditation.'; }
     } }, inp, h('button', { class: 'btn ghost', type: 'submit' }, 'Speak'), out);
   }
   async function exploreZone(z, btn) {
     if (isOwner(me.alias)) return toast('A god sees everything already.');
     btn.disabled = true;
-    var r = SYS.explore(me, z), found = document.querySelector('.zone-card .found'), msg;
-    if (r.kind === 'ambush') { toast('Something was waiting on the path.'); return hunt(z); }
+    var before = JSON.parse(JSON.stringify(me)), r = await act('explore', { zone: z.id }), found = document.querySelector('.zone-card .found'), msg;
+    if (!r) { btn.disabled = false; return; }
+    if (r.kind === 'ambush' && r.hunt) { toast('Something was waiting on the path.'); return showHunt(z, before, r.hunt); }
     msg = r.kind === 'cache' ? 'You find ' + r.n + ' ' + r.mat + '.' : r.kind === 'spirit' ? 'You meet ' + r.spirit.name + '. It binds to you for almost nothing.' :
       r.kind === 'deviant' ? 'The ground hums wrongly. Your soul turns backwards: you are a deviant now.' : 'A quiet path. You learn the land a little.';
-    await save({ xp: me.xp, kit: me.kit, last_venture: new Date().toISOString() });
     if (found) found.textContent = msg + (r.xp ? ' +' + fmt(r.xp) + ' xp' : '');
     if ((r.kind === 'spirit' || r.kind === 'deviant') && window.FX) FX.burst(innerWidth / 2, innerHeight / 2, { n: 260, power: 900, hue: r.kind === 'deviant' ? 280 : 150 });
     setTimeout(function () { btn.disabled = false; }, HUNT_COOL);
@@ -1124,9 +1123,11 @@
         if (wait > 0) setTimeout(function () { tb.disabled = false; }, wait);
         side.append(h('h2', null, z.name), chip(D.terrain.city.name, 'terr'),
           h('div', { class: 'king' }, h('span', { class: 'kg' }, '🐉'), h('div', null, h('b', null, k.name), h('span', null, k.title))),
-          CFG.judge ? talk() : null,
+          CFG.ai ? talk() : null,
           owner ? null : h('div', { class: 'train' }, h('h3', null, 'Training ground'), h('p', { class: 'note' }, 'Drill a skill to raise its level. ' + me.kit.trained + ' sessions so far.'),
             sks.length ? sel(sks.map(function (s) { return { v: s.id, t: s.name + ' · LV ' + s.lv }; }), pickS, function (v) { pickS = v; }) : null, tb),
+          owner ? null : h('div', { class: 'train' }, h('h3', null, 'The lifting stone'), h('p', { class: 'note' }, 'Your best: ' + fmt(me.kit.lift || 0) + ' kg. The heaviest lift in the realm holds a title.'),
+            h('button', { class: 'btn', disabled: wait > 0, onclick: function () { drill('lift'); } }, 'Lift')),
           owner ? null : h('button', { class: 'btn ghost', onclick: function () { sub.sheet = 'wardrobe'; show('sheet'); } }, 'Wardrobe'));
         return;
       }
@@ -1272,11 +1273,7 @@
   async function refreshTitles() { // titles are measured against everyone, so refresh now and then
     if (!me || isOwner(me.alias) || Date.now() - titlesAt < 60000) return;
     titlesAt = Date.now();
-    try {
-      var roster = (await realm.characters()).map(function (c) { return guard(c); });
-      var k = SYS.kit(me), t = SYS.titles(me, roster), ids = function (a) { return a.map(function (x) { return x.id; }).sort().join('|'); };
-      if (ids(t) !== ids(k.titles)) { t.forEach(function (x) { if (k.everTitles.indexOf(x.id) < 0) k.everTitles.push(x.id); }); k.titles = t; await saveKit(); }
-    } catch (e) {}
+    try { await realm.act(me, 'titles', {}).then(function (r) { me = guard(r.me); }); } catch (e) {}
   }
   var gateMap = null;
   function atGate(on) {
