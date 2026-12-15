@@ -166,7 +166,8 @@ export async function handle(req, sb) {
 }
 
 if (!globalThis.__ELY_TEST) {
-  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY");
+  let key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!key) { try { const o = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}"); key = o.default ?? Object.values(o)[0]; } catch (_) { /* none */ } }
   const sb = createClient(Deno.env.get("SUPABASE_URL"), key, { auth: { persistSession: false, autoRefreshToken: false } });
   Deno.serve((req) => handle(req, sb));
 }
