@@ -21,12 +21,14 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8ae
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-dig.js"; // digging and the pack (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-party.js"; // parties and the Rootwarden (v6): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-moves.js"; // moves of your own design (v6): load before elysium-act.js
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-camp.js"; // camping, cold and food (v6): load after elysium-dig.js, before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@6e91d7dfaf7bf0e8aee579845094f69f91d551d5/assets/js/elysium-act.js";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const ACT = globalThis.ELY_ACT, PHYS = globalThis.ELY_PHYS, SYS = globalThis.ELY_SYS, D = globalThis.ELY_DATA;
 const ORIGINS = ["https://zebedi.co.uk", "http://zebedi.co.uk", "https://www.zebedi.co.uk", "http://www.zebedi.co.uk", "https://firikor.github.io"];
 const AI_PER_HOUR = 30;
+const CAMP_HOST = { campRest: 1, cook: 1 }; // v6-camp
 // the columns this function may write; everything else on the row stays as it is
 const WRITABLE = ["xp", "level", "kit", "masteries", "skills", "school2", "stats", "wins", "losses", "manicules", "last_venture"];
 
@@ -169,7 +171,7 @@ export async function handle(req, sb) {
       const r = await sb.from("characters").select("*").limit(2000);
       ctx.roster = (r.data || []).map((c) => ACT.guard(c));
     }
-    if (action === "duel" || (action === "engage" && args.kind === "duel")) {
+    if (action === "duel" || (action === "engage" && args.kind === "duel") || (CAMP_HOST[action] && args.foe != null)) { // v6-camp: resting or cooking at someone else's camp reads their camp from their row
       const f = await sb.from("characters").select("*").eq("id", String(args.foe || "")).maybeSingle();
       ctx.foe = f.data ? ACT.guard(f.data) : null;
     }

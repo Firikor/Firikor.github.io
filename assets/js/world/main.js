@@ -5,6 +5,7 @@ import G from './geo.js';
 import * as M from './models.js';
 import * as I3 from './items3d.js';
 import { createDig } from './dig.js'; // digging and the pack's weight (v5-dig)
+import { createCamp } from './camp.js'; // v6-camp: body heat, food, fires, shelters, night beasts
 import { createManifest } from './manifest.js';
 import * as MV3 from './moves3d.js'; // moves of your own design (v6)
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -947,7 +948,7 @@ export function createWorld(opt) {
     if (r && r.me) { Object.assign(me, r.me); refreshSkills(); refreshPet(); }
   }
   function respawn(at) {
-    const p = at || nearestWell(); player.pos.set(p.x, G.height(p.x, p.z) + 1, p.z + 3); player.vel.set(0, 0, 0);
+    const p = at || CAMP.home() || nearestWell(); player.pos.set(p.x, G.height(p.x, p.z) + 1, p.z + 3); player.vel.set(0, 0, 0);
     player.dead = false; player.st.dead = false; player.hp = Math.max(1, Math.round(player.maxHp * 0.3)); player.mp = player.maxMp * 0.5; locked = null; emit('target', null);
   }
   function nearestWell() {
@@ -990,10 +991,10 @@ export function createWorld(opt) {
     if (e.cool > 0) e.cool -= dt;
     if (e.st.recoil > 0) e.st.recoil -= dt;
     const toP = new THREE.Vector3(player.pos.x - e.pos.x, 0, player.pos.z - e.pos.z), d = toP.length();
-    const engaged = enc && enc.foe === e, fam = e.fam, sp = (FAM_SPEED[fam] ?? 5) * (e.status.slow > 0 || e.status.shock > 0 ? 0.6 : 1) * (e.status.freeze > 0 ? 0 : 1), range = fam === 'humanoid' ? Math.min(14, PHYS().reach(e.src) * 0.85) : (FAM_RANGE[fam] || 3);
+    const engaged = enc && enc.foe === e, fam = e.fam, sp = (FAM_SPEED[fam] ?? 5) * CAMP.speedK(e) * (e.status.slow > 0 || e.status.shock > 0 ? 0.6 : 1) * (e.status.freeze > 0 ? 0 : 1), range = fam === 'humanoid' ? Math.min(14, PHYS().reach(e.src) * 0.85) : (FAM_RANGE[fam] || 3);
     const unseen = player.invis && d > 2.5; // light re-released past the skin: nothing to see unless it is close enough to feel you
     let want = new THREE.Vector3();
-    if (!engaged && !player.dead && e.kind === 'monster' && !e.cool && d < (AGGRO[e.type] || 18) && !enc && !unseen) engage(e);
+    if (!engaged && !player.dead && e.kind === 'monster' && !e.cool && d < (AGGRO[e.type] || 18) * CAMP.aggroK(e) && !enc && !unseen) engage(e); // v6-camp: night hunters see further; nothing comes into firelight
     if (engaged && !player.dead) {
       const stunned = e.status.stun > 0 || e.status.freeze > 0;
       if (e.windup) {
@@ -1026,6 +1027,7 @@ export function createWorld(opt) {
       const w = new THREE.Vector3(e.wander.x - e.pos.x, 0, e.wander.z - e.pos.z); if (w.length() > 1) want.copy(w.normalize().multiplyScalar(0.35));
       if (fam === 'vines') want.set(0, 0, 0);
     }
+    if (e.kind === 'monster') CAMP.shy(e, want); // v6-camp: beasts keep away from fire
     if (want.lengthSq() > 0.001) e.yaw = Math.atan2(want.x, want.z); else if (engaged && !unseen) e.yaw = Math.atan2(toP.x, toP.z);
     const fly = e.model.userData.flying;
     stepBody(e, want, sp, dt, { fly, hover: fly ? 5 + Math.sin(gms / 700) : 0 });
@@ -1102,6 +1104,8 @@ export function createWorld(opt) {
   }
   const INTER = interactables();
   const DIG = createDig({ scene, G, player, me, terrain, inter: INTER, emit, lights: { sun, hemi } }); // digging (dig.js): pits, heaps, the pose, finds
+  // v6-camp: camps and the body's heat (camp.js)
+  const CAMP = createCamp({ scene, G, player, me, inter: INTER, emit, dig: DIG, combat: () => !!enc, bodies: () => { const o = []; for (const r of remotes.values()) o.push(r.pos); if (pet) o.push(pet.pos); return o; } });
   function fmtKg(kg) { return kg >= 1000 ? (kg / 1000) + ' t' : kg + ' kg'; }
   function interact() { if (promptFor && promptFor.act) promptFor.act(); }
 
@@ -1220,7 +1224,7 @@ export function createWorld(opt) {
     let grade = 0; if (want.lengthSq() > 0.01 && player.onGround && !player.swim) { const wl = Math.sqrt(want.lengthSq()); grade = (G.height(player.pos.x + want.x / wl, player.pos.z + want.z / wl) - G.height(player.pos.x, player.pos.z)); }
     const slopeK = grade > 0 ? clamp(1 - grade * 2.2, 0.3, 1) : clamp(1 - grade * 0.4, 1, 1.12); // Tobler-like: a 1-in-4 climb roughly halves your pace
     player.grade = grade;
-    let speed = (4.2 + s.agi * 0.02) * slopeK * (window.ELY_DIG && ELY_DIG.speedFactor ? ELY_DIG.speedFactor(me) : 1) * (sprint ? 1.65 : 1) * (player.status.haste > 0 ? 1.3 : 1) * (player.status.slow > 0 || player.status.shock > 0 ? 0.6 : 1) * (player.swim ? 0.45 : 1) * (SYS().isOwner(me) ? 2.2 : 1) * (guarding ? 0.55 : 1);
+    let speed = (4.2 + s.agi * 0.02) * slopeK * (window.ELY_DIG && ELY_DIG.speedFactor ? ELY_DIG.speedFactor(me) : 1) * CAMP.speedFactor() * (sprint ? 1.65 : 1) * (player.status.haste > 0 ? 1.3 : 1) * (player.status.slow > 0 || player.status.shock > 0 ? 0.6 : 1) * (player.swim ? 0.45 : 1) * (SYS().isOwner(me) ? 2.2 : 1) * (guarding ? 0.55 : 1);
     if (player.rollT > 0) { // a roll (Dodge) or, untaught, a plain sidestep
       player.rollT -= dt; want = player.rollDir.clone(); speed = player.rolling ? 10 : 6.5; const k = 1 - player.rollT / player.rollLen;
       player.st.roll = player.rolling ? k : 0; player.st.sidestep = player.rolling ? 0 : Math.sin(Math.min(1, k) * Math.PI) * 0.3 * player.sideSign;
@@ -1244,7 +1248,7 @@ export function createWorld(opt) {
     if (player.hp <= 0 && !player.dead) die();
     // regeneration (faster out of a fight)
     player.mp = Math.min(player.maxMp, player.mp + SYS().RT.mpRegen(player.maxMp) * dt);
-    if (!enc && !player.dead) player.hp = Math.min(player.maxHp, player.hp + SYS().RT.hpRegen(player.maxHp) * dt);
+    if (!enc && !player.dead) player.hp = Math.min(player.maxHp, player.hp + SYS().RT.hpRegen(player.maxHp) * dt * CAMP.regenK());
     // casting
     if (castState && now >= castState.until) { const cs = castState; castState = null; release(cs); }
     player.st.punch = castState && !castState.s.weapon && castState.n && castState.n.kind === 'strike' ? clamp((now - castState.start) / Math.max(1, castState.until - castState.start), 0, 1) : null;
@@ -1279,6 +1283,7 @@ export function createWorld(opt) {
       if (e.model.userData.held) I3.pose(e.model, e.st);
     }
     DIG.tick(dt); // digging, and the weight of the pack on your breath
+    CAMP.tick(dt); // v6-camp: heat, food, fires
     // what techniques do to the world: dust, stone, heat, frost, current, light
     MF.update(dt, now / 1000);
     // what is near enough to use
@@ -1366,7 +1371,7 @@ export function createWorld(opt) {
   }
 
   return {
-    renderer, scene, camera, player, dig: DIG,
+    renderer, scene, camera, player, dig: DIG, camp: CAMP,
     get state() { return hud(); },
     setMode(m) { opt.mode = m; enabled = m !== 'flyover'; },
     pause(p) { paused = !!p; for (const k in keys) keys[k] = false; if (p) holdEnd(); if (p && document.pointerLockElement) document.exitPointerLock(); },
@@ -1396,8 +1401,8 @@ export function createWorld(opt) {
       step(ms, dt = 1 / 30) { const n = Math.max(1, Math.round(ms / 1000 / dt)); for (let i = 0; i < n; i++) { gms += dt * 1000; tick(dt, gms); } updateCamera(dt); sky.position.copy(camera.position); cull(); renderer.info.reset(); if (composer && usingBloom) composer.render(); else renderer.render(scene, camera); if (MF.senseOn) ghostPass(); } },
     setSensitivity(v) { sens = v; localStorage.setItem('ely.sens', String(v)); },
     get target() { return locked; },
-    setMe(m) { Object.assign(me, m); const s = meSys(); player.maxHp = s.hp; player.maxMp = s.mp; refreshSkills(); refreshPet(); },
-    setSpawns(list) { clearMonsters((e) => e.engaged || list.some((s) => s.id === e.id)); list.forEach((s) => { if (!s.used) addMonster(s); }); },
+    setMe(m) { Object.assign(me, m); CAMP.refresh(); const s = meSys(); player.maxHp = s.hp; player.maxMp = s.mp; refreshSkills(); refreshPet(); },
+    setSpawns(list) { clearMonsters((e) => e.engaged || list.some((s) => s.id === e.id)); list.forEach((s) => { if (!s.used && !CAMP.nearFire(s.x, s.z, 30)) addMonster(s); }); }, // v6-camp: nothing settles near a fire
     spawnFoe(src, kind, args) { const e = spawnFoe(src, kind, args); return e; },
     engageFoe(e) { setTarget(e); engage(e); },
     removeFoe(e) { if (!e) return; freeModel(e.model); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); },
