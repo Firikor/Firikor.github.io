@@ -101,21 +101,60 @@ G.water = function (x, z) { return G.height(x, z) < 0; };
 
 /* ───── places ───── */
 const C = G.CITY;
+/* The City is laid out to be read at a glance: where you fall is on one straight avenue that runs from the great stair
+   west to the well plaza, the hub. Every building opens onto the avenue or the plaza; the Pagoda on the peak stands over
+   all of it as the landmark. Each district keeps one colour: Guild gold, Sparring Hall red, Library blue, Smithy iron. */
 G.CITY_PLACES = [
-  { id: 'arrival', name: 'Where you fell', x: C.x + 70, z: C.z + 18 },
-  { id: 'well', name: 'The City well', x: C.x + 25, z: C.z + 2, kind: 'well' },
-  { id: 'guild', name: 'Adventurers’ Guild', x: C.x + 48, z: C.z - 48, door: [C.x + 48, C.z - 33], w: 30, d: 22, h: 16, kind: 'guild' },
-  { id: 'dojo', name: 'Sparring Hall', x: C.x + 50, z: C.z + 58, door: [C.x + 50, C.z + 44], w: 28, d: 20, h: 13, kind: 'dojo' },
-  { id: 'library', name: 'The Library', x: C.x - 45, z: C.z - 40, door: [C.x - 45, C.z - 27], w: 24, d: 18, h: 18, kind: 'library' },
-  { id: 'smithy', name: 'Smithy', x: C.x - 84, z: C.z - 10, door: [C.x - 72, C.z - 10], w: 16, d: 13, h: 9, kind: 'smithy' },
-  { id: 'tailor', name: 'Tailor', x: C.x - 46, z: C.z + 50, door: [C.x - 46, C.z + 39], w: 16, d: 14, h: 10, kind: 'tailor' },
-  { id: 'training', name: 'Training ground', x: C.x - 4, z: C.z + 72, kind: 'training' },
-  { id: 'stones', name: 'Lifting stones', x: C.x + 82, z: C.z + 60, kind: 'stones' },
+  { id: 'arrival', name: 'Where you fell', x: C.x + 88, z: C.z },
+  { id: 'well', name: 'The well plaza', x: C.x, z: C.z, kind: 'well' },
+  { id: 'guild', name: 'Adventurers’ Guild', x: C.x + 50, z: C.z - 36, door: [C.x + 50, C.z - 21], w: 30, d: 22, h: 16, kind: 'guild', col: '#e9b65c' },
+  { id: 'dojo', name: 'Sparring Hall', x: C.x + 14, z: C.z + 42, door: [C.x + 14, C.z + 28], w: 28, d: 20, h: 13, kind: 'dojo', col: '#ff4b4b' },
+  { id: 'library', name: 'The Library', x: C.x - 40, z: C.z - 36, door: [C.x - 40, C.z - 23], w: 24, d: 18, h: 18, kind: 'library', col: '#5b8cff' },
+  { id: 'smithy', name: 'Smithy', x: C.x - 54, z: C.z + 2, door: [C.x - 43, C.z + 2], w: 16, d: 13, h: 9, kind: 'smithy', col: '#c46b2b' },
+  { id: 'tailor', name: 'Tailor', x: C.x - 34, z: C.z + 42, door: [C.x - 34, C.z + 30], w: 16, d: 14, h: 10, kind: 'tailor', col: '#b06bd4' },
+  { id: 'training', name: 'Training yard', x: C.x + 64, z: C.z + 24, kind: 'training' },
+  { id: 'stones', name: 'Lifting stones', x: C.x + 80, z: C.z - 20, kind: 'stones' },
   { id: 'gate', name: 'The great stair', x: G.RAMP.x0 + 4, z: G.RAMP.z, kind: 'gate' },
   { id: 'pagoda', name: 'Azarius’s Pagoda', x: G.PEAK.x, z: G.PEAK.z, kind: 'pagoda' }
 ];
-G.STONES = [50, 200, 1000, 5000, 25000].map((kg, i) => ({ id: 'stone' + i, kg, x: C.x + 70 + i * 7, z: C.z + 66 - (i % 2) * 3, r: 0.32 * Math.cbrt(kg / 2600) * 1.6 + 0.2 }));
-G.DUMMIES = [0, 1, 2, 3].map((i) => ({ id: 'dummy' + i, x: C.x - 18 + i * 10, z: C.z + 84 }));
+G.STONES = [50, 200, 1000, 5000, 25000].map((kg, i) => ({ id: 'stone' + i, kg, x: C.x + 68 + i * 7, z: C.z - 20 - (i % 2) * 3, r: 0.32 * Math.cbrt(kg / 2600) * 1.6 + 0.2 }));
+G.DUMMIES = [0, 1, 2, 3].map((i) => ({ id: 'dummy' + i, x: C.x + 52 + i * 8, z: C.z + 30 }));
+/* the walkable graph of the City: junctions and the lines between them (for lit routes and signposts) */
+G.NODES = {
+  gate: [C.x + 112, C.z], arrival: [C.x + 88, C.z], 'av-stones': [C.x + 80, C.z], 'av-train': [C.x + 64, C.z], 'av-guild': [C.x + 50, C.z], 'plaza-e': [C.x + 20, C.z],
+  plaza: [C.x + 6, C.z + 6], 'plaza-n': [C.x, C.z - 20], 'plaza-nw': [C.x - 16, C.z - 14], 'plaza-w': [C.x - 20, C.z], 'plaza-sw': [C.x - 16, C.z + 16], 'plaza-s': [C.x + 14, C.z + 16],
+  'door-guild': [C.x + 50, C.z - 19], 'door-dojo': [C.x + 14, C.z + 26], 'door-library': [C.x - 40, C.z - 21], 'door-smithy': [C.x - 41, C.z + 2], 'door-tailor': [C.x - 34, C.z + 28],
+  training: [C.x + 64, C.z + 18], stones: [C.x + 80, C.z - 14], stair: [C.x, C.z - 26]
+};
+G.EDGES = [['gate', 'arrival'], ['arrival', 'av-stones'], ['av-stones', 'av-train'], ['av-train', 'av-guild'], ['av-guild', 'plaza-e'], ['plaza-e', 'plaza'],
+  ['av-stones', 'stones'], ['av-train', 'training'], ['av-guild', 'door-guild'], ['plaza', 'plaza-n'], ['plaza-n', 'stair'], ['plaza', 'plaza-nw'], ['plaza-nw', 'door-library'],
+  ['plaza', 'plaza-w'], ['plaza-w', 'door-smithy'], ['plaza', 'plaza-sw'], ['plaza-sw', 'door-tailor'], ['plaza', 'plaza-s'], ['plaza-s', 'door-dojo']];
+/* which node stands for each place */
+G.PLACE_NODE = { arrival: 'arrival', well: 'plaza', guild: 'door-guild', dojo: 'door-dojo', library: 'door-library', smithy: 'door-smithy', tailor: 'door-tailor', training: 'training', stones: 'stones', gate: 'gate', pagoda: 'stair' };
+G.nearestNode = function (x, z) { let best = null, bd = 1e9; for (const k in G.NODES) { const n = G.NODES[k], d = Math.hypot(n[0] - x, n[1] - z); if (d < bd) { bd = d; best = k; } } return best; };
+G.route = function (from, to) { // shortest path through the graph, as a list of node ids
+  const adj = {}; G.EDGES.forEach(([a, b]) => { const d = Math.hypot(G.NODES[a][0] - G.NODES[b][0], G.NODES[a][1] - G.NODES[b][1]); (adj[a] = adj[a] || []).push([b, d]); (adj[b] = adj[b] || []).push([a, d]); });
+  const dist = { [from]: 0 }, prev = {}, todo = new Set(Object.keys(G.NODES));
+  while (todo.size) { let u = null; for (const k of todo) if (dist[k] != null && (u == null || dist[k] < dist[u])) u = k; if (u == null) break; todo.delete(u); if (u === to) break; for (const [v, d] of adj[u] || []) if (dist[u] + d < (dist[v] ?? 1e9)) { dist[v] = dist[u] + d; prev[v] = u; } }
+  const out = [to]; while (out[0] !== from && prev[out[0]]) out.unshift(prev[out[0]]); return out[0] === from ? out : [from, to];
+};
+/* worn paths through the forest, from the foot of the great stair to the wells and on to the Tree */
+G.PATHS = [
+  [[G.RAMP.x1 + 4, G.RAMP.z], [-240, 40], [-150, 80], [-40, 110], [30, 120]],
+  [[-240, 40], [-200, -60], [-90, -170], [-10, -224]],
+  [[30, 120], [160, 80], [292, 48]],
+  [[292, 48], [280, -30]],
+  [[292, 48], [420, 60], [516, 70], [600, 20]]
+];
+G.pathDist = function (x, z) {
+  let best = 1e9;
+  for (const pl of G.PATHS) for (let i = 0; i < pl.length - 1; i++) {
+    const [ax, az] = pl[i], [bx, bz] = pl[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    if (d < best) best = d;
+  }
+  return best;
+};
 /* out in the forest: wells (where you wake after falling), shrines (one spirit each), tablets (lore), caches (materials), the guild outpost */
 G.WORLD_PLACES = [
   { id: 'well-edge', kind: 'well', zone: 'edge', name: 'Edge well', x: -240, z: 46 },

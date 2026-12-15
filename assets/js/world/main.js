@@ -93,6 +93,7 @@ export function createWorld(opt) {
   const SEG = HQ ? 300 : 170;
   const tg = new THREE.PlaneGeometry(G.SIZE, G.SIZE, SEG, SEG); tg.rotateX(-Math.PI / 2);
   const tp = tg.attributes.position, tcol = new Float32Array(tp.count * 3), C = new THREE.Color();
+  const EARTH = new THREE.Color('#5a4632');
   const ZC = { city: '#3b3743', edge: '#3a5a3a', hollows: '#5a5262', jungle: '#2a5e4c', grove: '#3a5534', heart: '#2f5a52' };
   for (let i = 0; i < tp.count; i++) {
     const x = tp.getX(i), z = tp.getZ(i), y = G.height(x, z); tp.setY(i, y);
@@ -102,6 +103,7 @@ export function createWorld(opt) {
     if (zn === 'city' && y > G.CITY.top - 2) { const t = (Math.floor(x / 2.4) + Math.floor(z / 2.4)) % 2 ? 0.03 : 0; C.set('#46404f').offsetHSL(0, 0, t + v * 0.03); }
     if (slope > 0.32) C.lerp(new THREE.Color('#2a2630'), clamp((slope - 0.32) * 3, 0, 1));
     if (y < 1.2) C.lerp(new THREE.Color('#1a2c2c'), clamp(1.2 - y, 0, 1));
+    if (zn !== 'city') { const pd = G.pathDist(x, z); if (pd < 4) C.lerp(EARTH, clamp((4 - pd) / 2.2, 0, 0.85)); }
     if (Math.max(Math.abs(x), Math.abs(z)) > G.EDGE - 30 && y > 40) C.lerp(new THREE.Color('#5a5466'), clamp((y - 40) / 80, 0, 0.6));
     tcol[i * 3] = C.r; tcol[i * 3 + 1] = C.g; tcol[i * 3 + 2] = C.b;
   }
@@ -184,6 +186,7 @@ export function createWorld(opt) {
       if (Math.max(Math.abs(x), Math.abs(z)) > G.EDGE + 10) continue;
       if (G.allPlaces().some((p) => Math.hypot(p.x - x, p.z - z) < 9)) continue;
       if (Math.hypot(x - G.TREE.x, z - G.TREE.z) < G.TREE.r + 12) continue;
+      if (colR && G.pathDist(x, z) < 4 + colR * 2) continue; // keep the worn paths open
       const nrm = G.normal(x, z); if (place && !place(x, z, y, nrm)) continue;
       const s = scale[0] + (scale[1] - scale[0]) * rng(k * 7 + 5), ry = rng(k * 11) * 6.28;
       dummyObj.position.set(x, y - 0.2, z); dummyObj.rotation.set((rng(k) - 0.5) * 0.08, ry, (rng(k + 9) - 0.5) * 0.08); dummyObj.scale.setScalar(s); dummyObj.updateMatrix();
@@ -232,7 +235,7 @@ export function createWorld(opt) {
   const facing = (x, z) => Math.atan2(G.CITY.x + 20 - x, G.CITY.z - z);
   for (const p of G.CITY_PLACES) {
     if (p.w) {
-      const rot = Math.atan2(p.door[0] - p.x, p.door[1] - p.z), obj = M.hall(p.w, p.d, p.h, { tiers: p.kind === 'library' || p.kind === 'guild', banner: p.kind === 'guild' ? '#e9b65c' : p.kind === 'dojo' ? '#ff4b4b' : null });
+      const rot = Math.atan2(p.door[0] - p.x, p.door[1] - p.z), obj = M.hall(p.w, p.d, p.h, { tiers: p.kind === 'library' || p.kind === 'guild', banner: p.col || null });
       put(obj, p.x, p.z, rot); addCollider({ x: p.x, z: p.z, w: p.w + 2, d: p.d + 2, rot: -rot });
     }
   }
@@ -249,20 +252,62 @@ export function createWorld(opt) {
     put(seg, x, z, -a + Math.PI / 2, 0.55); addCollider({ x, z, w: 11.2, d: 1.6, rot: a - Math.PI / 2, top: G.CITY.top + 1.3 });
     if (i % 4 === 0) put(M.lantern(), x - Math.cos(a) * 1.5, z - Math.sin(a) * 1.5);
   }
-  [[18, 8], [-10, 30], [30, -12], [-25, -12], [60, 30], [-70, 10]].forEach((o) => put(M.lantern(), G.CITY.x + o[0], G.CITY.z + o[1]));
   for (let k = 0; k < 14; k++) { const t = k / 13, z = -24 - t * (Math.abs(G.PEAK.z) - 36); for (const s of [-1, 1]) put(M.lantern(), G.PEAK.x + s * 5.5, z); }
   const wellObj = put(M.well(), G.place('well').x, G.place('well').z); addCollider({ x: wellObj.position.x, z: wellObj.position.z, r: 2.4 });
   // four obelisks round the well, carved with gold
-  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, x = wellObj.position.x + Math.cos(a) * 11, z = wellObj.position.z + Math.sin(a) * 11; put(M.obelisk(14), x, z, a); addCollider({ x, z, r: 1.4 }); }
-  // houses of the monks around the rim, braziers, banners along the avenue, trees in stone planters
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, x = wellObj.position.x + Math.cos(a) * 13, z = wellObj.position.z + Math.sin(a) * 13; put(M.obelisk(14), x, z, a); addCollider({ x, z, r: 1.4 }); }
   const C0 = G.CITY;
-  [[-78, -10, 14, 10], [-80, 22, 12, 10], [-62, 58, 12, 9], [-20, 96, 14, 10], [20, 98, 12, 9], [92, 30, 12, 10], [96, -18, 14, 10], [70, -78, 12, 10], [-70, -64, 12, 10], [10, -40, 10, 8], [-30, 8, 10, 8]].forEach((hh, i) => {
-    const x = C0.x + hh[0], z = C0.z + hh[1]; if (G.allPlaces().some((p) => Math.hypot(p.x - x, p.z - z) < 16)) return;
+  // the ways are paved: the avenue, the plaza, and a path to every door (leading lines you can follow without a map)
+  const paveM = M.mat('#5d5560', { roughness: 0.95 }), edgeM = M.mat('#2a2530');
+  function pave(ax, az, bx, bz, w) {
+    const L = Math.hypot(bx - ax, bz - az), mx = (ax + bx) / 2, mz = (az + bz) / 2, rot = Math.atan2(bx - ax, bz - az);
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, L), paveM); slab.receiveShadow = true; put(slab, mx, mz, rot, 0.03);
+    for (const sd of [-1, 1]) { const kerb = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.22, L), edgeM); kerb.receiveShadow = true; put(kerb, mx + Math.cos(rot) * sd * w / 2, mz - Math.sin(rot) * sd * w / 2, rot, 0.05); }
+  }
+  G.EDGES.forEach(([a, b]) => { const A = G.NODES[a], B = G.NODES[b], main = /^(gate|arrival|av-|plaza-e)/.test(a) && /^(arrival|av-|plaza)/.test(b); pave(A[0], A[1], B[0], B[1], main ? 9 : 4); });
+  { const disc = new THREE.Mesh(new THREE.CylinderGeometry(24, 24, 0.12, 40), paveM); disc.receiveShadow = true; put(disc, C0.x, C0.z, 0, 0.02); }
+  // carved signposts at the junctions, each board pointing the way it names
+  function sign(node, dests) {
+    const [x, z] = G.NODES[node], post = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.2, 6), M.mat('#3a2a20')); pole.position.y = 1.6; pole.castShadow = true; post.add(pole);
+    dests.forEach((d, i) => {
+      const p = G.place(d), to = G.NODES[G.PLACE_NODE[d]] || [p.x, p.z], ang = Math.atan2(to[0] - x, to[1] - z);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 1.9), M.mat('#4a3426')); board.position.set(Math.sin(ang) * 0.95, 2.85 - i * 0.42, Math.cos(ang) * 0.95); board.rotation.y = ang; board.castShadow = true; post.add(board);
+      for (const sd of [-1, 1]) { const face = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.3), new THREE.MeshStandardMaterial({ map: signTex(p.name, p.col), roughness: 0.9 })); face.position.copy(board.position).add(new THREE.Vector3(Math.cos(ang) * 0.035 * sd, 0, -Math.sin(ang) * 0.035 * sd)); face.rotation.y = ang + (sd > 0 ? Math.PI / 2 : -Math.PI / 2); post.add(face); }
+    });
+    post.position.set(x + 5.5, G.height(x + 5.5, z + 5.5), z + 5.5); scene.add(post); addCollider({ x: x + 5.5, z: z + 5.5, r: 0.3 });
+  }
+  sign('arrival', ['well', 'training', 'stones', 'gate']); sign('av-guild', ['guild', 'well', 'gate']); sign('plaza-e', ['dojo', 'library', 'smithy', 'tailor', 'pagoda']);
+  // stone lanterns along every way; the ones on your way ahead are lit (a breadcrumb trail of real fire)
+  const guidePosts = [], flameG = new THREE.ConeGeometry(0.16, 0.5, 6).translate(0, 0.25, 0), flameM = M.glow('#ffa84a', 3, { fog: false });
+  G.EDGES.forEach(([a, b]) => {
+    const A = G.NODES[a], B = G.NODES[b], L = Math.hypot(B[0] - A[0], B[1] - A[1]), n = Math.max(1, Math.floor(L / 9)), nx = (B[1] - A[1]) / L, nz = -(B[0] - A[0]) / L;
+    for (let i = 0; i <= n; i++) { const t = (i + 0.5) / (n + 1), side = i % 2 ? 1 : -1, off = /^(gate|arrival|av-)/.test(a) ? 5.6 : 3; const x = A[0] + (B[0] - A[0]) * t + nx * off * side, z = A[1] + (B[1] - A[1]) * t + nz * off * side;
+      const postM = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 1.1, 6), M.mat(M.COLOURS.BASALT2)); postM.castShadow = true; put(postM, x, z, 0, 0.55); guidePosts.push({ a, b, x, z, y: G.height(x, z) + 1.12 }); }
+  });
+  const flames = new THREE.InstancedMesh(flameG, flameM, guidePosts.length); flames.frustumCulled = false; scene.add(flames);
+  function lightRoute(nodes) {
+    const on = new Set(); for (let i = 0; i < nodes.length - 1; i++) { on.add(nodes[i] + '|' + nodes[i + 1]); on.add(nodes[i + 1] + '|' + nodes[i]); }
+    guidePosts.forEach((g, i) => { dummyObj.position.set(g.x, g.y, g.z); dummyObj.rotation.set(0, 0, 0); dummyObj.scale.setScalar(on.has(g.a + '|' + g.b) ? 1 : 0.0001); dummyObj.updateMatrix(); flames.setMatrixAt(i, dummyObj.matrix); });
+    flames.instanceMatrix.needsUpdate = true;
+  }
+  lightRoute([]);
+  let objective = null, objNode = null, objT = 0;
+  function objPos() { if (!objective) return null; if (objective.npc) { const n = npcs.find((x) => x.id === objective.npc); return n ? { x: n.pos.x, z: n.pos.z } : null; } if (objective.place) { const p = G.place(objective.place); return p ? { x: (p.door || [p.x])[0], z: p.door ? p.door[1] : p.z } : null; } return { x: objective.x, z: objective.z }; }
+  function updateRoute() {
+    const o = objPos(); if (!o) { if (objNode !== null) { lightRoute([]); objNode = null; } return; }
+    if (G.zoneAt(player.pos.x, player.pos.z) !== 'city') { if (objNode !== 'out') { lightRoute([]); objNode = 'out'; } return; }
+    const from = G.nearestNode(player.pos.x, player.pos.z), to = objective.place && G.PLACE_NODE[objective.place] ? G.PLACE_NODE[objective.place] : G.nearestNode(o.x, o.z), key = from + '>' + to;
+    if (key !== objNode) { objNode = key; lightRoute(from === to ? [] : G.route(from, to)); }
+  }
+  // houses of the monks round the rim, braziers at the plaza, trees in stone planters along the avenue
+  [[-86, -40, 14, 10], [-92, 30, 12, 10], [-70, 72, 12, 9], [-14, 84, 14, 10], [40, 76, 12, 9], [96, 52, 12, 10], [102, -44, 14, 10], [24, -74, 12, 10], [-70, -76, 12, 10]].forEach((hh, i) => {
+    const x = C0.x + hh[0], z = C0.z + hh[1]; if (G.allPlaces().some((p) => Math.hypot(p.x - x, p.z - z) < 18)) return;
     const rot = Math.atan2(C0.x - x, C0.z - z); put(M.hall(hh[2], hh[3], 6 + (i % 3) * 1.5, { roofH: 4 }), x, z, rot); addCollider({ x, z, w: hh[2] + 2, d: hh[3] + 2, rot: -rot });
   });
   for (let i = 0; i < 9; i++) { const x = G.RAMP.x0 - 6 - i * 10, z = G.RAMP.z; for (const sd of [-1, 1]) { put(M.banner(i % 2 ? '#5e1d24' : '#1f3e4a'), x, z + sd * 7.5, Math.PI / 2); } }
-  [[12, 20], [-14, 20], [40, -18], [-40, 12], [30, 40], [-8, -18]].forEach((b) => { put(M.brazier(), C0.x + b[0], C0.z + b[1]); addCollider({ x: C0.x + b[0], z: C0.z + b[1], r: 0.8 }); });
-  [[34, 12], [-28, 32], [58, 0], [-50, -20], [14, 58], [-6, 44], [64, 50], [-64, 40]].forEach((t, i) => { put(i % 2 ? M.blossom() : M.bonsai(), C0.x + t[0], C0.z + t[1], i); addCollider({ x: C0.x + t[0], z: C0.z + t[1], r: 1.2 }); });
+  [[17, 17], [-17, 17], [17, -17], [-17, -17]].forEach((b) => { put(M.brazier(), C0.x + b[0], C0.z + b[1]); addCollider({ x: C0.x + b[0], z: C0.z + b[1], r: 0.8 }); });
+  [30, 44, 58, 72, 96, 104].forEach((dx, i) => { for (const sd of [-1, 1]) { const x = C0.x + dx, z = C0.z + sd * 9.5; if (G.allPlaces().some((p) => Math.hypot(p.x - x, p.z - z) < 7)) continue; put((i + (sd > 0 ? 1 : 0)) % 2 ? M.blossom() : M.bonsai(), x, z, i); addCollider({ x, z, r: 1.2 }); } });
   // stairs you can see, and gates along the climb to the pagoda
   for (let zz = -24; zz > G.PEAK.z + 14; zz -= 1.2) { const st = new THREE.Mesh(new THREE.BoxGeometry(8, 0.5, 1.3), M.mat(M.COLOURS.BASALT2)); st.receiveShadow = true; st.position.set(G.PEAK.x, G.height(G.PEAK.x, zz) - 0.2, zz); scene.add(st); statics.push(st); }
   [-30, -50, -68].forEach((zz) => put(M.torii(9, 7), G.PEAK.x, zz, 0));
@@ -336,7 +381,7 @@ export function createWorld(opt) {
   const npcs = [];
   function npc(id, name, look, species, x, z, yaw, talk) {
     const e = makeEntity({ id, kind: 'npc', name, model: M.humanoid(look, species), mass: 70, talk });
-    e.pos.set(x, G.height(x, z), z); e.yaw = yaw; e.home = { x, z }; npcs.push(e); addCollider({ x, z, r: 0.5, npc: e });
+    e.pos.set(x, G.height(x, z), z); e.yaw = yaw; e.home = { x, z }; npcs.push(e); if (id !== 'guide') addCollider({ x, z, r: 0.5, npc: e });
     e.model.userData.ent = e; e.model.traverse((m) => { m.userData.ent = e; }); return e;
   }
   const D0 = DATA();
@@ -938,7 +983,16 @@ export function createWorld(opt) {
       if ((e.kind === 'monster' || e.kind === 'foe') && !e.practice) ai(e, dt);
       else if (e.kind === 'pet') petTick(e, dt);
       else if (e.kind === 'remote') { e.pos.lerp(e.target, 1 - Math.pow(0.02, dt)); e.yaw = lerpAngle(e.yaw, e.yawT || 0, 0.2); e.st.speed = e.anim === 'run' ? 5 : e.anim === 'walk' ? 2 : 0; if (now - e.seen > 15000) dropRemote(e.id); }
-      else if (e.kind === 'npc') { const d = e.pos.distanceTo(player.pos); if (d < 7) e.yaw = lerpAngle(e.yaw, Math.atan2(player.pos.x - e.pos.x, player.pos.z - e.pos.z), 0.08); e.st.speed = 0; }
+      else if (e.kind === 'npc') {
+        const d = e.pos.distanceTo(player.pos); e.st.speed = 0;
+        if (e.path && e.path.length) {
+          // leading the way: walk to the next point, but wait for you if you fall behind
+          const [tx, tz] = e.path[0], dx = tx - e.pos.x, dz = tz - e.pos.z, L = Math.hypot(dx, dz);
+          if (L < 0.6) { e.path.shift(); if (!e.path.length) { emit('npc-arrived', e.id); } }
+          else if (d < 13) { const v = Math.min(L, (d < 5 ? 3.4 : 2.4) * dt); e.pos.x += dx / L * v; e.pos.z += dz / L * v; e.pos.y = G.height(e.pos.x, e.pos.z); e.yaw = lerpAngle(e.yaw, Math.atan2(dx, dz), 0.15); e.st.speed = v / dt; }
+          else e.yaw = lerpAngle(e.yaw, Math.atan2(player.pos.x - e.pos.x, player.pos.z - e.pos.z), 0.08);
+        } else if (d < 7) e.yaw = lerpAngle(e.yaw, Math.atan2(player.pos.x - e.pos.x, player.pos.z - e.pos.z), 0.08);
+      }
     }
     for (const e of entities) {
       if (!e.model || e.far) continue;
@@ -966,6 +1020,7 @@ export function createWorld(opt) {
     // zones
     const zn = G.zoneAt(player.pos.x, player.pos.z);
     if (zn !== zone) { zone = zn; emit('zone', zn); }
+    objT -= dt; if (objT <= 0) { objT = 0.5; updateRoute(); }
     // the HUD, ten times a second
     hudT -= dt; if (hudT <= 0) { hudT = 0.1; emit('hud', hud()); }
     presenceT -= dt; if (presenceT <= 0) { presenceT = 0.25; emit('presence', { x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), yaw: +player.yaw.toFixed(2), anim: player.st.speed > 4 ? 'run' : player.st.speed > 0.5 ? 'walk' : 'idle' }); }
@@ -1013,7 +1068,7 @@ export function createWorld(opt) {
       x: player.pos.x, y: player.pos.y, z: player.pos.z, v, vy: player.vel.y, heading: ((-yawCam * 180 / Math.PI) % 360 + 540) % 360, mass: m,
       ke: 0.5 * m * v * v, pe: m * g * player.pos.y, manaJ: player.mp * jPerMp, budget: B, reach: PHYS() ? PHYS().reach(me) : 0, jump: jumpHeight(),
       gcd: Math.max(0, gcdUntil - performance.now()), casting: castState ? { name: castState.s.name, p: 1 - (castState.until - performance.now()) / SYS().RT.castMs(castState.s) } : null,
-      target: locked ? targetInfo(locked) : null, combat: !!enc, fps: Math.round(fps), status: Object.keys(player.status).filter((k) => player.status[k] > 0), shield: player.shield || 0
+      target: locked ? targetInfo(locked) : null, combat: !!enc, objective: (() => { const o = objPos(); return o ? { label: objective.label || '', x: o.x, z: o.z, d: Math.hypot(o.x - player.pos.x, o.z - player.pos.z) } : null; })(), fps: Math.round(fps), status: Object.keys(player.status).filter((k) => player.status[k] > 0), shield: player.shield || 0
     };
   }
   const AIR = { city: { c: new THREE.Color('#2a2143'), d: 0.0022 }, edge: { c: new THREE.Color('#25283a'), d: 0.0032 }, hollows: { c: new THREE.Color('#2c2433'), d: 0.0042 }, jungle: { c: new THREE.Color('#14302c'), d: 0.0055 }, grove: { c: new THREE.Color('#1d2b24'), d: 0.0045 }, heart: { c: new THREE.Color('#123236'), d: 0.0036 } };
@@ -1044,6 +1099,14 @@ export function createWorld(opt) {
     get state() { return hud(); },
     setMode(m) { opt.mode = m; enabled = m !== 'flyover'; },
     pause(p) { paused = !!p; for (const k in keys) keys[k] = false; if (p && document.pointerLockElement) document.exitPointerLock(); },
+    setObjective(o) { objective = o || null; objNode = undefined; updateRoute(); },
+    npcGoTo(id, placeOrXZ) {
+      const e = npcs.find((x) => x.id === id); if (!e) return;
+      let to = placeOrXZ; if (typeof to === 'string') { const n = G.PLACE_NODE[to]; to = n ? G.NODES[n] : [G.place(to).x, G.place(to).z]; }
+      const a = G.nearestNode(e.pos.x, e.pos.z), b = G.nearestNode(to[0], to[1]);
+      e.path = (a === b ? [] : G.route(a, b).map((k) => G.NODES[k])).concat([[to[0] + 1.5, to[1] + 1.5]]);
+    },
+    npcAt(id) { const e = npcs.find((x) => x.id === id); return e ? { x: e.pos.x, z: e.pos.z, moving: !!(e.path && e.path.length) } : null; },
     get controls() { return Object.assign({}, CTL); },
     setControls(o) { Object.assign(CTL, o || {}); try { localStorage.setItem('ely.ctl', JSON.stringify(CTL)); } catch (e) {} if (CTL.cam !== 'mouse' && document.pointerLockElement) document.exitPointerLock(); if (CTL.move !== 'click') { moveTo = null; moveMark.visible = false; } },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
@@ -1116,4 +1179,15 @@ export function portrait(look, species, god) {
     PCACHE.set(key, url);
     return url;
   } catch (e) { return null; }
+}
+/* a carved name on a signboard: pale letters cut into dark wood, with the district's colour as a band */
+const SIGNS = new Map();
+function signTex(name, col) {
+  const key = name + (col || '');
+  if (SIGNS.has(key)) return SIGNS.get(key);
+  const c = document.createElement('canvas'); c.width = 512; c.height = 86; const x = c.getContext('2d');
+  x.fillStyle = '#3a2a20'; x.fillRect(0, 0, 512, 86);
+  if (col) { x.fillStyle = col; x.fillRect(0, 0, 12, 86); }
+  x.fillStyle = '#efe2c4'; x.font = '600 46px "Cormorant Garamond", Georgia, serif'; x.textBaseline = 'middle'; x.fillText(name, 26, 46, 470);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; SIGNS.set(key, t); return t;
 }

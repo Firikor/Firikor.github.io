@@ -198,3 +198,6 @@ html.flying .gate { background: linear-gradient(180deg, rgba(20, 16, 36, .78), r
 .h-ctl .s-btns { display: flex; gap: 12px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
 .hud.touch .h-ctl { top: 56px; transform: translateX(-50%); max-height: calc(100vh - 80px); padding: 12px 14px; }
 .hud.touch .h-ctl .c-row { grid-template-columns: 1fr; } .hud.touch .h-ctl .c-n { grid-column: 1; }
+.h-compass .cm.obj { color: #ffd98a; font-size: 13px; letter-spacing: .08em; top: 4px; white-space: nowrap; font-weight: 600; }
+.h-compass .cm.obj.edge { transform: none; -webkit-mask-image: none; }
+.h-compass:has(.cm.obj.edge) { -webkit-mask-image: none; mask-image: none; }

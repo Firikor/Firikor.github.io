@@ -115,6 +115,9 @@
     var lm = [['City', bear(GEO.CITY.x, GEO.CITY.z), 'gold'], ['Tree', bear(GEO.TREE.x, GEO.TREE.z), 'jade']];
     var html = '';
     marks.concat(lm).forEach(function (mk) { var d = ((mk[1] - hd + 540) % 360) - 180; if (Math.abs(d) < 75) html += '<span class="cm ' + (mk[2] || '') + '" style="left:' + (50 + d / 75 * 50) + '%">' + mk[0] + '</span>'; });
+    // where you are meant to go next: on the compass, or an arrow at its edge saying which way to turn
+    if (s.objective) { var od = ((bear(s.objective.x, s.objective.z) - hd + 540) % 360) - 180, lab = esc(s.objective.label) + ' · ' + Math.round(s.objective.d) + ' m';
+      html += Math.abs(od) < 70 ? '<span class="cm obj" style="left:' + (50 + od / 75 * 50) + '%">◆ ' + lab + '</span>' : '<span class="cm obj edge" style="' + (od < 0 ? 'left:4%' : 'right:4%') + '">' + (od < 0 ? '‹ ' + lab : lab + ' ›') + '</span>'; }
     H.compass.innerHTML = html + '<i class="cm-mid"></i>';
     var zn = s.zone && zoneName(s.zone);
     if (zn !== last.zone) { H.zone.textContent = zn || ''; last.zone = zn; }
