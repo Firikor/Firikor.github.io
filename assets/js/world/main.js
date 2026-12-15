@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import G from './geo.js';
 import * as M from './models.js';
 import * as I3 from './items3d.js';
+import { createDig } from './dig.js'; // digging and the pack's weight (v5-dig)
 import { createManifest } from './manifest.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -433,7 +434,9 @@ export function createWorld(opt) {
     else if (k === 'KeyX') { if (!e.repeat) guardKey(true); }
     else if (k === 'KeyT') tame();
     else if (k === 'KeyR') strikeKey();
-    else if (k === 'KeyC' || k === 'KeyI') emit('menu', 'status');
+    else if (k === 'KeyC') emit('menu', 'status');
+    else if (k === 'KeyI') { if (window.ELY_INV) window.ELY_INV.toggle(); else emit('menu', 'status'); } // the pack (elysium-inventory-ui.js)
+    else if (k === 'KeyG') { if (window.ELY_INV) window.ELY_INV.dig(); } // dig where you stand
     else if (k === 'KeyM') emit('menu', 'map');
     else if (k === 'KeyK') emit('menu', 'controls');
     else if (k === 'Enter') emit('menu', 'chat');
@@ -1084,6 +1087,7 @@ export function createWorld(opt) {
     return out;
   }
   const INTER = interactables();
+  const DIG = createDig({ scene, G, player, me, terrain, inter: INTER, emit, lights: { sun, hemi } }); // digging (dig.js): pits, heaps, the pose, finds
   function fmtKg(kg) { return kg >= 1000 ? (kg / 1000) + ' t' : kg + ' kg'; }
   function interact() { if (promptFor && promptFor.act) promptFor.act(); }
 
@@ -1184,7 +1188,7 @@ export function createWorld(opt) {
     const shift = keys.ShiftLeft || keys.ShiftRight, wantRun = CTL.run === 'always' ? !shift : CTL.run === 'toggle' ? runToggle : shift;
     if (player.stamina <= 1 && CTL.run === 'toggle') runToggle = false;
     const guarding = holding && holding.pose, sprint = (wantRun || joy.sprint) && want.lengthSq() > 0.1 && player.stamina > 1 && !guarding;
-    let speed = (4.2 + s.agi * 0.02) * (sprint ? 1.65 : 1) * (player.status.haste > 0 ? 1.3 : 1) * (player.status.slow > 0 || player.status.shock > 0 ? 0.6 : 1) * (player.swim ? 0.45 : 1) * (SYS().isOwner(me) ? 2.2 : 1) * (guarding ? 0.55 : 1);
+    let speed = (4.2 + s.agi * 0.02) * (sprint ? 1.65 : 1) * (player.status.haste > 0 ? 1.3 : 1) * (player.status.slow > 0 || player.status.shock > 0 ? 0.6 : 1) * (player.swim ? 0.45 : 1) * (SYS().isOwner(me) ? 2.2 : 1) * (guarding ? 0.55 : 1) * (window.ELY_DIG ? ELY_DIG.speedFactor(me) : 1);
     if (player.rollT > 0) { // a roll (Dodge) or, untaught, a plain sidestep
       player.rollT -= dt; want = player.rollDir.clone(); speed = player.rolling ? 10 : 6.5; const k = 1 - player.rollT / player.rollLen;
       player.st.roll = player.rolling ? k : 0; player.st.sidestep = player.rolling ? 0 : Math.sin(Math.min(1, k) * Math.PI) * 0.3 * player.sideSign;
@@ -1242,6 +1246,7 @@ export function createWorld(opt) {
       M.animate(e.model, dt, e.st);
       if (e.model.userData.held) I3.pose(e.model, e.st);
     }
+    DIG.tick(dt); // digging, and the weight of the pack on your breath
     // what techniques do to the world: dust, stone, heat, frost, current, light
     MF.update(dt, now / 1000);
     // what is near enough to use
@@ -1329,7 +1334,7 @@ export function createWorld(opt) {
   }
 
   return {
-    renderer, scene, camera, player,
+    renderer, scene, camera, player, dig: DIG,
     get state() { return hud(); },
     setMode(m) { opt.mode = m; enabled = m !== 'flyover'; },
     pause(p) { paused = !!p; for (const k in keys) keys[k] = false; if (p) holdEnd(); if (p && document.pointerLockElement) document.exitPointerLock(); },
