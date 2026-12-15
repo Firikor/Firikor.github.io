@@ -19,7 +19,9 @@
   var ALIAS_RE = /^[A-Za-z0-9][A-Za-z0-9 _.\-]{1,23}$/;
 
   /* seconds you must wait between actions of a kind (the browser's own waits are a little longer) */
-  var COOL = { hunt: 9, train: 5, lift: 5, explore: 6, spar: 5, duel: 5, storm: 3, forge: 3, judge: 2 };
+  var COOL = { hunt: 9, train: 5, lift: 4, explore: 6, spar: 5, duel: 5, storm: 3, forge: 3, judge: 2, engage: 1.5, scout: 2, discover: 0.8 };
+  var SCOUT_MS = 15 * 60e3, ENC_MS = 10 * 60e3;
+  var GEO = function () { var g = root.ELY_GEO; if (!g) fail('The world has not loaded.'); return g; };
   var LOSS_REST = 30;
 
   function fail(msg) { var e = new Error(msg); e.game = true; throw e; }
@@ -121,6 +123,27 @@
     c.last_venture = new Date(now).toISOString();
     return { mon: mon, terrain: terrain, out: strip(out), r: r, before: before };
   }
+  /* does a fight's log add up? casts must be affordable and spaced by real cast times; damage is the expected value of each */
+  function checkFight(c, e, casts, dur, pet) {
+    var sks = SYS.skills(c), byId = {}; sks.forEach(function (s) { byId[s.id] = s; });
+    var st = SYS.stats(c), owner = isOwner(c), foe = e.foe, foeHp = foe.st ? foe.st.hp : SYS.stats(foe).hp;
+    var gcd = SYS.RT.gcdMs(st.agi), mp = st.mp, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city';
+    casts.forEach(function (x) {
+      var s = byId[x && x.s]; if (!s) fail('A cast in that fight is not one of your skills.');
+      var t = +x.t; if (!(t >= 0) || t > dur + 1000) fail('That fight’s timings do not add up.');
+      if (last !== null) {
+        if (t - last < (gcd + SYS.RT.castMs(s)) * 0.82) fail('You cannot cast that fast.');
+        mp = Math.min(st.mp, mp + (t - last) / 1000 * SYS.RT.mpRegen(st.mp));
+      }
+      if (!owner && !s.soul && mp + 0.5 < (s.mp || 0) * 0.95) fail('You did not have the mana for that.');
+      if (!s.soul) mp -= (s.mp || 0);
+      last = t; used[s.id] = (used[s.id] || 0) + 1; if (s.school) schoolUse[s.school] = (schoolUse[s.school] || 0) + 1;
+      if (!s.self) { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }); dmg += h; best = Math.max(best, h); if ((s.fx || []).some(function (f) { return f === 'burn' || f === 'poison'; })) dmg += foeHp * 0.1; }
+    });
+    var k = SYS.kit(c);
+    if (pet && k.tamed.length && k.petOn) { var pp = SYS.petOf(c, k.tamed[Math.min(k.pet || 0, k.tamed.length - 1)]); if (pp) dmg += Math.floor(dur / 2000) * SYS.expectedHit(c, { p: pp.p, phys: 1, school: pp.school, fx: [] }, foe, { terrain: terrain }); }
+    return { dmg: dmg, best: best, used: used, schoolUse: schoolUse, foeHp: foeHp };
+  }
   function habitSlots(c) { return isOwner(c) ? 12 : Math.min(12, 4 + Math.floor(c.level / 10)); }
   function refreshTitles(c, roster) {
     if (isOwner(c)) return;
@@ -141,10 +164,12 @@
       case 'create': fail('Characters are created with ACT.create.');
       case 'prefs': {
         if (a.look !== undefined) k.look = cleanLook(a.look, c);
+        if (a.habits !== undefined && !k.style && !owner) fail('A strategist must teach you first.');
         if (a.habits !== undefined) { k.habits = cleanHabits(a.habits); if (k.habits.length > habitSlots(c)) fail('You can hold ' + habitSlots(c) + ' habits at your level.'); }
         if (a.pet !== undefined) k.pet = clamp(a.pet | 0, 0, Math.max(0, k.tamed.length - 1));
         if (a.petOn !== undefined) k.petOn = !!a.petOn;
         if (a.hideSteps !== undefined) k.hideSteps = !!a.hideSteps;
+        if (a.tut !== undefined) k.tut = clamp(a.tut | 0, k.tut || 0, 99);
         break;
       }
       case 'craft': {
@@ -206,13 +231,109 @@
       case 'train': {
         if (owner) fail('Gods do not drill.');
         cool(c, 'train', now);
-        var tr = SYS.train(c, String(a.skill || ''), clamp(+a.acc || 0, 0, 1)); if (!tr) fail('No such skill.');
+        var acc0 = a.shots != null ? (a.shots >= 3 ? clamp((a.hits | 0) / Math.max(1, a.shots | 0), 0, 1) : fail('Cast at the dummies at least three times.')) : clamp(+a.acc || 0, 0, 1);
+        var tr = SYS.train(c, String(a.skill || ''), acc0); if (!tr) fail('No such skill.');
         res = tr; break;
       }
       case 'lift': {
         if (owner) fail('The stone would not survive you.');
         cool(c, 'lift', now);
-        res = SYS.lift(c, clamp(+a.acc || 0, 0, 1)); break;
+        res = SYS.lift(c, clamp(+a.acc || 0, 0, 1));
+        var stn = a.stone != null ? GEO().STONES[a.stone | 0] : null;
+        if (stn) { res.stone = stn.kg; res.ok = res.kg >= stn.kg; res.work = Math.round(stn.kg * 9.81 * 0.9); if (res.ok && stn.kg > (k.lift || 0)) { k.lift = stn.kg; res.record = true; } }
+        else if (res.kg > (k.lift || 0)) { k.lift = res.kg; res.record = true; }
+        res.best = k.lift || 0; break;
+      }
+      case 'scout': {
+        var zid = String(a.zone || ''), zd = D.region.zones.filter(function (z) { return z.id === zid; })[0];
+        if (!zd || zd.safe) fail('Nothing roams here.');
+        cool(c, 'scout', now);
+        var sc = k.scout;
+        var ax = +a.x, az = +a.z, near = isFinite(ax) && isFinite(az);
+        var far = sc && near && sc.cx != null && Math.hypot(ax - sc.cx, az - sc.cz) > 220;
+        if (!sc || sc.zone !== zid || now - sc.at > SCOUT_MS || far || sc.list.filter(function (x) { return !x.used; }).length < 3) {
+          var count = { edge: 16, hollows: 14, jungle: 14, grove: 12, heart: 10 }[zid] || 10, list = [];
+          for (var q = 0; q < count; q++) {
+            var roll = rnd(), ty = roll < 0.06 ? 'micro' : roll < 0.06 + zd.boss ? 'boss' : 'normal';
+            var pool = zd.monsters.filter(function (m) { return m.type === ty; }); if (!pool.length) { ty = 'normal'; pool = zd.monsters.filter(function (m) { return m.type === 'normal'; }); }
+            var md = pool[Math.floor(rnd() * pool.length)], L0 = owner ? zd.lv[1] : c.level, ML = Math.max(zd.lv[0], Math.min(zd.lv[1], L0 + Math.floor(rnd() * 6) - 2));
+            var pt = null;
+            if (near) for (var tries = 0; tries < 30 && !pt; tries++) { var ang = rnd() * 6.283, rad = 35 + rnd() * 150, px = ax + Math.cos(ang) * rad, pz = az + Math.sin(ang) * rad; if (GEO().zoneAt(px, pz) === zid && !GEO().water(px, pz) && Math.max(Math.abs(px), Math.abs(pz)) < GEO().EDGE - 60) pt = { x: px, z: pz }; }
+            if (!pt) pt = GEO().pointIn(zid, function () { return rnd(); }); if (!pt) continue;
+            list.push({ id: zid + '-' + now.toString(36) + '-' + q, n: md.name, t: ty, L: ML, x: Math.round(pt.x), z: Math.round(pt.z) });
+          }
+          k.scout = sc = { zone: zid, at: now, list: list, cx: near ? Math.round(ax) : null, cz: near ? Math.round(az) : null };
+        }
+        res = { zone: zid, list: sc.list }; break;
+      }
+      case 'engage': {
+        rest(c, now);
+        cool(c, 'engage', now);
+        var kind = a.kind, foe = null, ez = null;
+        if (kind === 'hunt') {
+          var spn = ((k.scout || {}).list || []).filter(function (x) { return x.id === a.spawn && !x.used; })[0]; if (!spn) fail('That beast is gone.');
+          var zz = D.region.zones.filter(function (z) { return z.id === k.scout.zone; })[0], mdef = zz.monsters.filter(function (m) { return m.name === spn.n; })[0];
+          foe = SYS.monster(mdef, spn.L, spn.t, world.count); spn.used = true; ez = k.scout.zone;
+        } else if (kind === 'spar') { var mk = D.monks[a.monk | 0]; if (!mk) fail('No such monk.'); foe = monkAt(mk, c); ez = 'city'; }
+        else if (kind === 'duel') { var fr = ctx.foe; if (!fr || String(fr.id) === String(c.id)) fail('No one to duel.'); foe = { id: fr.id, alias: fr.alias, level: fr.level, species: fr.species, affinity: fr.affinity, school2: fr.school2, stats: fr.stats, skills: fr.skills, masteries: fr.masteries, kit: { look: fr.kit.look, habits: fr.kit.habits, nodes: fr.kit.nodes, sk: fr.kit.sk, alloc: fr.kit.alloc, bodySP: fr.kit.bodySP, forged: fr.kit.forged, titles: fr.kit.titles, spirit: fr.kit.spirit, tamed: [], prof: {} } }; ez = 'city'; }
+        else if (kind === 'storm') { if (owner) fail('Storms bend around you.'); if (k.stormSeen != null && k.stormSeen >= world.count) fail('No storm is raging.'); foe = SYS.stormBeast(c, world.count); ez = 'city'; }
+        else fail('Engage what?');
+        k.enc = { id: now.toString(36) + Math.floor(rnd() * 1e6).toString(36), kind: kind, at: now, foe: foe, zone: ez };
+        res = { enc: k.enc.id, foe: foe }; break;
+      }
+      case 'resolve': {
+        var e = k.enc; if (!e || e.id !== a.enc) fail('That fight is already over.');
+        if (now - e.at > ENC_MS) { k.enc = null; res = { result: 'flee', stale: true }; break; }
+        var result = ['win', 'lose', 'flee', 'tamed'].indexOf(a.result) >= 0 ? a.result : 'flee';
+        var casts = Array.isArray(a.casts) ? a.casts.slice(0, 800) : [], dur = clamp(+a.dur || 0, 0, now - e.at + 3000);
+        var chk = checkFight(c, e, casts, dur, !!a.pet);
+        if ((result === 'win' || result === 'tamed') && !owner && chk.dmg < chk.foeHp * 0.8) fail('That fight does not add up: your casts could not have done ' + Math.round(chk.foeHp) + ' damage.');
+        k.enc = null;
+        var out2 = { result: result, A: { used: chk.used, schoolUse: chk.schoolUse, prof: k.prof } }, r3 = { xp: 0 };
+        if (result === 'tamed') { k.prof.tame = (k.prof.tame || 0) + 1; if (e.foe.monster === 'boss' || rnd() > 0.3 + k.prof.tame * 0.02 + 0.15) { out2.result = result = 'win'; res.tameFailed = true; } }
+        var stt = SYS.stats(c);
+        if (e.kind === 'hunt') {
+          r3 = owner ? { xp: 0 } : SYS.afterHunt(c, out2, e.foe);
+          if (result !== 'lose' && result !== 'flee') c.manicules = (c.manicules || 0) + Math.round(4 + e.foe.level * 1.2);
+          c.last_venture = new Date(now).toISOString();
+        } else if (e.kind === 'spar') {
+          if (!owner) { masteryFrom(c, out2); Object.keys(chk.used).forEach(function (id) { SYS.skillXp(c, id, chk.used[id] * SYS.skNeed((k.sk[id] || { lv: 1 }).lv) / 14); }); if (result === 'win') { r3 = SYS.addXp(c, SYS.needAt(c.level) * .04); r3.xp = r3.gained; k.sparWins = (k.sparWins || 0) + 1; } }
+        } else if (e.kind === 'duel') {
+          var gn = result === 'win' ? 30 + Math.min(e.foe.level, 998) * 5 : 8; if (!owner) { SYS.addXp(c, gn); masteryFrom(c, out2); } r3 = { xp: gn };
+          c.wins = (c.wins || 0) + (result === 'win' ? 1 : 0); c.losses = (c.losses || 0) + (result === 'win' ? 0 : 1);
+        } else if (e.kind === 'storm') { k.stormSeen = world.count; if (result === 'win') SYS.stormSurvived(c); }
+        var d2 = k.dmg = k.dmg || { dealt: 0, taken: 0, best: 0 };
+        d2.dealt += Math.round(Math.min(chk.dmg, chk.foeHp)); d2.taken += Math.round(clamp(+a.taken || 0, 0, stt.hp * 3)); d2.best = Math.max(d2.best, Math.round(chk.best));
+        if (result === 'lose') { k.cd = k.cd || {}; k.cd.rest = now + LOSS_REST * 1000; }
+        res = Object.assign(res, { result: result, kind: e.kind, r: r3, foe: { alias: e.foe.alias, level: e.foe.level } }); break;
+      }
+      case 'discover': {
+        var pl = GEO().place(String(a.id || '')); if (!pl) fail('Nothing there.');
+        cool(c, 'discover', now);
+        k.found = k.found || []; k.wells = k.wells || []; k.lore = k.lore || []; k.caches = k.caches || {};
+        var first = k.found.indexOf(pl.id) < 0; res = { id: pl.id, kind: pl.kind, first: first };
+        if (pl.kind === 'well' && k.wells.indexOf(pl.id) < 0) k.wells.push(pl.id);
+        if (pl.kind === 'tablet' && pl.codex && k.lore.indexOf(pl.codex) < 0) { k.lore.push(pl.codex); res.codex = pl.codex; }
+        if (pl.kind === 'shrine') { var spr = D.spirits[pl.zone]; if (spr && (!k.spirit || k.spirit.name !== spr.name)) { k.spirit = spr; res.spirit = spr; } }
+        if (pl.kind === 'cache') {
+          if (k.caches[pl.id] && now - k.caches[pl.id] < 20 * 60e3) fail('Already gathered. It grows back in ' + Math.ceil((20 * 60e3 - (now - k.caches[pl.id])) / 60e3) + ' min.');
+          k.caches[pl.id] = now;
+          var zd2 = D.region.zones.filter(function (z) { return z.id === pl.zone; })[0], fam2 = D.families[(zd2.monsters.filter(function (m) { return m.type === 'normal'; })[0] || {}).name] || 'wolves';
+          var mat = D.materials[fam2], nn = 2 + Math.floor(rnd() * 3); k.mats[mat] = (k.mats[mat] || 0) + nn; res.mat = mat; res.n = nn;
+          SYS.bountyTick(c, 'explore');
+        }
+        if (first) {
+          k.found.push(pl.id);
+          if (!owner) { var gx2 = SYS.addXp(c, SYS.needAt(c.level) * 0.05 * (1 + SYS.titleBuff(c, 'allXp'))); res.xp = gx2.gained; }
+          if (pl.kind !== 'cache') SYS.bountyTick(c, 'explore');
+          if (pl.id === 'bones' && !k.deviant && rnd() < 0.25) { k.deviant = true; res.deviant = true; }
+        }
+        break;
+      }
+      case 'learnStyle': {
+        if (k.style) fail('You already fight with intent.');
+        if (!owner && (k.sparWins || 0) < 1) fail('Win one bout in the Sparring Hall first.');
+        k.style = true; res = { style: true }; break;
       }
       case 'explore': {
         rest(c, now); var ze = zoneOf(a.zone); if (ze.safe) fail('You know the City by heart.');
@@ -259,7 +380,7 @@
     c.id = id;
     return guard(c);
   }
-  var ACTIONS_WITH_ROSTER = { hunt: 1, spar: 1, duel: 1, storm: 1, lift: 1, titles: 1 };
+  var ACTIONS_WITH_ROSTER = { hunt: 1, spar: 1, duel: 1, storm: 1, lift: 1, titles: 1, resolve: 1 };
 
   root.ELY_ACT = { run: run, create: create, monkAt: monkAt, habitSlots: habitSlots, guard: guard, newCharacter: newCharacter, schoolSkills: schoolSkills, validPick: validPick, hash: hash, cleanLook: cleanLook,
     OWNER_STATS: OWNER_STATS, OWNER_SKILLS: OWNER_SKILLS, COOL: COOL, ALIAS_RE: ALIAS_RE, ACTIONS_WITH_ROSTER: ACTIONS_WITH_ROSTER };

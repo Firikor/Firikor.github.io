@@ -2,30 +2,15 @@
 <html lang="en">
 <head>
   {% include head.html %}
-  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;800;900&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,400;1,300;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,300;1,400;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ '/assets/css/elysium.css' | relative_url }}">
+  <link rel="stylesheet" href="{{ '/assets/css/elysium-world.css' | relative_url }}">
+  <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 </head>
 <body class="elysium">
-  <canvas class="bg-gl" data-bg="elysium" aria-hidden="true"></canvas>
-  <svg class="isles" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <defs>
-      <linearGradient id="is-rock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#56679a"/><stop offset="1" stop-color="#2a3764" stop-opacity="0"/></linearGradient>
-      <linearGradient id="is-grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cdeccc"/><stop offset="1" stop-color="#86c39a"/></linearGradient>
-      <linearGradient id="is-fall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8f6ff" stop-opacity=".9"/><stop offset="1" stop-color="#e8f6ff" stop-opacity="0"/></linearGradient>
-    </defs>
-    <g class="isle i1" opacity=".85">
-      <path d="M120 420q90-30 200 0l-30 40q-60 120-140 0z" fill="url(#is-rock)"/><path d="M120 420q90-30 200 0q-100 14-200 0z" fill="url(#is-grass)"/>
-      <rect x="250" y="420" width="6" height="200" fill="url(#is-fall)"/>
-      <path d="M170 410v-46h22v46zM176 364l5-22l5 22z" fill="#33416e"/><rect x="178" y="380" width="6" height="9" rx="3" fill="#ffd27a"/>
-    </g>
-    <g class="isle i2" opacity=".7">
-      <path d="M1240 300q70-24 150 0l-20 30q-50 90-110 0z" fill="url(#is-rock)"/><path d="M1240 300q70-24 150 0q-75 10-150 0z" fill="url(#is-grass)"/>
-      <path d="M1300 296c-6-20 4-34 14-40c-2 14 0 26-4 40zM1314 296c4-18 16-24 26-24c-8 8-16 14-20 24z" fill="#6fae86"/>
-    </g>
-    <g class="isle i3" opacity=".55">
-      <path d="M760 210q40-14 90 0l-12 18q-30 56-66 0z" fill="url(#is-rock)"/><path d="M760 210q40-14 90 0q-45 6-90 0z" fill="url(#is-grass)"/>
-    </g>
-  </svg>
+  <div class="world" id="world" hidden></div>
+  <div class="hud" id="hud" hidden></div>
+  <div class="panel-root" id="panel" hidden></div>
   <div class="landing" id="landing" hidden><span>ELYSIUM</span></div>
   <div class="ely">
     {{ content }}
@@ -41,8 +26,6 @@
   {% if site.supabase_url != "" and site.supabase_anon_key != "" %}
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   {% endif %}
-  <script src="{{ '/assets/js/bg.js' | relative_url }}" defer></script>
-  <script src="{{ '/assets/js/fx.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/void.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium-data.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium-content.js' | relative_url }}" defer></script>
@@ -51,5 +34,6 @@
   <script src="{{ '/assets/js/elysium-act.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium-look.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/js/elysium-shell.js' | relative_url }}" defer></script>
 </body>
 </html>
