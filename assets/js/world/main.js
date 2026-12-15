@@ -25,6 +25,7 @@ export function createWorld(opt) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, HQ ? 1.75 : 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.35;
+  renderer.info.autoReset = false;
   renderer.shadowMap.enabled = HQ; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
   renderer.domElement.className = 'world-canvas';
@@ -32,7 +33,7 @@ export function createWorld(opt) {
   const FOG = new THREE.Color('#2a2143');
   scene.fog = new THREE.FogExp2(FOG, HQ ? 0.0024 : 0.0034);
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
-  let composer = null, bloom = null;
+  let composer = null, bloom = null, usingBloom = true;
   function resize() { const w = container.clientWidth || innerWidth, h = container.clientHeight || innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (composer) { composer.setSize(w, h); } }
   if (HQ) {
     composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
@@ -157,10 +158,12 @@ export function createWorld(opt) {
   const rng = (n) => G.hash2(n, 7771);
   const dummyObj = new THREE.Object3D();
   function forest(spec) {
-    const { count, zones, trunk, crown, scale, place, colR, emissive } = spec;
+    const { count, zones, scale, place, colR } = spec;
+    let { trunk, crown } = spec;
+    // a plain trunk and crown become one coloured mesh: one draw instead of two
+    if (crown && crown.g && !(crown.m.emissiveIntensity > 0 && crown.m.emissive.getHex())) { trunk = { g: paint([[trunk.g, trunk.m.color], [crown.g, crown.m.color]]), m: VCOL }; crown = null; }
     const trunkG = trunk.g, crownG = crown && crown.g;
-    const tI = new THREE.InstancedMesh(trunkG, trunk.m, count), cI = crownG ? new THREE.InstancedMesh(crownG, crown.m, count) : null;
-    tI.castShadow = HQ; if (cI) cI.castShadow = HQ; tI.receiveShadow = true;
+    const cells = new Map();
     let n = 0;
     for (let k = 0; k < count * 12 && n < count; k++) {
       const x = (rng(k * 3 + spec.seed) - 0.5) * (G.SIZE - 60), z = (rng(k * 3 + 1 + spec.seed) - 0.5) * (G.SIZE - 60);
@@ -174,12 +177,27 @@ export function createWorld(opt) {
       const nrm = G.normal(x, z); if (place && !place(x, z, y, nrm)) continue;
       const s = scale[0] + (scale[1] - scale[0]) * rng(k * 7 + 5), ry = rng(k * 11) * 6.28;
       dummyObj.position.set(x, y - 0.2, z); dummyObj.rotation.set((rng(k) - 0.5) * 0.08, ry, (rng(k + 9) - 0.5) * 0.08); dummyObj.scale.setScalar(s); dummyObj.updateMatrix();
-      tI.setMatrixAt(n, dummyObj.matrix); if (cI) cI.setMatrixAt(n, dummyObj.matrix);
+      const ck = Math.floor(x / VEG_CELL) + ',' + Math.floor(z / VEG_CELL); if (!cells.has(ck)) cells.set(ck, []); cells.get(ck).push(dummyObj.matrix.clone());
       if (colR) addCollider({ x, z, r: colR * s, top: y + 6 * s });
       n++;
     }
-    tI.count = n; if (cI) cI.count = n;
-    scene.add(tI); if (cI) scene.add(cI);
+    const shadow = HQ && spec.shadow !== false;
+    for (const list of cells.values()) {
+      const parts = [new THREE.InstancedMesh(trunkG, trunk.m, list.length)].concat(crownG ? [new THREE.InstancedMesh(crownG, crown.m, list.length)] : []);
+      for (const im of parts) {
+        list.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im);
+        vegChunks.push({ mesh: im, c: im.boundingSphere.center, r: im.boundingSphere.radius, far: spec.far || 1e9 });
+      }
+    }
+  }
+  const VEG_CELL = 240, vegChunks = [];
+  const VCOL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04, flatShading: true });
+  function paint(list) {
+    const parts = list.map(([g, col]) => { const n = g.index ? g.toNonIndexed() : g, c = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < c.length; i += 3) { c[i] = col.r; c[i + 1] = col.g; c[i + 2] = col.b; } return [n, c]; });
+    const N = parts.reduce((a, [g]) => a + g.attributes.position.count, 0), pos = new Float32Array(N * 3), nor = new Float32Array(N * 3), colr = new Float32Array(N * 3); let o = 0;
+    for (const [g, c] of parts) { pos.set(g.attributes.position.array, o * 3); if (g.attributes.normal) nor.set(g.attributes.normal.array, o * 3); colr.set(c, o * 3); o += g.attributes.position.count; }
+    const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.BufferAttribute(colr, 3));
+    return out;
   }
   const dens = HQ ? 1 : 0.55;
   const trunkM = M.mat('#2a2026'), trunkG = new THREE.CylinderGeometry(0.18, 0.32, 4, 6).translate(0, 2, 0);
@@ -192,11 +210,11 @@ export function createWorld(opt) {
   const deadG = mergeGeos([new THREE.CylinderGeometry(0.05, 0.12, 3, 4).rotateZ(0.9).translate(0.9, 4.2, 0), new THREE.CylinderGeometry(0.05, 0.12, 2.5, 4).rotateZ(-1.0).translate(-0.8, 3.6, 0)]);
   forest({ seed: 41, count: Math.round(420 * dens), zones: { hollows: 0.5, edge: 0.03 }, trunk: { g: trunkG.clone().scale(0.8, 1.3, 0.8), m: M.mat('#3a3038') }, crown: { g: deadG, m: M.mat('#3a3038') }, scale: [0.8, 1.6], colR: 0.3 });
   const rockG = new THREE.DodecahedronGeometry(1, 0);
-  forest({ seed: 53, count: Math.round(900 * dens), zones: { hollows: 0.6, edge: 0.15, grove: 0.12, heart: 0.12, jungle: 0.08 }, trunk: { g: rockG, m: M.mat('#3c3744', { roughness: 1 }) }, scale: [0.5, 3.2], colR: 0.85, place: (x, z, y, n) => true });
+  forest({ seed: 53, count: Math.round(900 * dens), zones: { hollows: 0.6, edge: 0.15, grove: 0.12, heart: 0.12, jungle: 0.08 }, trunk: { g: rockG, m: M.mat('#3c3744', { roughness: 1 }) }, scale: [0.5, 3.2], colR: 0.85, far: 420, place: (x, z, y, n) => true });
   const fernG = mergeGeos([0, 1, 2, 3, 4].map((i) => new THREE.ConeGeometry(0.08, 1.4, 3).rotateZ(0.7).rotateY(i * 1.25).translate(0, 0.5, 0)));
-  forest({ seed: 61, count: Math.round(2600 * dens), zones: { jungle: 0.9, grove: 0.6, heart: 0.6, edge: 0.4 }, trunk: { g: fernG, m: M.mat('#24553a') }, scale: [0.8, 2], colR: 0 });
+  forest({ seed: 61, count: Math.round(2600 * dens), zones: { jungle: 0.9, grove: 0.6, heart: 0.6, edge: 0.4 }, trunk: { g: fernG, m: M.mat('#24553a') }, scale: [0.8, 2], colR: 0, far: 150, shadow: false });
   const shroomG = mergeGeos([new THREE.CylinderGeometry(0.06, 0.08, 0.6, 5).translate(0, 0.3, 0), new THREE.SphereGeometry(0.3, 7, 4, 0, 6.3, 0, 1.4).translate(0, 0.55, 0)]);
-  forest({ seed: 71, count: Math.round(900 * dens), zones: { heart: 0.9, grove: 0.3, jungle: 0.2 }, trunk: { g: shroomG, m: M.glow('#7dffd0', 0.9) }, scale: [0.6, 2.4], colR: 0 });
+  forest({ seed: 71, count: Math.round(900 * dens), zones: { heart: 0.9, grove: 0.3, jungle: 0.2 }, trunk: { g: shroomG, m: M.glow('#7dffd0', 0.9) }, scale: [0.6, 2.4], colR: 0, far: 190, shadow: false });
 
   /* ───── the City of Monks ───── */
   const statics = [];
@@ -236,7 +254,7 @@ export function createWorld(opt) {
   [[12, 20], [-14, 20], [40, -18], [-40, 12], [30, 40], [-8, -18]].forEach((b) => { put(M.brazier(), C0.x + b[0], C0.z + b[1]); addCollider({ x: C0.x + b[0], z: C0.z + b[1], r: 0.8 }); });
   [[34, 12], [-28, 32], [58, 0], [-50, -20], [14, 58], [-6, 44], [64, 50], [-64, 40]].forEach((t, i) => { put(i % 2 ? M.blossom() : M.bonsai(), C0.x + t[0], C0.z + t[1], i); addCollider({ x: C0.x + t[0], z: C0.z + t[1], r: 1.2 }); });
   // stairs you can see, and gates along the climb to the pagoda
-  for (let zz = -24; zz > G.PEAK.z + 14; zz -= 1.2) { const st = new THREE.Mesh(new THREE.BoxGeometry(8, 0.5, 1.3), M.mat(M.COLOURS.BASALT2)); st.receiveShadow = true; st.position.set(G.PEAK.x, G.height(G.PEAK.x, zz) - 0.2, zz); scene.add(st); }
+  for (let zz = -24; zz > G.PEAK.z + 14; zz -= 1.2) { const st = new THREE.Mesh(new THREE.BoxGeometry(8, 0.5, 1.3), M.mat(M.COLOURS.BASALT2)); st.receiveShadow = true; st.position.set(G.PEAK.x, G.height(G.PEAK.x, zz) - 0.2, zz); scene.add(st); statics.push(st); }
   [-30, -50, -68].forEach((zz) => put(M.torii(9, 7), G.PEAK.x, zz, 0));
   const dummies = G.DUMMIES.map((d) => { const o = put(M.dummy(), d.x, d.z, Math.PI); addCollider({ x: d.x, z: d.z, r: 0.5 }); return Object.assign({ obj: o, hp: 1 }, d); });
   const stones = G.STONES.map((s) => { const o = put(M.stone(s.kg), s.x, s.z); addCollider({ x: s.x, z: s.z, r: o.userData.r * 1.1 }); return Object.assign({ obj: o }, s); });
@@ -254,6 +272,38 @@ export function createWorld(opt) {
   }
   const bones = M.ribs(); bones.position.set(G.BONES.x, G.height(G.BONES.x, G.BONES.z) - 8, G.BONES.z); bones.rotation.y = 0.6; scene.add(bones);
   const wt = M.worldTree(); wt.position.set(G.TREE.x, G.height(G.TREE.x, G.TREE.z) - 2, G.TREE.z); scene.add(wt); addCollider({ x: G.TREE.x, z: G.TREE.z, r: G.TREE.r });
+
+  statics.push(bones, wt);
+  bakeStatics(statics, new Set(dummies.map((d) => d.obj).concat(stones.map((s) => s.obj))));
+  function bakeStatics(roots, skip) {
+    scene.updateMatrixWorld(true);
+    const buckets = new Map();
+    for (const root of roots) {
+      if (skip.has(root)) continue;
+      const dyn = new Set(Object.values(root.userData).filter((v) => v && v.isObject3D)), take = [];
+      root.traverse((m) => {
+        if (!m.isMesh || m.isInstancedMesh || !m.geometry || Array.isArray(m.material)) return;
+        const mt = m.material; if (mt.transparent || mt.map || mt.vertexColors || m.matrixWorld.determinant() < 0) return;
+        for (let a = m; a; a = a.parent) if (dyn.has(a)) return;
+        take.push(m);
+      });
+      for (const m of take) {
+        const k = mt0(m) + '|' + Math.floor(root.position.x / 160) + ',' + Math.floor(root.position.z / 160);
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, out = new THREE.BufferGeometry();
+        out.setAttribute('position', g.attributes.position.clone()); if (g.attributes.normal) out.setAttribute('normal', g.attributes.normal.clone()); else out.computeVertexNormals();
+        out.applyMatrix4(m.matrixWorld);
+        if (!buckets.has(k)) buckets.set(k, { m, list: [] }); buckets.get(k).list.push(out);
+        m.parent.remove(m);
+      }
+    }
+    for (const { m, list } of buckets.values()) {
+      const n = list.reduce((a, g) => a + g.attributes.position.count, 0), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0;
+      for (const g of list) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; g.dispose(); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.computeBoundingSphere();
+      const merged = new THREE.Mesh(geo, m.material); merged.castShadow = m.castShadow; merged.receiveShadow = m.receiveShadow; merged.matrixAutoUpdate = false; scene.add(merged);
+    }
+    function mt0(m) { return m.material.uuid + (m.castShadow ? 'c' : '') + (m.receiveShadow ? 'r' : ''); }
+  }
 
   /* ───── motes of mana in the air around you ───── */
   const MOTES = HQ ? 900 : 360, mg = new THREE.BufferGeometry(), mpos = new Float32Array(MOTES * 3), mseed = new Float32Array(MOTES);
@@ -287,7 +337,7 @@ export function createWorld(opt) {
   npc('librarian', 'Archivist', { skin: '#f6cfa6', hair: 'hood', outfit: 'scholar', outCol: '#2b2440', trim: '#c46bff' }, 'Human', G.place('library').door[0], G.place('library').door[1] + 3, 0, 'library');
   npc('tailor', 'Tailor', { skin: '#d39a6a', hair: 'topknot', hairCol: '#2a1810', outfit: 'coat', outCol: '#5e1d24', trim: '#e9b65c' }, 'Human', G.place('tailor').door[0], G.place('tailor').door[1] + 3, 0, 'tailor');
   (D0.monks || []).forEach((m, i) => { const d = G.place('dojo'); npc('monk' + i, m.alias, m.look, 'Human', d.door[0] - 6 + i * 6, d.door[1] + 5, Math.PI, 'monk:' + i); });
-  npc('azarius', 'Azarius', null, 'Human', G.PEAK.x, G.PEAK.z + 16, 0, 'azarius').model.visible = false;
+  { const az = npc('azarius', 'Azarius', null, 'Human', G.PEAK.x, G.PEAK.z + 16, 0, 'azarius'); az.hidden = true; az.model.visible = false; }
   const remotes = new Map();
 
   /* ───────────── input ───────────── */
@@ -538,7 +588,7 @@ export function createWorld(opt) {
   async function finish(result) {
     const e = enc; if (!e) return; enc = null;
     const log = { enc: e.id, result, casts: e.casts, taken: Math.round(e.taken), dur: Math.round(performance.now() - e.t0), pet: e.pet };
-    if (e.foe) { e.foe.engaged = false; if (result !== 'win') { e.foe.cool = 8; if (result === 'tamed') { e.foe.dead = true; e.foe.model.visible = false; } } }
+    if (e.foe) { e.foe.engaged = false; if (result !== 'win') { e.foe.cool = 8; if (result === 'tamed') { e.foe.dead = true; e.foe.hidden = true; e.foe.model.visible = false; } } }
     emit('combat', { on: false });
     const r = await emit('resolve', log);
     if (result === 'tamed' && r && r.tamedFailed && e.foe) { e.foe.dead = true; }
@@ -569,7 +619,8 @@ export function createWorld(opt) {
     e.model.userData.ent = e; e.model.traverse((m) => { m.userData.ent = e; });
     monsters.set(sp.id, e);
   }
-  function clearMonsters(keep) { for (const [id, e] of monsters) { if (keep && keep(e)) continue; scene.remove(e.model); entities.splice(entities.indexOf(e), 1); monsters.delete(id); } }
+  function clearMonsters(keep) { for (const [id, e] of monsters) { if (keep && keep(e)) continue; freeModel(e.model); entities.splice(entities.indexOf(e), 1); monsters.delete(id); } }
+  function freeModel(o) { if (!o) return; scene.remove(o); o.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
   /* foes that are not wild beasts: sparring monks, duel opponents, storm beasts */
   function spawnFoe(src, kind, args) {
     const isBeast = !!src.monster;
@@ -581,7 +632,7 @@ export function createWorld(opt) {
     return e;
   }
   function ai(e, dt) {
-    if (e.dead) { e.deadT += dt; e.model.position.y -= dt * 0.6; e.model.rotation.z = Math.min(1.4, e.deadT * 2); if (e.deadT > 3) { e.model.visible = false; } return; }
+    if (e.dead) { e.deadT += dt; e.model.position.y -= dt * 0.6; e.model.rotation.z = Math.min(1.4, e.deadT * 2); if (e.deadT > 3) { e.hidden = true; e.model.visible = false; } return; }
     for (const k in e.status) if (e.status[k] > 0) { e.status[k] -= dt; if (k === 'burn') e.hp -= e.maxHp * 0.04 * dt; if (k === 'poison') e.hp -= e.maxHp * 0.03 * dt; }
     if (e.hp <= 0 && !e.dead) { kill(e); return; }
     if (e.cool > 0) e.cool -= dt;
@@ -679,7 +730,7 @@ export function createWorld(opt) {
     if (!r) { r = makeEntity({ id: p.id, kind: 'remote', name: p.alias, model: M.humanoid(p.look, p.species, { god: SYS().isOwner(p) }), target: new THREE.Vector3() }); r.model.traverse((m) => { m.userData.ent = r; }); r.model.userData.ent = r; remotes.set(p.id, r); r.pos.set(p.x, p.y, p.z); }
     r.target.set(p.x, p.y, p.z); r.yawT = p.yaw; r.level = p.level; r.species = p.species; r.anim = p.anim; r.seen = performance.now();
   }
-  function dropRemote(id) { const r = remotes.get(id); if (!r) return; scene.remove(r.model); entities.splice(entities.indexOf(r), 1); remotes.delete(id); }
+  function dropRemote(id) { const r = remotes.get(id); if (!r) return; freeModel(r.model); entities.splice(entities.indexOf(r), 1); remotes.delete(id); }
 
   /* ───────────── camera ───────────── */
   let shake = 0;
@@ -708,15 +759,27 @@ export function createWorld(opt) {
   }
 
   /* ───────────── the loop ───────────── */
+  const perf = { tick: 0, render: 0, frame: 0 };
+  let cullT = 0, viewFar = 1e9;
+  function cull() {
+    const dd = clamp(2.25 / scene.fog.density, 300, 1400);
+    if (Math.abs(dd - viewFar) > viewFar * 0.04) { viewFar = dd; camera.far = dd + 60; camera.updateProjectionMatrix(); sky.scale.setScalar(dd * 0.92 / 3000); }
+    const cx = camera.position.x, cz = camera.position.z;
+    for (const v of vegChunks) v.mesh.visible = Math.hypot(v.c.x - cx, v.c.z - cz) - v.r < Math.min(v.far, dd);
+    for (const e of entities) if (e.model && e !== player) { e.far = Math.hypot(e.pos.x - cx, e.pos.z - cz) > Math.min(160, dd); e.model.visible = !e.far && !e.hidden; }
+  }
   let last = performance.now(), raf = 0, hudT = 0, zone = null, presenceT = 0, regenT = 0, fps = 60, alive = true;
   function frame(now) {
     if (!alive) return;
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000); last = now; fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
     skyMat.uniforms.uT.value = now / 1000;
+    const t0 = performance.now();
     if (enabled && !paused) tick(dt, now);
+    const t1 = performance.now(); perf.tick = perf.tick * 0.95 + (t1 - t0) * 0.05;
     updateCamera(dt);
     sky.position.copy(camera.position);
+    cullT -= dt; if (cullT <= 0) { cullT = 0.2; cull(); }
     sun.position.copy(player.pos).add(SUN_DIR.clone().multiplyScalar(220)); sun.target.position.copy(player.pos);
     // motes drift upwards around the camera
     const mp = mg.attributes.position;
@@ -724,7 +787,29 @@ export function createWorld(opt) {
     mp.needsUpdate = true; motes.position.set(Math.round(camera.position.x / 10) * 10, G.height(camera.position.x, camera.position.z) - 5, Math.round(camera.position.z / 10) * 10);
     drag.rotation.y = Math.sin(now / 9000) * 0.12; drag.userData.head.rotation.z = Math.sin(now / 1300) * 0.05;
     for (const id in placeObjs) { const o = placeObjs[id]; if (o.userData.orb) o.userData.orb.position.y = 2.6 + Math.sin(now / 600 + o.position.x) * 0.25; }
-    if (composer) composer.render(); else renderer.render(scene, camera);
+    const t2 = performance.now(); renderer.info.reset();
+    if (composer && usingBloom) composer.render(); else renderer.render(scene, camera);
+    perf.render = perf.render * 0.95 + (performance.now() - t2) * 0.05; perf.frame = perf.frame * 0.95 + (performance.now() - t0) * 0.05;
+    adapt(dt);
+  }
+  // levels from best to cheapest; a level that has failed twice is not tried again
+  const PR0 = Math.min(devicePixelRatio, HQ ? 1.75 : 1);
+  const LEVELS = [{ pr: PR0, bloom: true, sh: true }, { pr: Math.max(1, PR0 - 0.5), bloom: true, sh: true }, { pr: 1, bloom: false, sh: true }, { pr: 1, bloom: false, sh: false }, { pr: 0.8, bloom: false, sh: false }, { pr: 0.65, bloom: false, sh: false }];
+  const fails = LEVELS.map(() => 0); let lvl = 0, aT = 0, aN = 0, aSum = 0, good = 0, settle = 2;
+  function setLevel(i) {
+    lvl = i; const L = LEVELS[i];
+    renderer.setPixelRatio(L.pr); usingBloom = !!(composer && L.bloom);
+    if (renderer.shadowMap.enabled !== (HQ && L.sh)) { renderer.shadowMap.enabled = HQ && L.sh; scene.traverse((o) => { if (o.material && o.material.needsUpdate !== undefined) o.material.needsUpdate = true; }); }
+    resize(); settle = 2;
+  }
+  function adapt(dt) {
+    if (opt.adaptive === false || document.hidden) return;
+    aT += dt; aN++; aSum += dt; if (aT < 1.5) return;
+    const avg = aSum / aN; aT = 0; aN = 0; aSum = 0;
+    if (settle > 0) { settle--; return; }
+    if (avg > 1 / 48 && lvl < LEVELS.length - 1) { fails[lvl]++; good = 0; setLevel(lvl + 1); }
+    else if (avg < 1 / 57) { good++; if (good >= 4 && lvl > 0 && fails[lvl - 1] < 2) { good = 0; setLevel(lvl - 1); } }
+    else good = 0;
   }
   function tick(dt, now) {
     const s = meSys();
@@ -768,7 +853,7 @@ export function createWorld(opt) {
       const hitG = p.pos.y < G.height(p.pos.x, p.pos.z);
       if (hitT || hitG || p.life <= 0) {
         if (hitT) applyHit(p.from, p.tgt, p.s, p.from === player ? falloff(p.s, p.tgt) : 1);
-        burst(p.pos.clone(), p.col, 26, 4); scene.remove(p.mesh); projectiles.splice(i, 1);
+        burst(p.pos.clone(), p.col, 26, 4); scene.remove(p.mesh); p.mesh.geometry.dispose(); projectiles.splice(i, 1);
         if (!hitT && p.from === player && hitG) emit('float', { text: 'fell short', pos: p.pos.clone(), col: '#aaa' });
       }
     }
@@ -782,7 +867,7 @@ export function createWorld(opt) {
       else if (e.kind === 'npc') { const d = e.pos.distanceTo(player.pos); if (d < 7) e.yaw = lerpAngle(e.yaw, Math.atan2(player.pos.x - e.pos.x, player.pos.z - e.pos.z), 0.08); e.st.speed = 0; }
     }
     for (const e of entities) {
-      if (!e.model) continue;
+      if (!e.model || e.far) continue;
       e.model.position.copy(e.pos); if (!e.dead) e.model.rotation.y = e.yaw;
       if (e.hurt > 0) { e.hurt -= dt; e.st.hurt = e.hurt * 4; } else e.st.hurt = 0;
       M.animate(e.model, dt, e.st);
@@ -792,7 +877,7 @@ export function createWorld(opt) {
       const f = fx[i]; f.life -= dt;
       if (f.vel) { const a = f.obj.geometry.attributes.position; for (let k = 0; k < f.vel.length; k++) { a.setXYZ(k, a.getX(k) + f.vel[k].x * dt * (f.implode ? -1 : 1), a.getY(k) + f.vel[k].y * dt * (f.implode ? -1 : 1), a.getZ(k) + f.vel[k].z * dt * (f.implode ? -1 : 1)); f.vel[k].y -= f.implode ? 0 : 3 * dt; } a.needsUpdate = true; }
       if (f.fade) f.obj.material.opacity = Math.max(0, f.life * 1.6);
-      if (f.life <= 0) { scene.remove(f.obj); f.obj.geometry.dispose(); fx.splice(i, 1); }
+      if (f.life <= 0) { scene.remove(f.obj); f.obj.geometry.dispose(); if (f.obj.isLine || f.obj.isPoints) f.obj.material.dispose(); fx.splice(i, 1); }
     }
     // what is near enough to use
     let best = null, bd = 1e9;
@@ -858,6 +943,15 @@ export function createWorld(opt) {
   }
   const AIR = { city: { c: new THREE.Color('#2a2143'), d: 0.0022 }, edge: { c: new THREE.Color('#25283a'), d: 0.0032 }, hollows: { c: new THREE.Color('#2c2433'), d: 0.0042 }, jungle: { c: new THREE.Color('#14302c'), d: 0.0055 }, grove: { c: new THREE.Color('#1d2b24'), d: 0.0045 }, heart: { c: new THREE.Color('#123236'), d: 0.0036 } };
   const lerpAngle = (a, b, t) => { let d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; return a + d * t; };
+  // compile the shaders a first fight will need now, so the first spell does not stutter
+  try {
+    const warm = new THREE.Group(); warm.position.copy(camera.position).add(new THREE.Vector3(0, 0, -5).applyQuaternion(camera.quaternion));
+    warm.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 4), M.glow('#ffffff', 3, { fog: false })), new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 4), M.glow('#fffffe', 0.6, { fog: false })), new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 4), M.glow('#fffffd', 4)));
+    warm.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]), new THREE.LineBasicMaterial({ color: '#fff', transparent: true, opacity: 1, fog: false })));
+    const wp = new THREE.BufferGeometry(); wp.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+    warm.add(new THREE.Points(wp, new THREE.PointsMaterial({ color: '#fff', map: dotTex(), size: 0.5, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false })));
+    scene.add(warm); renderer.compile(scene, camera); scene.remove(warm);
+  } catch (e) { console.warn(e); }
   raf = requestAnimationFrame(frame);
 
   /* ───── training dummies: your casts at them are counted ───── */
@@ -877,6 +971,8 @@ export function createWorld(opt) {
     pause(p) { paused = !!p; for (const k in keys) keys[k] = false; if (p && document.pointerLockElement) document.exitPointerLock(); },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
     jump, roll, interact, cast, cycleTarget, tame,
+    get _scene() { return scene; },
+    stats() { const i = renderer.info; return { lvl, viewFar: Math.round(viewFar), fps: Math.round(fps), tickMs: +perf.tick.toFixed(2), renderMs: +perf.render.toFixed(2), frameMs: +perf.frame.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs ? i.programs.length : 0, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }; },
     castSpell(spell) { cast(-1, false, Object.assign({ id: 'imp', improv: true, lv: 1 }, spell)); },
     setSensitivity(v) { sens = v; localStorage.setItem('ely.sens', String(v)); },
     get target() { return locked; },
@@ -884,7 +980,7 @@ export function createWorld(opt) {
     setSpawns(list) { clearMonsters((e) => e.engaged || list.some((s) => s.id === e.id)); list.forEach((s) => { if (!s.used) addMonster(s); }); },
     spawnFoe(src, kind, args) { const e = spawnFoe(src, kind, args); return e; },
     engageFoe(e) { setTarget(e); engage(e); },
-    removeFoe(e) { if (!e) return; scene.remove(e.model); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); },
+    removeFoe(e) { if (!e) return; freeModel(e.model); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); },
     respawn, nearestWell, setRemote, dropRemote,
     setView(y, p, d) { yawCam = y; pitch = p; if (d) dist = d; },
     teleportTo(id) { const p = G.place(id); if (p) { player.pos.set(p.x, G.height(p.x, p.z) + 0.5, p.z); player.vel.set(0, 0, 0); } },

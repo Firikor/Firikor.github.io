@@ -79,7 +79,33 @@ export function humanoid(look, species, o = {}) {
   // a hand-light for casting
   const castLight = mesh(sph(0.05 * H, 8, 6), glow('#ffd98a', 4)); castLight.visible = false; arms[1].el.add(castLight); castLight.position.y = -H * 0.2;
   root.userData = { kind: 'humanoid', H, legs, arms, hips, chest, head, castLight, phase: Math.random() * 6 };
+  compact(root);
   root.traverse((m) => { if (m.isMesh) m.userData.owner = root; });
+  return root;
+}
+
+/* fewer draw calls: meshes that share a parent and a material move together, so they become one mesh */
+export function compact(root) {
+  const keep = new Set(), parents = [];
+  root.traverse((o) => { parents.push(o); for (const v of Object.values(o.userData || {})) { if (v && v.isObject3D) keep.add(v); else if (Array.isArray(v)) v.forEach((x) => { if (x && x.isObject3D) keep.add(x); else if (x && typeof x === 'object') Object.values(x).forEach((y) => { if (y && y.isObject3D) keep.add(y); }); }); } });
+  for (const par of parents) {
+    const groups = new Map();
+    for (const c of par.children) {
+      if (!c.isMesh || c.isInstancedMesh || c.children.length || keep.has(c) || Array.isArray(c.material) || c.material.transparent || c.material.vertexColors || !c.visible) continue;
+      c.updateMatrix(); if (c.matrix.determinant() < 0) continue;
+      const k = c.material.uuid + (c.castShadow ? 'c' : '') + (c.receiveShadow ? 'r' : '');
+      if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c);
+    }
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const parts = list.map((c) => { const g0 = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry, g = new THREE.BufferGeometry(); g.setAttribute('position', g0.attributes.position.clone()); g.setAttribute('normal', g0.attributes.normal.clone()); g.applyMatrix4(c.matrix); return g; });
+      const n = parts.reduce((a, g) => a + g.attributes.position.count, 0), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0;
+      for (const g of parts) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, list[0].material); m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow;
+      list.forEach((c) => par.remove(c)); par.add(m);
+    }
+  }
   return root;
 }
 
@@ -187,6 +213,7 @@ export function beast(name, fam, col, type) {
   }
   root.scale.setScalar(scale);
   root.userData = { kind: 'beast', fam, anim, scale, flying: fam === 'wyverns' };
+  compact(root);
   root.traverse((m) => { if (m.isMesh) m.userData.owner = root; });
   return root;
 }
@@ -296,7 +323,7 @@ export function tablet() {
   return g;
 }
 export function cache() {
-  const g = new THREE.Group(), m = glow('#7dffb0', 1.2, { transparent: true, opacity: 0.9 });
+  const g = new THREE.Group(), m = glow('#7dffb0', 1.2);
   for (let i = 0; i < 5; i++) { const c = mesh(new THREE.OctahedronGeometry(0.35 + (i % 2) * 0.2, 0), m, Math.cos(i * 1.3) * 0.5, 0.4 + (i % 3) * 0.2, Math.sin(i * 1.3) * 0.5); c.scale.y = 2; c.rotation.z = (i - 2) * 0.25; g.add(c); }
   g.add(mesh(new THREE.DodecahedronGeometry(0.7, 0), mat(BASALT2), 0, 0.2, 0));
   return g;
