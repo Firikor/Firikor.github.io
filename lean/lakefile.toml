@@ -1,0 +1,5 @@
+name = "elysium"
+defaultTargets = ["Elysium"]
+
+[[lean_lib]]
+name = "Elysium"

@@ -605,7 +605,8 @@
       }));
   }
   /* ───────────── spell forge: describe it, then the physics decides ───────────── */
-  var forgeDraft = null;
+  var forgeDraft = null, PROOFS = {};
+  fetch((CFG.home || '/') + 'assets/data/proofs.json?t=' + Math.floor(Date.now() / 600000)).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { PROOFS = j || {}; }).catch(function () {});
   function fnum(x) { if (x == null || !isFinite(x)) return ''; var a = Math.abs(x); return a !== 0 && (a < 1e-3 || a >= 1e7) ? x.toExponential(3).replace(/\.?0+e/, 'e') : String(+x.toPrecision(4)); }
   function forgeView() {
     var k = SYS.kit(me), slots = SYS.slots(me), mine = SYS.schoolsOf(me), owner = isOwner(me.alias);
@@ -659,10 +660,10 @@
         h('label', null, 'Name', name), h('label', null, 'The spell', text),
         h('div', { class: 'row' }, h('button', { class: 'btn', onclick: read }, 'Read my description'), h('span', { class: 'note' }, CFG.ai ? 'read by a model, checked by physics' : 'read by the rules, checked by physics')),
         recBox, verdict),
-      k.forged.length ? h('section', { class: 'card' }, h('h3', null, 'Bound spells'), h('ul', { class: 'skl' }, k.forged.map(function (f, i) {
-        var mm = f.recipe && PHYS.MECH[f.recipe.mech];
+      k.forged.length ? h('section', { class: 'card' }, h('h3', null, 'Bound spells'), h('p', { class: 'note' }, 'Each bound spell is also proved lawful in Lean, a proof checker, within a couple of hours: energy within your soul’s cast, slower than light, above absolute zero, within reach.'), h('ul', { class: 'skl' }, k.forged.map(function (f, i) {
+        var mm = f.recipe && PHYS.MECH[f.recipe.mech], lf = PHYS.leanForm(f), pr = lf && PROOFS[lf.key];
         return h('li', { style: { '--c': (SCH[f.school] || {}).c } }, h('div', { class: 'skn' }, h('b', null, f.name), h('small', null, f.text)),
-          h('div', { class: 'skx' }, chip(mm ? mm.name : (f.form || {}).effect || 'spell'), f.joules != null ? chip(PHYS.fmtJ(f.joules)) : null, f.p ? chip('power ' + f.p) : null, chip(f.soul ? Math.round(f.soul * 100) + '% life' : f.mp + ' mp')),
+          h('div', { class: 'skx' }, lf ? h('span', { class: 'chip ' + (pr ? (pr.ok ? 'ok' : 'st warn') : ''), title: lf.statement }, pr ? (pr.ok ? '✓ proved in Lean' : '✗ Lean refused') : 'awaiting proof') : null, chip(mm ? mm.name : (f.form || {}).effect || 'spell'), f.joules != null ? chip(PHYS.fmtJ(f.joules)) : null, f.p ? chip('power ' + f.p) : null, chip(f.soul ? Math.round(f.soul * 100) + '% life' : f.mp + ' mp')),
           h('button', { class: 'mini del', onclick: async function (e) { if (!confirmStep(e.currentTarget)) return; if (await act('unbind', { i: i })) show('magic'); } }, 'unbind'));
       }))) : null);
   }

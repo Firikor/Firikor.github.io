@@ -47,10 +47,13 @@
   var PCAP = [16, 25, 34, 45, 60];
 
   /* what a soul can convert in one cast: grows with level, and with mastery of the school */
+  /* the same whole-number budget the Lean laws use: 20 000 · L^1.5 · (1 + m/2000) joules, rounded down */
+  function isqrt(n) { if (n === 0) return 0; var x = n; for (var i = 0; i < 100; i++) { var y = Math.floor((x + Math.floor(n / x)) / 2); if (y < x) x = y; else break; } return x; }
+  function budgetJ(L, m) { return Math.floor(Math.floor(20000 * L * isqrt(L * 1000000) / 1000) * (2000 + m) / 2000); }
   function budget(c, school) {
     if (isOwner(c)) return Infinity;
-    var L = Math.max(1, c.level || 1), m = ((c.masteries || {})[school] || 0);
-    return 20000 * Math.pow(L, 1.5) * (1 + m / 2000);
+    var L = Math.max(1, c.level || 1), m = Math.max(0, Math.floor((c.masteries || {})[school] || 0));
+    return budgetJ(L, m);
   }
   function reach(c) { return isOwner(c) ? Infinity : 8 + 2 * Math.max(1, c.level || 1); }
   function isOwner(c) { return !!c && String(c.alias || '').toLowerCase() === 'i de bez'; }
@@ -253,5 +256,18 @@
     return s;
   }
 
-  root.ELY_PHYS = { C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, defaults: defaults, parse: parse, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ };
+  /* the recipe in Lean's exact whole-number units, each quantity rounded up, and the statement to prove */
+  var LEAN_UNITS = { mass: 1e21, dT: 1e3, speed: 1e6, force: 1e3, travel: 1e6, power: 1e3, duration: 1e6, share: 10, soul: 10, absorb: 1e3, distance: 1e3 };
+  var LEAN_NAME = { duration: 'time', distance: 'dist' };
+  function up(x, k) { if (!(x > 0)) return '0'; var v = x * k, r = Math.round(v); if (Math.abs(v - r) > 1e-9 * Math.max(1, v)) r = Math.ceil(v); return r < 9e15 ? String(r) : BigInt(r).toString(); }
+  function leanForm(spell) {
+    var r = spell && spell.recipe, at = spell && spell.at; if (!r || !at || !M[r.mech]) return null;
+    var f = ['mech := .' + r.mech];
+    M[r.mech].fields.concat(M[r.mech].self ? [] : ['distance']).forEach(function (k) { if (r[k] != null) f.push((LEAN_NAME[k] || k) + ' := ' + up(+r[k], LEAN_UNITS[k])); });
+    var stmt = 'Laws { ' + f.join(', ') + ' } ' + Math.max(1, at.L | 0) + ' ' + Math.max(0, at.m | 0);
+    var h = 2166136261; for (var i = 0; i < stmt.length; i++) { h ^= stmt.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return { key: (h >>> 0).toString(36), statement: stmt };
+  }
+
+  root.ELY_PHYS = { C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, defaults: defaults, parse: parse, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
 })(typeof window !== 'undefined' ? window : globalThis);

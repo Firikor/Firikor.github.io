@@ -353,6 +353,7 @@
         if (!chk.ok) fail(chk.why[0]);
         if (k.forged.length >= SYS.slots(c)) fail('No free slot: master a tree to its fourth node for another.');
         var spell = PHYS.toSpell(String(a.name || '').trim() || 'Unnamed', a.text, chk);
+        spell.at = { L: c.level, m: Math.floor((c.masteries || {})[chk.school] || 0) }; // the soul that bound it, for the Lean proof
         k.forged.push(spell); res = { spell: spell }; break;
       }
       case 'unbind': {
