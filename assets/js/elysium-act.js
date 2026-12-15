@@ -22,6 +22,7 @@
 
   /* seconds you must wait between actions of a kind (the browser's own waits are a little longer) */
   var COOL = { hunt: 9, train: 5, lift: 4, explore: 6, spar: 5, duel: 5, storm: 3, forge: 3, smith: 1.5, judge: 2, engage: 1.5, scout: 2, discover: 0.8, learn: 2, did: 0.5 };
+  var COOL_EXT = root.ELY_ACT_COOL = root.ELY_ACT_COOL || {}; // cooldowns (s) for extension actions, set by their files
   var SCOUT_MS = 15 * 60e3, ENC_MS = 10 * 60e3;
   var GEO = function () { var g = root.ELY_GEO; if (!g) fail('The world has not loaded.'); return g; };
   var LOSS_REST = 30;
@@ -532,7 +533,13 @@
         if (!owner) c.manicules -= rc; ir.wear = 0; res.paid = owner ? 0 : rc; break;
       }
       case 'titles': refreshTitles(c, ctx.roster); res = { titles: k.titles }; break;
-      default: fail('Unknown action.');
+      default: {
+        // actions added by other engine files (elysium-trade.js, elysium-dig.js, …): EXT[name](c, k, a, ctx, tools) returns res
+        var ext = root.ELY_ACT_EXT && root.ELY_ACT_EXT[action];
+        if (!ext) fail('Unknown action.');
+        if (COOL_EXT[action]) cool(c, action, now, COOL_EXT[action] * 1000);
+        res = ext(c, k, a, ctx, { fail: fail, now: now, rnd: rnd, owner: owner, SYS: SYS, D: D, isOwner: isOwner, GEO: GEO }) || {};
+      }
     }
     if (ctx.roster && action !== 'titles') refreshTitles(c, ctx.roster);
     guard(c);
