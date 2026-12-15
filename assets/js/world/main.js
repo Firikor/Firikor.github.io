@@ -991,7 +991,7 @@ export function createWorld(opt) {
     markKnown(id) { known.add(id); },
     get encounter() { return enc; },
     finishEncounter: finish,
-    dispose() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('keydown', kd); removeEventListener('keyup', ku); renderer.dispose(); canvas.remove(); }
+    dispose() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('keydown', kd); removeEventListener('keyup', ku); scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); if (composer) composer.dispose && composer.dispose(); renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) {} canvas.remove(); }
   };
 }
 
