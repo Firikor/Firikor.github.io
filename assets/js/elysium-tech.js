@@ -135,6 +135,7 @@
     return Object.keys(t.needs || {}).map(function (id) { return { id: id, name: BY[id] ? BY[id].name : id, lv: t.needs[id], have: lvOf(c, id) }; });
   }
   function needsMet(c, t) { return needsList(c, t).every(function (n) { return n.have >= n.lv; }); }
+  function aSchool(s) { return (/^[AEIOU]/.test(s) ? 'an ' : 'a ') + s; }
   function teacherName(id) { var t = D.teachers && D.teachers[id]; return t ? t.name : id; }
 
   /* ───── the energy of one technique, from the character ───── */
@@ -146,7 +147,7 @@
     if (t.body === 'punch') {
       var m = 0.6 * (M / 70) * (1 + Math.min(1, (lv - 1) / 40)); // the hips and shoulder join in as the punch is mastered
       var v = 10.5 * Math.pow(Math.max(1, st.str) / 13, 0.4);
-      out.Eb = 0.5 * m * v * v; out.m = r1(m * 100) / 100; out.v = r1(v);
+      out.Eb = 0.5 * m * v * v; out.m = Math.round(m * 100) / 100; out.v = r1(v);
       out.facts.push('Fist ' + out.m + ' kg at ' + out.v + ' m/s: ½mv² = ' + fmtJ(out.Eb));
     } else if (t.body === 'guard') {
       var F = 20 * st.str * (H / 1.76), d = Math.min(0.4, 0.15 + 0.005 * (lv - 1));
@@ -165,7 +166,7 @@
         case 'haste': var dv = Math.min(30, Math.sqrt(2 * Es / M)); Es = 0.5 * M * dv * dv; out.dv = r1(dv);
           if (t.jump) { out.h = r1(dv * dv / (2 * G)); out.facts.push('Pushes ' + M + ' kg off the ground at ' + out.dv + ' m/s: ' + out.h + ' m higher'); }
           else out.facts.push('Impulse √(2E/m): ' + M + ' kg gains ' + out.dv + ' m/s'); break;
-        case 'launch': var ms = Math.min(5, 0.2 + 0.02 * (lv - 1)), vs = Math.min(1000, Math.sqrt(2 * Es / ms)); Es = 0.5 * ms * vs * vs; out.m = r1(ms * 100) / 100; out.v = Math.round(vs);
+        case 'launch': var ms = Math.min(5, 0.2 + 0.02 * (lv - 1)), vs = Math.min(1000, Math.sqrt(2 * Es / ms)); Es = 0.5 * ms * vs * vs; out.m = Math.round(ms * 100) / 100; out.v = Math.round(vs);
           out.facts.push('A ' + out.m + ' kg stone at ' + out.v + ' m/s'); break;
         case 'press': out.F = Math.round(Es / 0.1); out.facts.push(Math.round(out.F) + ' N pressed over 10 cm'); break;
         case 'heat': if (t.id === 'melt') { out.m = Es / (3500 * 1200); out.facts.push(Math.round(out.m * 1e4) / 10 + ' g taken 1200 K past melting'); }
@@ -252,7 +253,7 @@
     var t = BY[id];
     if (!t) return { ok: false, why: 'There is no such technique.' };
     if (knows(c, id)) return { ok: false, why: 'You already know ' + t.name + '.' };
-    if (!schoolOk(c, t)) return { ok: false, why: t.name + ' is a ' + t.school + ' technique; your soul converts ' + mine(c).join(' and ') + '.' };
+    if (!schoolOk(c, t)) return { ok: false, why: t.name + ' is ' + aSchool(t.school) + ' technique; your soul converts ' + mine(c).join(' and ') + '.' };
     var miss = needsList(c, t).filter(function (n) { return n.have < n.lv; });
     if (miss.length) return { ok: false, why: t.name + ' needs ' + missText(miss) + '.', need: miss };
     return { ok: true, why: '' };
@@ -322,7 +323,8 @@
     var id = techFor(c, recipe), t = BY[id];
     if (!t) return { ok: false, tech: null, need: [], why: 'No technique does that.' };
     if (isOwner(c)) return { ok: true, tech: id, need: [], why: '', learn: false };
-    if (!schoolOk(c, t)) return { ok: false, tech: id, need: [], why: t.name + ' is a ' + t.school + ' technique; your soul converts ' + mine(c).join(' and ') + '.' };
+    if (!schoolOk(c, t)) return { ok: false, tech: id, need: needsList(c, t).filter(function (n) { return n.have < n.lv; }), school: t.school,
+      why: t.name + ' is ' + aSchool(t.school) + ' technique; your soul converts ' + mine(c).join(' and ') + '.' };
     var B = budget(c, t.school || c.affinity), E = recipe.mech === 'pact' ? 0 : energyOf(c, recipe, B);
     var need = [], known_ = knows(c, id), inReach = known_ || needsMet(c, t);
     if (!known_) needsList(c, t).forEach(function (n) { if (n.have < n.lv) need.push(n); });
@@ -332,7 +334,7 @@
     if ((t.tier === 'thrown' || t.tier === 'reach') && dist > TOUCH) lv = Math.max(lv, Math.ceil(dist / 2));
     if (recipe.shape === 'wave' && t.tier !== 'field' && t.tier !== 'self' && t.tier !== 'touch') lv = Math.max(lv, WAVE_MIN);
     var have = known_ ? lvOf(c, id) : inReach ? 1 : 0;
-    if (have < lv) need.push({ id: id, name: t.name, lv: lv, have: known_ ? have : 0 });
+    if (inReach && have < lv) need.push({ id: id, name: t.name, lv: lv, have: known_ ? have : 0 }); // its own level counts once its needs are met
     var ok = !need.length;
     return { ok: ok, tech: id, need: need, E: E, budget: B, lv: lv, learn: ok && !known_,
       why: ok ? '' : 'Needs ' + missText(need) + '.' };

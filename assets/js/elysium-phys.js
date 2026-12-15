@@ -108,7 +108,7 @@
   var MECH_WORDS = [
     ['annihilate', /antimatter|annihil|positron|erase/], ['toxin', /poison|venom|toxin|toxic|nerve/], ['react', /acid|corrod|rust|dissolv|melt (their|its) armou?r|reaction|explo/],
     ['cool', /ice|frost|freez|cold|chill|snow|absolute zero/], ['heat', /fire|flame|heat|burn|ember|blaze|lava|magma|plasma|scald|steam/],
-    ['current', /lightning|electric|shock|spark|thunder|current|volt/], ['light', /light|laser|beam of light|flash|blind|glare|sun/],
+    ['current', /lightning|electric|shock|spark|thunder|current|volt/], ['light', /light|laser|beam of light|flash|blind|glare|sun|invisib|unseen|vanish/],
     ['heal', /heal|mend|regrow|restor|close (my|the) wound/], ['regen', /regenerat|over time|slowly (heal|mend)/],
     ['drain', /drain|siphon|steal (their )?mana|leech/], ['disrupt', /disrupt|silence|daze|stun|scramble|confus|mind/],
     ['ward', /shield|ward|barrier|protect|brace/], ['haste', /speed (me|myself) up|haste|quicken|make me (fast|quick)/],
