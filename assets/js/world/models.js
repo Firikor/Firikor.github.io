@@ -428,4 +428,23 @@ export function bonsai() {
   [[0.9, 3.4, 0, 1.3], [-0.4, 3.9, 0.3, 1.0], [0.4, 4.4, -0.3, 0.8]].forEach((c) => { const m = mesh(new THREE.SphereGeometry(c[3], 7, 5), mat('#1f3a2a'), c[0], c[1], c[2]); m.scale.y = 0.45; g.add(m); });
   return g;
 }
+/* Pell the trader's market stall: a counter of goods under a striped awning. The front (+z) faces his customers. */
+export function stall() {
+  const g = new THREE.Group(), wood = mat('#4a3426'), dark = mat('#2a1c14');
+  g.add(mesh(box(3.6, 0.95, 0.9), wood, 0, 0.475, 0));                       // the counter
+  g.add(mesh(box(3.8, 0.08, 1.05), dark, 0, 0.99, 0.02));                     // its top
+  g.add(mesh(box(3.4, 0.5, 0.04), mat(LACQUER), 0, 0.55, 0.47));             // a red skirt on the front
+  for (const [x, z, h] of [[-1.8, 0.5, 2.5], [1.8, 0.5, 2.5], [-1.8, -1.9, 3.1], [1.8, -1.9, 3.1]]) g.add(mesh(cyl(0.06, 0.07, h, 6), dark, x, h / 2, z));
+  const stripe = [mat('#8a2330'), mat('#e9d3a8')];                            // the awning, sloping down to the front
+  for (let i = 0; i < 7; i++) { const a = mesh(box(0.56, 0.05, 2.7), stripe[i % 2], -1.68 + i * 0.56, 2.8, -0.7); a.rotation.x = -0.22; g.add(a); }
+  for (let i = 0; i < 7; i++) g.add(mesh(new THREE.ConeGeometry(0.28, 0.3, 3), stripe[i % 2], -1.68 + i * 0.56, 2.38, 0.66));
+  // goods: ingots, a crate, turnips, a jar of fog and a boot
+  [['#c3cad6', -1.3], ['#6d6c74', -1.0], ['#b5874a', -0.7]].forEach(([c, x]) => { for (let k = 0; k < 3; k++) g.add(mesh(box(0.26, 0.08, 0.12), mat(c, { metalness: 0.7, roughness: 0.35 }), x, 1.07 + k * 0.08, 0.15 - (k % 2) * 0.05)); });
+  g.add(mesh(box(0.5, 0.36, 0.42), mat('#6b4a2b'), 0.1, 1.21, -0.05));
+  for (let k = 0; k < 4; k++) g.add(mesh(sph(0.09, 6, 5), mat('#d9c7e6'), 0.6 + (k % 2) * 0.17, 1.11 + Math.floor(k / 2) * 0.1, 0.12 - (k % 2) * 0.12));
+  g.add(mesh(cyl(0.12, 0.12, 0.3, 10), mat('#cfe3ea', { transparent: true, opacity: 0.55, roughness: 0.1 }), 1.15, 1.18, 0.05));
+  g.add(mesh(box(0.14, 0.3, 0.12), mat('#3b2a1c'), 1.45, 1.18, -0.1)); g.add(mesh(box(0.14, 0.1, 0.3), mat('#3b2a1c'), 1.45, 1.08, 0.0));
+  g.add(mesh(box(0.42, 0.5, 0.05), glow(PAPER, 0.9), 1.8, 2.05, 0.52));       // a lit paper sign on the post
+  return g;
+}
 export const COLOURS = { BASALT, BASALT2, LACQUER, GOLD, ROOF, PAPER };
