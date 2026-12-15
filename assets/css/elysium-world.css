@@ -201,3 +201,15 @@ html.flying .gate { background: linear-gradient(180deg, rgba(20, 16, 36, .78), r
 .h-compass .cm.obj { color: #ffd98a; font-size: 13px; letter-spacing: .08em; top: 4px; white-space: nowrap; font-weight: 600; }
 .h-compass .cm.obj.edge { transform: none; -webkit-mask-image: none; }
 .h-compass:has(.cm.obj.edge) { -webkit-mask-image: none; mask-image: none; }
+/* techniques */
+.tq-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.tq { padding: 10px 12px; border: 1px solid var(--hair); background: rgba(255, 255, 255, .02); }
+.tq.locked { opacity: .62; } .tq.reach { border-color: rgba(233, 182, 92, .5); }
+.tq-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.tq-h b { font-family: var(--disp); font-size: 19px; font-weight: 600; color: var(--bone); }
+.chip.reach { color: var(--gold2); border-color: var(--gold2); }
+.tq-bar { position: relative; height: 6px; background: rgba(0, 0, 0, .5); margin: 6px 0 2px; } .tq-bar i { display: block; height: 100%; background: linear-gradient(90deg, #8a6a2a, var(--gold2)); }
+.tq-bar small { position: absolute; right: 0; top: 8px; font-size: 11px; color: var(--mute); }
+.tq-needs { font-size: 13px; color: var(--mute); margin: 6px 0 0; } .tq-needs span { margin-right: 8px; } .tq-needs .met { color: var(--jade); } .tq-needs .unmet { color: #ffb3a8; }
+.tq-how { font-size: 12.5px; color: var(--mute); font-style: italic; margin: 4px 0 0; }
+.h-tut .tq-prog { color: var(--gold2); font-size: 13px; margin: 4px 0 2px; }

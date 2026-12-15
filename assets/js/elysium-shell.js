@@ -169,7 +169,7 @@
     if (Math.hypot(s.x - scoutAt.x, s.z - scoutAt.z) > 200 || Date.now() - scoutAt.t > 5 * 60e3) scout(s.zone);
   }, 4000);
   var hooks = {
-    hud: updateHud,
+    hud: function (s) { updateHud(s); doingTick(s); tutorial.tick(s); },
     float: floatAt,
     toast: function (t) { toast(t); },
     prompt: function (p) { H.prompt.hidden = !p; if (p) H.prompt.innerHTML = '<kbd>' + (phone ? 'Use' : 'E') + '</kbd> ' + esc(p); if (H.use) H.use.disabled = !p; },
@@ -204,7 +204,7 @@
       setTimeout(function () { if (W) W.respawn(); }, 3500);
     },
     impact: function (o) { if (o.dmg > 0) toast('Impact at ' + o.v.toFixed(1) + ' m/s: ' + fmtJ(o.J) + ' of kinetic energy, ' + o.dmg + ' of it in your bones.'); },
-    did: function (what) { tutorial.did(what); },
+    did: function (what) { worldDid(what); },
     discover: async function (p) {
       var r = await call('discover', { id: p.id }, p.kind === 'well' && !p.manual);
       if (!r) return;
@@ -240,12 +240,81 @@
       h('div', { class: 'd-opts' }, (opts || [['Leave', closeDialog]]).map(function (o) { return h('button', { class: 'btn' + (o[2] ? ' ' + o[2] : ''), onclick: o[1] }, o[0]); }))]));
   }
   function closeDialog() { H.dialog.hidden = true; if (!panel || panel.hidden) W && W.pause(false); }
+  /* ───────────── techniques: learnt one at a time, by doing, from a teacher, or by discovering them ───────────── */
+  var DOING = { 'block-hit': 'block blows', 'block-punch': 'punch straight out of a block', 'dodge-hit': 'dodge out of blows', 'fire-touch': 'hold your hand to fire', 'gap-jump': 'leap a gap at a run',
+    'high-jump': 'jump as high as you can', 'light-stand': 'stand still in strong light', 'rest-hurt': 'rest while you are hurt', 'sprint-punch': 'punch at a full sprint', 'stone-throw': 'throw stones',
+    'touch-matter': 'touch many different materials', 'well-stand': 'stand still at a well' };
+  function teacherOf(who) { return /^monk:/.test(who) ? 'dojo' : who; }
+  function teachable(who) {
+    var T = window.ELY_TECH; if (!T || isOwner()) return [];
+    var tid = teacherOf(who), mine = SYS.schoolsOf(me());
+    return T.tree(me()).filter(function (t) { return t.teacher === tid && t.state !== 'known' && (!t.school || mine.indexOf(t.school) >= 0); });
+  }
+  function teachOpts(who) {
+    return teachable(who).map(function (t) {
+      if (t.state === 'reach') return ['Learn ' + t.name, async function () { var r = await call('learn', { id: t.id, npc: teacherOf(who) }); closeDialog(); if (r) { banner('Learnt: ' + t.name, t.what || '', 'win'); tutorial.did('learn:' + t.id); refreshBar(); } }];
+      return ['Learn ' + t.name + ' (needs ' + t.needs.filter(function (n) { return n.have < n.lv; }).map(function (n) { return n.name + ' ' + n.lv; }).join(', ') + ')', function () { toast('Not yet: ' + t.needs.filter(function (n) { return n.have < n.lv; }).map(function (n) { return n.name + ' ' + n.lv + ' (yours ' + n.have + ')'; }).join(', ') + '.'); }, 'ghost'];
+    });
+  }
+  function refreshBar() { if (W && W.setMe) W.setMe(me()); }
+  function techView() {
+    var T = window.ELY_TECH, c = me(), mine = SYS.schoolsOf(c), list = T.tree(c);
+    var groups = [['The body', function (t) { return !t.school && t.kind !== 'sense' && t.id !== 'mana-shield'; }], ['Mana', function (t) { return !t.school && (t.kind === 'sense' || t.id === 'mana-shield'); }]]
+      .concat(mine.map(function (sc) { return [sc, function (t) { return t.school === sc; }]; }));
+    var a = T.attempts(c, Date.now());
+    function row(t) {
+      var miss = t.needs.filter(function (n) { return n.have < n.lv; });
+      var how = t.state === 'known' ? null : [t.teacherName ? 'from ' + t.teacherName : null, t.doing ? 'by doing: ' + (DOING[t.doing.what] || t.doing.what.replace(/-/g, ' ')) : null, 'or try it in your own words'].filter(Boolean).join(' · ');
+      return h('li', { class: 'tq ' + t.state },
+        h('div', { class: 'tq-h' }, h('b', null, t.name), h('span', { class: 'chip' + (t.state === 'known' ? ' ok' : t.state === 'reach' ? ' reach' : '') }, t.state === 'known' ? 'mastery ' + t.lv : t.state === 'reach' ? 'within reach' : 'locked')),
+        t.what ? h('p', { class: 'note' }, t.what) : null,
+        t.state === 'known' ? h('div', { class: 'tq-bar' }, h('i', { style: { width: Math.min(100, 100 * (1 - t.need / Math.max(1, t.need + t.xp))) + '%' } }), h('small', null, t.need + ' to mastery ' + (t.lv + 1))) : null,
+        t.state !== 'known' && t.needs.length ? h('p', { class: 'tq-needs' }, 'needs ', t.needs.map(function (n) { return h('span', { class: n.have >= n.lv ? 'met' : 'unmet' }, n.name + ' ' + n.lv + (n.have >= n.lv ? '' : ' (yours ' + n.have + ')')); })) : null,
+        how ? h('p', { class: 'tq-how' }, how) : null);
+    }
+    return h('div', { class: 'stack' },
+      h('section', { class: 'card' }, h('h3', null, 'Techniques'), h('p', { class: 'note' }, 'Every technique is a physical action you hone. You learn them one at a time: by doing, from a teacher, or by trying something in your own words. Use makes them stronger.'),
+        h('p', { class: 'note' }, 'Attempts today: ' + a.left + ' of ' + a.max + (a.left ? '' : ' · the next comes in ' + Math.ceil((a.nextAt - Date.now()) / 60000) + ' min') + '. Press F to try something.')),
+      groups.map(function (g) { var items = list.filter(g[1]); if (!items.length) return null; items.sort(function (x, y) { var o = { known: 0, reach: 1, locked: 2 }; return o[x.state] - o[y.state]; });
+        return h('section', { class: 'card' }, h('h3', null, g[0]), h('ul', { class: 'tq-list' }, items.map(row))); }));
+  }
+  // what the world reports, turned into the "by doing" events the server checks
+  var doingCount = {}, wellT = 0, lightT = 0;
+  function reportDoing(ev) {
+    var T = window.ELY_TECH; if (!T || isOwner()) return;
+    var info = T.events()[ev]; if (!info) return;
+    var c = me(), lists = T.doingFor(c, ev).filter(function (t) { return T.stateOf ? T.stateOf(c, t.id) === 'reach' : true; });
+    if (!lists.length) return;
+    doingCount[ev] = (doingCount[ev] || 0) + 1;
+    if (doingCount[ev] >= (info.count || 1)) { doingCount[ev] = 0; call('did', { event: ev, n: info.count || 1 }, true).then(function (r) { if (r && r.learnt) { banner('Learnt by doing: ' + (T.BY[r.learnt] || {}).name, (T.BY[r.learnt] || {}).what || '', 'win'); tutorial.did('learn:' + r.learnt); refreshBar(); } }); }
+  }
+  function worldDid(what) {
+    tutorial.did(what);
+    var m = { dodged: 'dodge-hit', blocked: 'block-hit' }[what]; if (m) reportDoing(m);
+    if (what === 'hit:punch' && lastHud && lastHud.v > 6) reportDoing('sprint-punch');
+    if (DOING[what]) reportDoing(what);
+  }
+  var lastHud = null;
+  function doingTick(s) {
+    lastHud = s;
+    var still = s.v < 0.3, nearWell = GEO.allPlaces().some(function (p) { return p.kind === 'well' && Math.hypot(p.x - s.x, p.z - s.z) < 5; });
+    wellT = still && nearWell ? wellT + 0.1 : 0; if (wellT > 20) { wellT = 0; reportDoing('well-stand'); }
+    if (still && s.hp < s.maxHp * 0.6) { lightT += 0.1; if (lightT > 10) { lightT = 0; reportDoing('rest-hurt'); } } else lightT = 0;
+  }
   function talk(who) {
+    var tq = teachable(who).filter(function (t) { return t.state === 'reach'; });
+    if (tq.length && who !== 'guide' && !/^monk:/.test(who)) {
+      var nm = { librarian: 'Archivist', spellwright: 'Spellwright Oru', smith: 'Smith Ogan' }[who] || 'Teacher';
+      return showDialog(nm, ['You are ready for this. I will show you once; after that it is yours to hone.'], teachOpts(who).concat([['Something else', function () { closeDialog(); talkPlain(who); }, 'ghost'], ['Leave', closeDialog, 'ghost']]));
+    }
+    talkPlain(who);
+  }
+  function talkPlain(who) {
     var k = SYS.kit(me()), owner = isOwner();
     if (who === 'guide') {
       tutorial.did('guide');
       var step = tutorial.step();
-      showDialog('Brother Ilo', [tutorial.line(step)], [['Thank you', closeDialog], k.tut < 8 ? ['Skip the novice’s path', function () { tutorial.skip(); closeDialog(); }, 'ghost'] : null].filter(Boolean));
+      showDialog('Brother Ilo', [tutorial.line(step)], teachOpts('guide').concat([['Thank you', closeDialog], !tutorial.done() ? ['Skip the novice’s path', function () { tutorial.skip(); closeDialog(); }, 'ghost'] : null]).filter(Boolean));
     } else if (who === 'strategist') {
       if (k.style || owner) showDialog('Strategist Veyl', ['Your habits are yours now. Open your status and shape them under Style: when you stop acting in a fight, they act for you.'], [['Open Style', function () { closeDialog(); openStatus('style'); }], ['Leave', closeDialog, 'ghost']]);
       else if ((k.sparWins || 0) >= 1) showDialog('Strategist Veyl', ['You won a bout. Then you are ready to fight with intent, even when your hands are busy.'], [['Learn', async function () { var r = await call('learnStyle'); closeDialog(); if (r) { banner('Style learned', 'your habits now act when you do not'); openStatus('style'); } }], ['Not yet', closeDialog, 'ghost']]);
@@ -270,7 +339,7 @@
     } else if (who === 'dojo' || /^monk:/.test(who)) {
       var i = /^monk:/.test(who) ? +who.split(':')[1] : 0, m = D.monks[i];
       if (owner) return showDialog(m.alias, ['No monk will spar with a god.']);
-      showDialog(m.alias, ['A bout, then. I fight at your level. Roll away when I gather myself; break my focus if you can.'], [['Spar', function () { closeDialog(); sparMonk(i); }], ['Not now', closeDialog, 'ghost']]);
+      showDialog(m.alias, ['A bout, then. I fight at your level. Dodge when I gather myself; break my focus if you can.'], [['Spar', function () { closeDialog(); sparMonk(i); }]].concat(teachOpts('monk:' + i), [['Not now', closeDialog, 'ghost']]));
     }
   }
   function openAzarius() {
@@ -281,7 +350,7 @@
   }
   function sparMonk(i) {
     var src = window.ELY_ACT.monkAt(D.monks[i], me());
-    var e = W.spawnFoe(src, 'spar', { kind: 'spar', monk: i }); W.engageFoe(e);
+    var e = W.spawnFoe(src, 'spar', { kind: 'spar', monk: i }); W.engageFoe(e); tutorial.did('spar');
     var t = setInterval(function () { if (!W.encounter) { clearInterval(t); setTimeout(function () { W.removeFoe(e); }, 3000); } }, 500);
   }
   function stormFight() {
@@ -421,12 +490,14 @@
     tutorial.did('status');
     var k = SYS.kit(me()), owner = isOwner();
     var lockStyle = !k.style && !owner ? 'A strategist must teach you first (Adventurers’ Guild)' : '';
-    var tabs = [['self', 'Self'], ['skills', 'Skills'], ['gear', 'Gear'], ['magic', 'Magic'], ['forge', 'Forge'], ['style', 'Style', lockStyle], ['look', 'Look'], ['codex', 'Codex'], ['settings', 'Settings']]
-      .filter(function (t) { return !owner || ['magic', 'forge', 'style', 'skills'].indexOf(t[0]) < 0; })
+    var TT = window.ELY_TECH;
+    var tabs = [['self', 'Self'], TT ? ['tech', 'Techniques'] : ['skills', 'Skills'], ['gear', 'Gear'], TT ? null : ['magic', 'Magic'], ['forge', TT ? 'Spells' : 'Forge'], ['style', 'Style', lockStyle], ['look', 'Look'], ['codex', 'Codex'], ['settings', 'Settings']]
+      .filter(function (t) { return t && (!owner || ['magic', 'forge', 'style', 'skills', 'tech'].indexOf(t[0]) < 0); })
       .map(function (t) { t[3] = function () { openStatus(t[0], craftOk); }; return t; });
     var v = statusCur, body;
     if (v === 'self') body = h('div', { class: 'stack' }, bodyCard(), X.views.overview());
     else if (v === 'skills') body = X.views.skillsView();
+    else if (v === 'tech') body = techView();
     else if (v === 'gear') body = gearView(false);
     else if (v === 'magic') body = X.views.treesView();
     else if (v === 'forge') body = X.views.forgeView();
@@ -721,33 +792,82 @@
     hud.classList.add('touch');
   }
 
-  /* ───────────── the novice's path ───────────── */
+  /* ───────────── the novice's path ─────────────
+     One thing at a time, learnt by doing, with Brother Ilo walking you to each place. The step you are on is lit:
+     the lanterns on the way ahead burn, and the compass points at it. */
   var tutorial = (function () {
-    var STEPS = [
-      { id: 'guide', title: 'Find Brother Ilo', text: phone ? 'Walk with your left thumb to the monk in red, then press Use.' : 'Walk (W A S D) to the monk in red, then press E to talk.', line: 'You fell a long way. Most do not wake. Walk with me: first, know your own body.' },
-      { id: 'status', title: 'Know your body', text: phone ? 'Open ✦ Status. Your mass, your energy, your mana: everything you do is measured.' : 'Press C. Your mass, your energy, your mana: everything you do is measured.', line: 'Open your status and look at what you are made of. Every spell is checked against it.' },
-      { id: 'jump', title: 'Feel the ground', text: phone ? 'Press Jump. Watch your potential energy rise and fall.' : 'Press Space to jump. Watch PE rise and fall at the bottom of the screen.', line: 'Jump. The planet pulls at 9.81 metres per second, every second. Fall too far and it will break you.' },
-      { id: 'lift', title: 'The lifting stones', text: phone ? 'Walk to the stones by the eastern wall and press Use.' : 'Walk to the stones by the eastern wall, press E, then time the ring.', line: 'Lift a stone. Fifty kilograms, then two hundred, then more. Your soul can add what your body cannot.' },
-      { id: 'train', title: 'The training ground', text: phone ? 'At the dummies south of the well, press Use, then cast (1–6) five times.' : 'At the dummies south of the well, press E, then cast (1–6) at them five times.', line: 'Casting is aiming energy. Practise on the dummies until your hands know it.' },
-      { id: 'improv', title: 'Speak a spell', text: phone ? 'Press ✧ Spell and describe any spell in your own words, then cast it at the dummy.' : 'Press F (or ✧ Spell) and describe any spell in your own words, then cast it at the dummy.', line: 'You are not limited to what you were born with. Say what your soul does to matter, and how much. The world will tell you if it is possible.' },
-      { id: 'spar', title: 'The Sparring Hall', text: phone ? 'Talk to a monk at the hall to the south-east. Press Roll when they gather power.' : 'Talk to a monk at the south-east hall. Q or right-click rolls you out of harm.', line: 'Now a monk who strikes back. When they gather themselves, roll away or break their focus.' },
-      { id: 'guild', title: 'The Adventurers’ Guild', text: phone ? 'Go to the gold-bannered hall to the north-east and press Use at its door.' : 'Go to the gold-bannered hall to the north-east and press E at its door.', line: 'The Guild is every adventurer’s hearth: who is here, what is wanted, who will duel. Its strategist teaches habits.' },
-      { id: 'hunt', title: 'Into the forest', text: phone ? 'Leave by the great stair to the east. Tap a beast to target it, then cast.' : 'Leave by the great stair to the east. Tab targets a beast; cast with 1–6.', line: 'The stair east leads down into the forest. The beasts there are real. So is the fall from the stair.' }
-    ];
+    var seen = {}, stepAt = -1, led = -1;
+    function T() { return window.ELY_TECH; }
     function k() { return SYS.kit(me()); }
+    function know(id) { var t = T(); return !!(t && t.known(me()).some(function (x) { return x.id === id; })); }
+    function lv(id) { var t = T(), r = t && t.known(me()).find(function (x) { return x.id === id; }); return r ? r.lv : 0; }
+    function schoolFirst() { // the easiest technique of your own soul that a teacher in the City shows
+      var t = T(); if (!t) return null; var mine = SYS.schoolsOf(me());
+      var l = t.tree(me()).filter(function (x) { return x.school && mine.indexOf(x.school) >= 0 && x.teacher; });
+      l.sort(function (a, b) { var s = function (x) { return x.needs.reduce(function (n, q) { return n + q.lv; }, 0); }; return s(a) - s(b); });
+      return l[0] || null;
+    }
+    var TEACH_PLACE = { guide: null, librarian: 'library', spellwright: 'library', smith: 'smithy', dojo: 'dojo' };
+    var TEACH_NPC = { guide: 'guide', librarian: 'librarian', spellwright: 'spellwright', smith: 'smith', dojo: 'monk0' };
+    var key = function (a, b) { return phone ? b : a; };
+    var STEPS = [
+      { id: 'ilo', title: 'Brother Ilo', text: function () { return key('Walk to the monk in red (W A S D) and press E.', 'Walk to the monk in red with your left thumb, then press Use.'); },
+        to: { npc: 'guide', label: 'Brother Ilo' }, done: function () { return seen['talk:guide']; },
+        line: 'You fell a long way. Most do not wake. You have nothing yet but your body. Come: first, your fists.' },
+      { id: 'punch', title: 'Your fists', lead: 'training', text: function () { return 'Follow Ilo to the training yard. Face a post and punch it ' + key('(1, or click it)', '(the first slot)') + ' until your Punch reaches mastery 2.'; },
+        to: { place: 'training', label: 'Training yard' }, progress: function () { return 'Punch mastery ' + lv('punch') + ' of 2'; }, done: function () { return lv('punch') >= 2; },
+        line: 'Every soul starts here: a fist, and the energy behind it. Strike the post. Then again. A body learns by doing.' },
+      { id: 'dodge', title: 'Get out of the way', text: function () { return 'Talk to Ilo: he will show you how to dodge. Then dodge ' + key('(Q)', '(Roll)') + ' twice.'; },
+        to: { npc: 'guide', label: 'Brother Ilo' }, progress: function () { return know('dodge') ? 'Dodges ' + Math.min(2, seen['use:dodge'] || 0) + ' of 2' : 'Talk to Ilo'; }, done: function () { return know('dodge') && (seen['use:dodge'] || 0) >= 2; },
+        line: 'Whatever you can take, you can also not be there for. Watch me, then do it.' },
+      { id: 'block', title: 'Take a blow well', text: function () { return 'Learn Block from Ilo, then use it once.'; },
+        to: { npc: 'guide', label: 'Brother Ilo' }, progress: function () { return know('block') ? 'Block ' + Math.min(1, seen['use:block'] || 0) + ' of 1' : 'Talk to Ilo'; }, done: function () { return know('block') && (seen['use:block'] || 0) >= 1; },
+        line: 'Now the other way: let the arms take it, over a longer distance. The same energy, spread out, does less harm.' },
+      { id: 'soul', title: function () { var f = schoolFirst(); return f ? f.name : 'Your soul'; },
+        text: function () { var f = schoolFirst(); if (!f) return 'Open Techniques ' + key('(C)', '(✦ Status)') + ' and see what your soul can learn first.'; if (f.state === 'known') return 'Use ' + f.name + ' three times.';
+          var miss = f.needs.filter(function (n) { return n.have < n.lv; }); if (miss.length) return 'Your soul is nearly ready for ' + f.name + '. First: ' + miss.map(function (n) { return n.name + ' ' + n.lv + ' (yours ' + n.have + ')'; }).join(', ') + '. Keep practising at the posts.';
+          return f.teacherName + ' teaches ' + f.name + '. Go to them and learn it, then use it three times.'; },
+        to: function () { var f = schoolFirst(); if (!f || f.state === 'known' || f.needs.some(function (n) { return n.have < n.lv; })) return { place: 'training', label: 'Training yard' }; var pl = TEACH_PLACE[f.teacher]; return f.teacher === 'guide' ? { npc: 'guide', label: 'Brother Ilo' } : { npc: TEACH_NPC[f.teacher], label: f.teacherName, place: pl }; },
+        progress: function () { var f = schoolFirst(); return f && f.state === 'known' ? f.name + ' ' + Math.min(3, seen['use:' + f.id] || 0) + ' of 3' : ''; },
+        done: function () { var f = schoolFirst(); return !f || (f.state === 'known' && (seen['use:' + f.id] || 0) >= 3); },
+        line: 'Your soul converts one kind of energy. The easiest thing it can do is change your own body, then what you touch. Start there.' },
+      { id: 'attempt', title: 'In your own words', text: function () { return 'Press ' + key('F', '✧ Spell') + ', describe something your soul might do, and try it. You get one attempt each game day (an hour), so think first.'; },
+        done: function () { return seen['attempt']; },
+        line: 'You may try anything. Most things you try now will fail: the world tells you what you are missing. That is how you learn what to hone.' },
+      { id: 'spar', title: 'The Sparring Hall', lead: 'dojo', text: function () { return 'Follow Ilo to the Sparring Hall (red banners). Talk to a monk and spar.'; },
+        to: { place: 'dojo', label: 'Sparring Hall' }, done: function () { return seen['spar']; },
+        line: 'A post does not hit back. The monks do, at your level. Dodge when they gather themselves.' },
+      { id: 'guild', title: 'The Adventurers’ Guild', lead: 'guild', text: function () { return 'Follow Ilo to the Guild (gold banners) and ' + key('press E', 'press Use') + ' at its door.'; },
+        to: { place: 'guild', label: 'Adventurers’ Guild' }, done: function () { return seen['guild']; },
+        line: 'Every adventurer’s hearth: who is here, what is wanted, who will duel.' },
+      { id: 'forest', title: 'Into the forest', lead: 'gate', text: function () { return 'Go down the great stair and follow the worn path. Defeat one beast.'; },
+        to: { place: 'gate', label: 'The great stair' }, done: function () { return seen['hunt']; },
+        line: 'East, down the great stair. The paths are worn by those who went before you. The beasts are real. So is the fall.' }
+    ];
+    var val = function (x) { return typeof x === 'function' ? x() : x; };
     function cur() { return Math.min(STEPS.length, k().tut || 0); }
+    function active() { return W && !isOwner() && !k().tutSkip && cur() < STEPS.length; }
     function show() {
       if (!H.tut) return;
-      var i = cur(); if (i >= STEPS.length || isOwner() || k().tutSkip) { H.tut.hidden = true; return; }
-      var s = STEPS[i];
+      if (!active()) { H.tut.hidden = true; W && W.setObjective(null); return; }
+      var i = cur(), s = STEPS[i];
+      if (stepAt !== i) { stepAt = i; enter(i); }
+      var pr = s.progress ? s.progress() : '';
       H.tut.hidden = false; H.tut.innerHTML = '';
-      H.tut.append(h('small', null, 'The novice’s path · ' + (i + 1) + ' of ' + STEPS.length), h('b', null, s.title), h('p', null, s.text),
+      H.tut.append(h('small', null, 'The novice’s path · ' + (i + 1) + ' of ' + STEPS.length), h('b', null, val(s.title)), h('p', null, val(s.text)), pr ? h('p', { class: 'tq-prog' }, pr) : null,
         h('button', { class: 'linkish', onclick: function () { skip(); } }, 'skip the path'));
+      var to = val(s.to); W.setObjective(to || null);
     }
-    async function advance() { var i = cur(); await call('prefs', { tut: i + 1 }, true); show(); if (cur() >= STEPS.length) banner('The novice’s path', 'You are on your own now. Elysium is yours to walk.', 'win'); }
-    function did(id) { var i = cur(); if (i < STEPS.length && STEPS[i].id === id && !isOwner()) advance(); }
+    function enter(i) { var s = STEPS[i]; if (s.lead && led !== i) { led = i; W.npcGoTo('guide', s.lead); } }
+    var busy = false;
+    async function advance() { if (busy) return; busy = true; var i = cur(); await call('prefs', { tut: i + 1 }, true); busy = false; show(); if (cur() >= STEPS.length) { banner('The novice’s path', 'You are on your own now. Elysium is yours to walk.', 'win'); W.setObjective(null); } }
+    function did(id) { seen[id] = (seen[id] || 0) + 1; if (id === 'guide') seen['talk:guide'] = 1; check(); }
+    var lastShow = 0;
+    function check() { if (!active()) return; var s = STEPS[cur()]; if (s.done()) advance(); else if (Date.now() - lastShow > 700) { lastShow = Date.now(); show(); } }
     async function skip() { await call('prefs', { tut: 99 }, true); show(); }
-    return { show: show, did: did, skip: skip, step: cur, line: function (i) { return (STEPS[Math.min(i, STEPS.length - 1)] || {}).line || 'Walk well.'; }, done: function () { return cur() >= STEPS.length; }, restart: async function () { /* the server only lets the path move forward */ toast('The path is walked once. Its lessons stay in Help.'); } };
+    return { show: show, did: did, skip: skip, step: cur, tick: function () { if (active() && Date.now() - lastShow > 1000) check(); },
+      line: function (i) { var s = STEPS[Math.min(i, STEPS.length - 1)]; return (s && s.line) || 'Walk well.'; }, done: function () { return cur() >= STEPS.length; },
+      restart: async function () { toast('The path is walked once. Its lessons stay in Help.'); } };
   })();
 
   // keys that work even while a panel or conversation holds the world still
