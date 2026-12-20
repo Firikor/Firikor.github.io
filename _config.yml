@@ -38,7 +38,7 @@ exclude:
   - README.md
   - supabase
   - POSTING.md
-  - PROFESSIONAL-CONTEXT.md
+  - SITE-CONTEXT.md
 
 defaults:
   - scope:
