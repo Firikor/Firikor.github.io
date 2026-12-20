@@ -228,15 +228,12 @@
     recipe = withTech(c, recipe, text, !a.recipe && !ctx.judged);
     if (!PHYS.MECH[recipe.mech]) fail('Pick what your soul does.');
     var was = boundAs(c, recipe); if (was) fail('You already bound that: ' + was + '. Cast it from your hand.');
-    var at = T.attempts(c, now);
-    if (at.left < 1) fail('No attempts left this game day (' + at.max + ' a day at your level). The next comes in ' + Math.ceil((at.nextAt - now) / 60000) + ' min.');
     var ck = PHYS.check(c, recipe, text), rq = T.required(c, recipe);
-    var match = rq.tech && !T.knows(c, rq.tech) && rq.learn ? rq.tech : null, slot = owner || k.forged.length < SYS.slots(c);
-    if (ck.ok && rq.ok && !slot && !match) fail('No free slot to bind it: unbind a spell first, or master a tree to its fourth node.');
+    var match = rq.ok && rq.tech && !T.knows(c, rq.tech) && rq.learn ? rq.tech : null, slot = owner || k.forged.length < SYS.slots(c);
+    if (ck.ok && !slot && !match) fail('No free slot to bind it: unbind a spell first, or master a tree to its fourth node.');
     cool(c, 'forge', now);
-    T.spendAttempt(c, now);
     var left = T.attempts(c, now);
-    if (!ck.ok || !rq.ok) {
+    if (!ck.ok) { // v7: no daily limit and no technique gate; only the physics and your soul's budget say no
       // not thrown: the spent attempt must be saved. why is one plain sentence (the technique first, then the physics)
       var laws = ck.ok ? [] : ck.why.filter(function (w) { return !/^That takes /.test(w) || rq.ok; }); // the school is said once
       var why = [rq.ok ? '' : rq.why].concat(laws).filter(Boolean).join(' ');
@@ -250,7 +247,7 @@
       k.forged.push(spell); out.spell = spell;
     } else out.unbound = 'No free slot: it was not bound.';
     if (match) { T.learn(c, match); out.learnt = match; out.name = T.BY[match].name; }
-    else if (rq.tech && !owner) T.gain(c, rq.tech, T.worth(c, rq.tech, 0.25));
+    else if (rq.tech && rq.ok && !owner) T.gain(c, rq.tech, T.worth(c, rq.tech, 0.25));
     return out;
   }
   /* ───── learning by doing: the client reports a deed, the server checks it is plausible ───── */

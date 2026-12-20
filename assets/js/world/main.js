@@ -1406,6 +1406,12 @@ export function createWorld(opt) {
     jump, roll, interact, cast, cycleTarget, tame, strike: strikeKey, get hotbar() { return skills; },
     get _scene() { return scene; },
     stats() { const i = renderer.info; return { lvl, viewFar: Math.round(viewFar), fps: Math.round(fps), tickMs: +perf.tick.toFixed(2), renderMs: +perf.render.toFixed(2), frameMs: +perf.frame.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs ? i.programs.length : 0, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }; },
+    fizzle(mpLost, hpLost, why) { // a cast your soul could not hold: the mana is spent and part of it comes back as heat in you
+      player.mp = Math.max(0, player.mp - mpLost); player.hp = Math.max(1, player.hp - hpLost);
+      MF.glow(player, 0.25, 0.6); MF.heat(player, 330, false, 0.5); shake = Math.max(shake, 0.12);
+      emit('float', { text: 'fizzles · −' + Math.round(hpLost) + ' hp', pos: player.pos.clone().setY(player.pos.y + player.H + 0.4), col: '#ff9a6b' });
+      if (why) emit('toast', why);
+    },
     castSpell(spell) { cast(-1, false, Object.assign({ id: 'imp', improv: true, lv: 1 }, spell)); }, // a successful attempt's one demonstration: not logged
     /* techniques (v5): fire or hold any descriptor; R/X/Q as functions; the held technique; a frozen, steppable clock for tests and screenshots */
     use(desc) { cast(-1, false, desc); }, punch: strikeKey, guard: guardKey,

@@ -201,7 +201,7 @@
   function fmtJ(E) {
     if (!isFinite(E)) return '∞ J'; if (E === 0) return '0 J';
     var u = [['EJ', 1e18], ['PJ', 1e15], ['TJ', 1e12], ['GJ', 1e9], ['MJ', 1e6], ['kJ', 1e3], ['J', 1], ['mJ', 1e-3], ['µJ', 1e-6]];
-    for (var i = 0; i < u.length; i++) if (Math.abs(E) >= u[i][1]) return (E / u[i][1]).toPrecision(3).replace(/\.?0+$/, '') + ' ' + u[i][0];
+    for (var i = 0; i < u.length; i++) if (Math.abs(E) >= u[i][1]) return (E / u[i][1]).toPrecision(3).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') + ' ' + u[i][0];
     return E.toExponential(2) + ' J';
   }
 
@@ -212,8 +212,8 @@
     var r = { mech: recipe.mech, shape: recipe.shape, distance: recipe.distance }; // only the fields a recipe can carry
     if (m) m.fields.forEach(function (k) { r[k] = recipe[k]; });
     if (!m) return { ok: false, why: ['Pick what your soul does.'], facts: facts };
-    var mine = sys() ? sys().schoolsOf(c) : [], school = m.schools.filter(function (s) { return mine.indexOf(s) >= 0; })[0] || (isOwner(c) ? m.schools[0] : null);
-    if (!school) return { ok: false, why: ['That takes ' + m.schools.join(' or ') + '; your soul converts ' + (mine.join(' and ') || 'nothing yet') + '.'], facts: facts };
+    // v7: any soul can do anything physics allows; outside its leaning it converts half as much per cast
+    var mine = sys() ? sys().schoolsOf(c) : [], school = m.schools.filter(function (s) { return mine.indexOf(s) >= 0; })[0] || m.schools[0], off = !isOwner(c) && mine.indexOf(school) < 0;
     var tl = lawsOfText(text); if (tl) why.push(tl);
     m.fields.forEach(function (k) {
       var v = num(r[k]), f = F[k];
@@ -231,7 +231,8 @@
     if (r.mech === 'react' && r.mass > 500) why.push('A reaction needs matter to react with: there is not that much of them to corrode.');
     if (r.mech === 'heal' && r.mass > 20) why.push('There is not that much of you to rebuild.');
     if (!m.self && r.distance > reach(c)) why.push('Your soul reaches ' + Math.round(reach(c)) + ' m; the target is ' + Math.round(r.distance) + ' m away.');
-    var B = budget(c, school), E = m.E(r, isFinite(B) ? B : 1e30);
+    var B = budget(c, school) * (off ? 0.5 : 1), E = m.E(r, isFinite(B) ? B : 1e30);
+    if (off) facts.push('Not your soul’s leaning (' + (mine.join(' and ') || 'none') + '): it converts half as much of this per cast.');
     if (!(E >= 0) || !isFinite(E)) why.push('That needs more energy than exists.');
     facts.push(m.name + ': ' + m.law + (r.mech === 'pact' ? '' : ' = ' + fmtJ(E)));
     if (r.mech !== 'pact') facts.push('Your soul converts up to ' + fmtJ(B) + ' of ' + school + ' per cast.');

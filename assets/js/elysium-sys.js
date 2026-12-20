@@ -198,7 +198,7 @@
     if (k.spirit && k.spirit.buff) for (var sx in k.spirit.buff) p[sx] = (p[sx] || 0) + k.spirit.buff[sx];
     return p;
   }
-  function slots(c) { var k = kit(c); return 1 + Object.keys(k.nodes).filter(function (t) { return k.nodes[t] >= 4; }).length; }
+  function slots(c) { var k = kit(c); return Math.max(8, 1 + Object.keys(k.nodes).filter(function (t) { return k.nodes[t] >= 4; }).length); return 1 + Object.keys(k.nodes).filter(function (t) { return k.nodes[t] >= 4; }).length; }
 
   /* ───── stats ───── */
   var OWNER_STATS = { hp: 99999, mp: 99999, str: 9999, int: 9999, agi: 9999 };
