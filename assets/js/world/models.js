@@ -254,22 +254,29 @@ function roof(w, d, h) {
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const tip = mesh(new THREE.ConeGeometry(0.18, 1.1, 4), mat(GOLD, { metalness: 0.7, roughness: 0.35 }), sx * w * 0.56, 0.35, sz * d * 0.56); tip.rotation.set(sz * 0.7, 0, -sx * 0.7); g.add(tip); }
   return g;
 }
-export function hall(w, d, h, o = {}) {
-  const g = new THREE.Group();
-  g.add(mesh(box(w + 2, 1.2, d + 2), mat(BASALT2), 0, 0.6, 0));
-  const walls = mesh(box(w, h, d), mat(BASALT), 0, 1.2 + h / 2, 0); g.add(walls);
-  // lacquered pillars along the front
+export function hall(w, d, h, o = {}) { // hollow: walls you can walk inside, a door gap 3 m wide, a floor, a ceiling and lamps
+  const g = new THREE.Group(), B = 0.15, T = 0.6, DW = 3, DH = 4.2, wm = mat(BASALT);
+  g.add(mesh(box(w + 2, B, d + 2), mat(BASALT2), 0, B / 2, 0));
+  g.add(mesh(box(w - 2 * T, 0.05, d - 2 * T), mat('#5a4030', { roughness: 0.8 }), 0, B + 0.03, 0)); // a plank floor
+  g.add(mesh(box(T, h, d), wm, -w / 2 + T / 2, B + h / 2, 0)); g.add(mesh(box(T, h, d), wm, w / 2 - T / 2, B + h / 2, 0));
+  g.add(mesh(box(w, h, T), wm, 0, B + h / 2, -d / 2 + T / 2));
+  const sw = (w - DW) / 2; // the front wall, either side of the door, and the lintel over it
+  g.add(mesh(box(sw, h, T), wm, -(DW / 2 + sw / 2), B + h / 2, d / 2 - T / 2)); g.add(mesh(box(sw, h, T), wm, DW / 2 + sw / 2, B + h / 2, d / 2 - T / 2));
+  g.add(mesh(box(DW, h - DH, T), wm, 0, B + DH + (h - DH) / 2, d / 2 - T / 2));
+  g.add(mesh(box(w, 0.4, d), mat('#2a2026'), 0, B + h - 0.2, 0)); // the ceiling, seen from inside
+  const lamp = glow('#ffd98a', 1.6);
+  for (const lx of [-w / 4, w / 4]) for (const lz of [-d / 4, d / 4]) { g.add(mesh(box(0.08, 1.2, 0.08), mat('#111'), lx, B + h - 1, lz)); g.add(mesh(sph(0.45, 10, 8), lamp, lx, B + h - 1.8, lz)); }
+  g.add(mesh(box(w * 0.4, 0.9, 1.2), mat('#4a3020'), 0, B + 0.45, -d / 2 + 2.5)); // a counter or altar at the back
   const n = Math.max(2, Math.round(w / 5));
-  for (let i = 0; i < n; i++) { const x = -w / 2 + (i + 0.5) * w / n; g.add(mesh(cyl(0.35, 0.4, h, 8), mat(LACQUER), x, 1.2 + h / 2, d / 2 + 0.6)); }
-  // windows that glow
+  for (let i = 0; i < n; i++) { const x = -w / 2 + (i + 0.5) * w / n; g.add(mesh(cyl(0.35, 0.4, h, 8), mat(LACQUER), x, B + h / 2, d / 2 + 0.6)); }
   const win = glow(PAPER, 0.75);
-  for (let i = 0; i < n; i++) { const x = -w / 2 + (i + 0.5) * w / n; if (Math.abs(x) < 2.5) continue; g.add(mesh(box(1.6, 2.2, 0.15), win, x, 1.2 + h * 0.55, d / 2 + 0.05)); }
-  // door
-  g.add(mesh(box(3, 4.2, 0.3), mat('#120e14'), 0, 1.2 + 2.1, d / 2 + 0.05));
-  g.add(mesh(box(3.6, 0.35, 0.4), mat(GOLD, { metalness: 0.7, roughness: 0.35 }), 0, 1.2 + 4.4, d / 2 + 0.1));
-  const rf = roof(w + 3, d + 3, o.roofH || h * 0.55); rf.position.y = 1.2 + h + 0.2; g.add(rf);
-  if (o.tiers) { const r2 = roof(w * 0.6, d * 0.6, h * 0.35); r2.position.y = 1.2 + h + (o.roofH || h * 0.55) * 0.8; g.add(r2); }
-  if (o.banner) { const b = mesh(box(2.2, 6, 0.1), mat(o.banner), w / 2 - 1.5, 1.2 + h - 3.5, d / 2 + 0.8); g.add(b); const b2 = b.clone(); b2.position.x = -w / 2 + 1.5; g.add(b2); }
+  for (let i = 0; i < n; i++) { const x = -w / 2 + (i + 0.5) * w / n; if (Math.abs(x) < 2.5) continue; g.add(mesh(box(1.6, 2.2, 0.15), win, x, B + h * 0.55, d / 2 + 0.05)); g.add(mesh(box(1.6, 2.2, 0.15), win, x, B + h * 0.55, d / 2 - T - 0.05)); }
+  g.add(mesh(box(3.6, 0.35, 0.4), mat(GOLD, { metalness: 0.7, roughness: 0.35 }), 0, B + DH + 0.2, d / 2 + 0.1));
+  const rf = roof(w + 3, d + 3, o.roofH || h * 0.55); rf.position.y = B + h + 0.2; g.add(rf);
+  if (o.tiers) { const r2 = roof(w * 0.6, d * 0.6, h * 0.35); r2.position.y = B + h + (o.roofH || h * 0.55) * 0.8; g.add(r2); }
+  if (o.banner) { const b = mesh(box(2.2, 6, 0.1), mat(o.banner), w / 2 - 1.5, B + h - 3.5, d / 2 + 0.8); g.add(b); const b2 = b.clone(); b2.position.x = -w / 2 + 1.5; g.add(b2); }
+  // the walls as boxes in the hall's own frame (x across, z towards the door), for colliders
+  g.userData.walls = [[-w / 2 + T / 2, 0, T, d], [w / 2 - T / 2, 0, T, d], [0, -d / 2 + T / 2, w, T], [-(DW / 2 + sw / 2), d / 2 - T / 2, sw, T], [DW / 2 + sw / 2, d / 2 - T / 2, sw, T], [0, -d / 2 + 2.5, w * 0.4, 1.2]];
   return g;
 }
 export function pagoda(tiers = 5, base = 18) {

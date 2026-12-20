@@ -147,7 +147,7 @@ export function createWorld(opt) {
     const list = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL))); if (!list) return false;
     for (const c of list) {
       if (c.top != null && y > c.top) continue;
-      if (c.w) { const cs = Math.cos(-c.rot || 0), sn = Math.sin(-c.rot || 0), dx = x - c.x, dz = z - c.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs; if (Math.abs(lx) < c.w / 2 - 0.6 && Math.abs(lz) < c.d / 2 - 0.6 && y < G.height(c.x, c.z) + 14) return true; }
+      if (c.w) { const cs = Math.cos(-c.rot || 0), sn = Math.sin(-c.rot || 0), dx = x - c.x, dz = z - c.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs; if (Math.abs(lx) < c.w / 2 - (c.wall ? -0.15 : 0.6) && Math.abs(lz) < c.d / 2 - (c.wall ? -0.15 : 0.6) && y < G.height(c.x, c.z) + 14) return true; }
       else if (c.r > 1 && Math.hypot(x - c.x, z - c.z) < c.r - 0.2) return true;
     }
     return false;
@@ -239,12 +239,21 @@ export function createWorld(opt) {
 
   /* ───── the City of Monks ───── */
   const statics = [];
+  function hallWalls(obj, px, pz, rot) { // a hollow hall's walls as colliders, long ones in pieces of ≤ 6 m so the grid finds them
+    const cr = Math.cos(rot), sr = Math.sin(rot);
+    for (const [lx, lz, ww, dd] of obj.userData.walls) {
+      const along = ww >= dd, L = along ? ww : dd, n = Math.max(1, Math.ceil(L / 6));
+      for (let k = 0; k < n; k++) { const o = -L / 2 + (k + 0.5) * L / n, x = lx + (along ? o : 0), z = lz + (along ? 0 : o);
+        addCollider({ x: px + x * cr + z * sr, z: pz - x * sr + z * cr, w: along ? L / n + 0.05 : ww, d: along ? dd : L / n + 0.05, rot: -rot, wall: true }); }
+    }
+  }
   function put(obj, x, z, rotY = 0, yOff = 0) { obj.position.set(x, G.height(x, z) + yOff, z); obj.rotation.y = rotY; scene.add(obj); statics.push(obj); return obj; }
   const facing = (x, z) => Math.atan2(G.CITY.x + 20 - x, G.CITY.z - z);
   for (const p of G.CITY_PLACES) {
     if (p.w) {
       const rot = Math.atan2(p.door[0] - p.x, p.door[1] - p.z), obj = M.hall(p.w, p.d, p.h, { tiers: p.kind === 'library' || p.kind === 'guild', banner: p.col || null });
-      put(obj, p.x, p.z, rot); addCollider({ x: p.x, z: p.z, w: p.w + 2, d: p.d + 2, rot: -rot });
+      put(obj, p.x, p.z, rot);
+      hallWalls(obj, p.x, p.z, rot);
     }
   }
   const pg = M.pagoda(5, 20); put(pg, G.PEAK.x, G.PEAK.z, 0); addCollider({ x: G.PEAK.x, z: G.PEAK.z, w: 24, d: 24 });
@@ -311,7 +320,7 @@ export function createWorld(opt) {
   // houses of the monks round the rim, braziers at the plaza, trees in stone planters along the avenue
   [[-86, -40, 14, 10], [-92, 30, 12, 10], [-70, 72, 12, 9], [-14, 84, 14, 10], [40, 76, 12, 9], [96, 52, 12, 10], [102, -44, 14, 10], [24, -74, 12, 10], [-70, -76, 12, 10]].forEach((hh, i) => {
     const x = C0.x + hh[0], z = C0.z + hh[1]; if (G.allPlaces().some((p) => Math.hypot(p.x - x, p.z - z) < 18)) return;
-    const rot = Math.atan2(C0.x - x, C0.z - z); put(M.hall(hh[2], hh[3], 6 + (i % 3) * 1.5, { roofH: 4 }), x, z, rot); addCollider({ x, z, w: hh[2] + 2, d: hh[3] + 2, rot: -rot });
+    const rot = Math.atan2(C0.x - x, C0.z - z); const hl = put(M.hall(hh[2], hh[3], 6 + (i % 3) * 1.5, { roofH: 4 }), x, z, rot); hallWalls(hl, x, z, rot);
   });
   for (let i = 0; i < 9; i++) { const x = G.RAMP.x0 - 6 - i * 10, z = G.RAMP.z; for (const sd of [-1, 1]) { put(M.banner(i % 2 ? '#5e1d24' : '#1f3e4a'), x, z + sd * 7.5, Math.PI / 2); } }
   [[17, 17], [-17, 17], [17, -17], [-17, -17]].forEach((b) => { put(M.brazier(), C0.x + b[0], C0.z + b[1]); addCollider({ x: C0.x + b[0], z: C0.z + b[1], r: 0.8 }); });
@@ -327,9 +336,10 @@ export function createWorld(opt) {
   for (const p of G.WORLD_PLACES) {
     let o = null;
     if (p.kind === 'well') o = M.well(); else if (p.kind === 'shrine') o = M.shrine(); else if (p.kind === 'tablet') o = M.tablet(); else if (p.kind === 'cache') o = M.cache();
-    else if (p.kind === 'guild') { o = M.hall(p.w, p.d, p.h, { banner: '#e9b65c' }); addCollider({ x: p.x, z: p.z, w: p.w + 2, d: p.d + 2 }); }
+    else if (p.kind === 'guild') { o = M.hall(p.w, p.d, p.h, { banner: '#e9b65c' }); o.userData.hallRot = Math.atan2(p.door[0] - p.x, p.door[1] - p.z); }
     if (!o) continue;
-    put(o, p.x, p.z, p.kind === 'guild' ? 0 : G.hash2(p.x | 0, p.z | 0) * 6.28);
+    put(o, p.x, p.z, p.kind === 'guild' ? o.userData.hallRot : G.hash2(p.x | 0, p.z | 0) * 6.28);
+    if (p.kind === 'guild') hallWalls(o, p.x, p.z, o.userData.hallRot);
     if (p.kind === 'well' || p.kind === 'shrine') addCollider({ x: p.x, z: p.z, r: 2.4 });
     placeObjs[p.id] = o;
   }
@@ -713,11 +723,14 @@ export function createWorld(opt) {
   const _d = new THREE.Vector3(), _p = new THREE.Vector3(), _q = new THREE.Vector3();
   function release(cs) {
     const s = cs.s; if (s.weapon) return blow(cs);
-    const n = cs.n || norm(s), t = cs.tgt && !cs.tgt.dead ? cs.tgt : null, E = n.E, tech = n.tech || s.id;
+    const n = cs.n || norm(s), t = cs.tgt && !cs.tgt.dead ? cs.tgt : null, tech = n.tech || s.id;
+    // a running blow: the closing speed adds to the fist and some of the body's mass follows it in (window.ELY_RUSH)
+    const uC = t && t !== player && n.kind === 'strike' ? Math.max(0, (player.vel.x - (t.vel ? t.vel.x : 0)) * (t.pos.x - player.pos.x) + (player.vel.z - (t.vel ? t.vel.z : 0)) * (t.pos.z - player.pos.z)) / Math.max(0.3, flatDist(player, t)) : 0;
+    const rush = window.ELY_RUSH ? window.ELY_RUSH(n, uC, player.mass) : 1, E = n.E * rush;
     player.st.charge = false;
     if (s.move && s.stagger > 0 && !SYS().isOwner(me)) { player.status.stun = Math.max(player.status.stun || 0, s.stagger); MF.stagger(player, s.stagger); emit('float', { text: s.balance, pos: player.pos.clone().setY(player.pos.y + player.H + 0.2), col: '#c99' }); } // v6 moves: off balance
     if (n.kind === 'strike') player.st.recoil = 0.3; else { player.st.cast = 0.35; player.st.castCol = SCHOOL_COL[s.school] || '#ffd98a'; if (s.school === 'Kinetic' || n.kind === 'move' || !s.school) player.st.cast = 0; } // matter moved by the body shows no light in the hand
-    if (enc && !s.improv && (!t || t === enc.foe || t === player)) enc.casts.push(s.tech ? { t: Math.round(performance.now() - enc.t0), k: s.tech } : { t: Math.round(performance.now() - enc.t0), s: s.id });
+    if (enc && !s.improv && (!t || t === enc.foe || t === player)) enc.casts.push(Object.assign(s.tech ? { t: Math.round(performance.now() - enc.t0), k: s.tech } : { t: Math.round(performance.now() - enc.t0), s: s.id }, uC > 0.3 ? { u: Math.round(uC * 10) / 10 } : {}));
     if (s.improv) emit('did', 'improv');
     emit('did', 'use:' + tech);
     if (practice && t && t.practice) { practice.shots++; practice.skill = s.id; emit('practice', practice); }
@@ -732,7 +745,8 @@ export function createWorld(opt) {
         MF.punch(t, dir, E, n.mech === 'press' || n.mech === 'pact');
         knock(t, dir, Math.sqrt(2 * mf * E) / (t.mass || 70)); // p = √(2mE)
         shake = Math.max(shake, clamp(E / 6000, 0.04, 0.35));
-        return hitT(t, s, 1, { J: E, tech });
+        if (rush > 1.05) emit('float', { text: 'rush ×' + rush.toFixed(1), pos: player.pos.clone().setY(player.pos.y + player.H + 0.5), col: '#ffb070' });
+        return hitT(t, s, rush, { J: E, tech });
       }
       case 'move': { // push off, spring: the body itself accelerates, Δv = √(2E/m)
         const m = player.mass, dv = s.dv || Math.sqrt(2 * E / m), mv = moveDir(), f = mv.lengthSq() > 0.01 ? mv.normalize() : _q.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
@@ -1152,7 +1166,7 @@ export function createWorld(opt) {
   /* ───────────── the loop ───────────── */
   const perf = { tick: 0, render: 0, frame: 0 };
   // one game day (the same hour-long day the attempts reset on): the sun rises in the east, crosses the south, sets in the west
-  const DAY_MS = (DATA() && DATA().gameDayMs) || 3600000, _sunV = new THREE.Vector3(), _sunC = new THREE.Color(), DUSK = new THREE.Color('#ffb070'), NOON = new THREE.Color('#fff0dc'), MOON = new THREE.Color('#8ea2e0');
+  const DAY_MS = (DATA() && DATA().gameDayMs) || 3600000, _sunV = new THREE.Vector3(), _sunC = new THREE.Color(), DUSK = new THREE.Color('#ffb070'), NOON = new THREE.Color('#fff0dc'), NIGHTFOG = new THREE.Color('#3b4f7a'), MOON = new THREE.Color('#8ea2e0');
   let dayT = 0, daylight = 0.5;
   function dayPhase() { return (Date.now() % DAY_MS) / DAY_MS; } // 0 sunrise, .25 noon, .5 sunset, .75 midnight
   function sunCourse() {
@@ -1161,8 +1175,9 @@ export function createWorld(opt) {
     const up = SUN_DIR.y; daylight = clamp((up + 0.05) / 0.45, 0, 1);
     skyMat.uniforms.uDay.value = daylight;
     if (up > -0.02) { sun.color.copy(DUSK).lerp(NOON, clamp(up / 0.5, 0, 1)); LIGHTS.sunI = sun.intensity = 3.6 * clamp((up + 0.02) / 0.2, 0, 1); }
-    else { sun.color.copy(MOON); LIGHTS.sunI = sun.intensity = 0.3; } // the moon's light, from the other side of the sky
-    LIGHTS.hemiI = hemi.intensity = 0.32 + 1.5 * daylight; amb.intensity = 0.12 + 0.25 * daylight; renderer.toneMappingExposure = 1.05 + 0.3 * daylight;
+    else { sun.color.copy(MOON); LIGHTS.sunI = sun.intensity = 1.15; } // a bright cold moon: night is blue and readable, not black
+    LIGHTS.hemiI = hemi.intensity = 0.75 + 1.07 * daylight; amb.intensity = 0.24 + 0.13 * daylight; renderer.toneMappingExposure = 1.4 - 0.05 * daylight;
+    hemi.color.set(daylight > 0.3 ? '#8f84d6' : '#7f9bd8'); hemi.groundColor.set(daylight > 0.3 ? '#3a2a30' : '#25304a');
   }
   function clock() { const ph = dayPhase(), mins = Math.floor(((ph * 24 + 6) % 24) * 60); return { day: Math.floor(Date.now() / DAY_MS) % 10000, h: Math.floor(mins / 60), m: mins % 60, light: daylight }; }
   let cullT = 0, viewFar = 1e9;
@@ -1294,7 +1309,7 @@ export function createWorld(opt) {
     for (const p of G.WORLD_PLACES) if (p.kind === 'well' && !known.has(p.id) && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 7) { known.add(p.id); emit('discover', p); }
     // the air changes with the land
     const zn0 = G.zoneAt(player.pos.x, player.pos.z), airC = AIR[zn0] || AIR.city;
-    scene.fog.color.lerp(_sunC.copy(airC.c).multiplyScalar(0.35 + 0.85 * daylight), Math.min(1, dt * 0.6)); scene.fog.density += ((HQ ? airC.d : airC.d * 1.35) - scene.fog.density) * Math.min(1, dt * 0.6);
+    scene.fog.color.lerp(_sunC.copy(airC.c).lerp(NIGHTFOG, 0.6 * (1 - daylight)).multiplyScalar(0.6 + 0.6 * daylight), Math.min(1, dt * 0.6)); scene.fog.density += ((HQ ? airC.d : airC.d * 1.35) - scene.fog.density) * Math.min(1, dt * 0.6);
     // zones
     const zn = G.zoneAt(player.pos.x, player.pos.z);
     if (zn !== zone) { zone = zn; emit('zone', zn); }

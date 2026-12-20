@@ -135,6 +135,14 @@
   /* entries: {t, k: techId} (and {t, k, hold: ms} for held techniques, which spend mana per second);
      {t, s: 't:techId'} is read the same way; {t, s: 'f:i'} a bound spell; {t, w: itemId} a weapon blow.
      Improvised one-off casts ({t, r}) are not fights any more: they are attempts, their own action. */
+  /* a running blow: closing speed u (m/s) adds to the fist's speed, and a share of the body's mass M follows the fist in.
+     Returns how many times the standing blow's energy it carries (1 to 4). Shared with the world (main.js). */
+  root.ELY_RUSH = function (s, u, M) {
+    if (!s || s.kind !== 'strike' || !(u > 0)) return 1;
+    var m = s.m || 0.6, v = s.v || Math.sqrt(2 * (s.E || 75) / m), E0 = 0.5 * m * v * v;
+    var E = 0.5 * m * (v + u) * (v + u) + 0.5 * 0.08 * (M || 70) * u * u;
+    return Math.max(1, Math.min(4, E / E0));
+  };
   function checkFight(c, e, casts, dur, pet) {
     var sks = SYS.skills(c), byId = {}; sks.forEach(function (s) { byId[s.id] = s; });
     var st = SYS.stats(c), owner = isOwner(c), foe = e.foe, foeHp = foe.st ? foe.st.hp : SYS.stats(foe).hp;
@@ -160,7 +168,7 @@
       if (!owner && mp + 0.5 < cost * 0.95) fail('You did not have the mana for that.');
       mp -= cost;
       last = t; used[s.id] = (used[s.id] || 0) + 1; if (s.school) schoolUse[s.school] = (schoolUse[s.school] || 0) + 1;
-      if (!s.self && !s.heal && s.kind !== 'sense') { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }); dmg += h; best = Math.max(best, h); if ((s.fx || []).some(function (f) { return f === 'burn' || f === 'poison'; })) dmg += foeHp * 0.1; }
+      if (!s.self && !s.heal && s.kind !== 'sense') { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }) * root.ELY_RUSH(s, clamp(+x.u || 0, 0, 12), 70); dmg += h; best = Math.max(best, h); if ((s.fx || []).some(function (f) { return f === 'burn' || f === 'poison'; })) dmg += foeHp * 0.1; }
     });
     var k = SYS.kit(c);
     if (pet && k.tamed.length && k.petOn) { var pp = SYS.petOf(c, k.tamed[Math.min(k.pet || 0, k.tamed.length - 1)]); if (pp) dmg += Math.floor(dur / 2000) * SYS.expectedHit(c, { p: pp.p, phys: 1, school: pp.school, fx: [] }, foe, { terrain: terrain }); }

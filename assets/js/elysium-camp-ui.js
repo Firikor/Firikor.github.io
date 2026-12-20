@@ -103,10 +103,10 @@ var hud=document.getElementById('hud');if(!hud||hud.hidden)return;
 var menu=hud.querySelector('.h-menu');
 if(menu&&!menu.querySelector('.h-btn.camp'))menu.append(h('button',{class:'h-btn camp',title:'Camp (C)',onclick:open},h('span',null,'⌂'),h('small',null,'Camp')));
 var chip=hud.querySelector('.h-camp');
-if(!chip){chip=el('div','h-camp');chip.style.cssText='position:fixed;left:8px;bottom:120px;z-index:20;padding:6px 10px;background:rgba(15,23,25,.85);color:#fff;border-radius:7px;font-size:12px;';hud.appendChild(chip);}
+if(!chip){chip=el('div','h-camp');chip.style.cssText='position:fixed;left:18px;top:124px;z-index:20;padding:6px 10px;background:rgba(15,23,25,.85);color:#fff;border-radius:7px;font-size:12px;';hud.appendChild(chip);}
 var b=body(),t=b.core!=null?Number(b.core):b.T!=null?Number(b.T):null;
 var E=energy(),warm=t==null?'':(t<36?'cold':t>38?'warm':'comfortable')+' · ';
-chip.textContent=warm+'Energy '+Math.round(E.pct)+'%';
+chip.hidden=body().E==null&&t==null;chip.textContent=warm+(body().E==null?'':'Energy '+Math.round(E.pct)+'%');
 }
 function typing(e){var t=e.target;return t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable);}
 if(!window.__elyCampKeys){
