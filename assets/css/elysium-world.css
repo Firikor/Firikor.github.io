@@ -278,3 +278,14 @@ html.flying .gate { background: linear-gradient(180deg, rgba(20, 16, 36, .78), r
 .h-habitmenu div button { font-size: 12px; padding: 4px 8px; background: rgba(255, 255, 255, .04); color: inherit; border: 1px solid rgba(255, 255, 255, .15); cursor: pointer; }
 .h-habitmenu div button.on { border-color: #9fe6ff; color: #9fe6ff; }
 .h-habitmenu small { display: block; margin-top: 8px; opacity: .75; font-size: 11px; }
+/* the body readout as gauges */
+.h-phys { gap: 4px; }
+.h-phys .g { position: relative; display: block; width: 170px; height: 15px; background: rgba(255, 255, 255, .05); border-left: 2px solid rgba(255, 255, 255, .25); }
+.h-phys .g i { position: absolute; inset: 0 auto 0 0; transition: width .25s; }
+.h-phys .g em { position: relative; font-style: normal; padding-left: 6px; line-height: 15px; font-size: 10.5px; }
+.h-phys .g.v i { background: linear-gradient(90deg, rgba(150, 200, 255, .15), rgba(150, 200, 255, .5)); }
+.h-phys .g.ke i { background: linear-gradient(90deg, rgba(255, 176, 112, .15), rgba(255, 176, 112, .55)); }
+.h-phys .g.mana i { background: linear-gradient(90deg, rgba(94, 255, 200, .12), rgba(94, 255, 200, .45)); }
+.h-phys small { font-size: 10px; opacity: .6; }
+.h-spellbar .w-ideas { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 8px 0 2px; }
+.h-spellbar .w-ideas small { opacity: .6; letter-spacing: .2em; text-transform: uppercase; font-size: 10px; margin-right: 4px; }

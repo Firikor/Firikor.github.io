@@ -38,6 +38,7 @@ export function createWorld(opt) {
   const FOG = new THREE.Color('#2a2143');
   scene.fog = new THREE.FogExp2(FOG, HQ ? 0.0024 : 0.0034);
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
+  let slowUntil = 0, stopUntil = 0, fovT = 62; // title slow-motion, hit-stop, speed FOV
   let composer = null, bloom = null, usingBloom = true;
   function resize() { const w = container.clientWidth || innerWidth, h = container.clientHeight || innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (composer) { composer.setSize(w, h); } }
   if (HQ) {
@@ -889,7 +890,7 @@ export function createWorld(opt) {
   // no target: the cast goes where you face, at its distance, onto the ground (a stone thrown at nothing still flies)
   function aimAt(s) { const d = clamp((s.recipe && s.recipe.distance) || 6, 1.5, 60), x = player.pos.x + Math.sin(player.yaw) * d, z = player.pos.z + Math.cos(player.yaw) * d;
     return { ghost: true, pos: new THREE.Vector3(x, G.height(x, z), z), vel: new THREE.Vector3(), status: {}, mass: 1e6, r: 0.4, H: 0.4, hp: 1, maxHp: 1 }; }
-  function hitT(def, s, k, o) { if (def && def.ghost) return null; const r = applyHit(player, def, s, k, o); if (r && r.landed) emit('did', 'hit:' + ((o && o.tech) || s.tech || s.id)); return r; }
+  function hitT(def, s, k, o) { if (def && def.ghost) return null; const r = applyHit(player, def, s, k, o); if (r && r.landed && o && o.J > 60 && !def.practice) stopUntil = performance.now() + clamp(25 + Math.sqrt(o.J) * 0.9, 35, 130); if (r && r.landed) emit('did', 'hit:' + ((o && o.tech) || s.tech || s.id)); return r; }
   function applyHit(atk, def, s, k, o = {}) {
     if (def.dead || def.ghost) return null;
     const J = o.J ? ' · ' + fmtJ(o.J) + (o.extra ? ' · ' + o.extra : '') : '';
@@ -1139,7 +1140,13 @@ export function createWorld(opt) {
   /* ───────────── camera ───────────── */
   let shake = 0;
   const camPos = new THREE.Vector3(), lookAt = new THREE.Vector3();
+  function fovKick(dt) { // speed widens the view a little: running feels fast without moving faster
+    const sp = Math.hypot(player.vel.x, player.vel.z), want = 62 + clamp((sp - 5) * 1.5, 0, 12) + (now0() < stopUntil ? -2 : 0);
+    fovT += (want - fovT) * Math.min(1, dt * 3); if (Math.abs(camera.fov - fovT) > 0.05) { camera.fov = fovT; camera.updateProjectionMatrix(); }
+  }
+  const now0 = () => performance.now();
   function updateCamera(dt) {
+    if (enabled) fovKick(dt);
     if (opt.mode === 'flyover' && !enabled) {
       const t = performance.now() / 1000 * 0.025, R = 170;
       camPos.set(G.CITY.x + Math.cos(t) * R, G.CITY.top + 55 + Math.sin(t * 2) * 8, G.CITY.z + Math.sin(t) * R);
@@ -1192,7 +1199,6 @@ export function createWorld(opt) {
     for (const v of vegChunks) v.mesh.visible = Math.hypot(v.c.x - cx, v.c.z - cz) - v.r < Math.min(v.far, dd);
     for (const e of entities) if (e.model && e !== player) { e.far = Math.hypot(e.pos.x - cx, e.pos.z - cz) > Math.min(160, dd); e.model.visible = !e.far && !e.hidden; }
   }
-  let slowUntil = 0;
   let last = performance.now(), raf = 0, hudT = 0, zone = null, presenceT = 0, regenT = 0, fps = 60, alive = true;
   function frame(now) {
     if (!alive) return;
@@ -1201,7 +1207,7 @@ export function createWorld(opt) {
     skyMat.uniforms.uT.value = now / 1000;
     const t0 = performance.now();
     // a new title: the world slows to a crawl for a moment, then eases back
-    const ts = now < slowUntil ? Math.max(0.15, 1 - Math.min(1, (slowUntil - now) / 600) * 0.85) : 1, sdt = dt * ts;
+    const ts = now < stopUntil ? 0.04 : now < slowUntil ? Math.max(0.15, 1 - Math.min(1, (slowUntil - now) / 600) * 0.85) : 1, sdt = dt * ts;
     if (enabled && !paused && !frozen) { gms += sdt * 1000; tick(sdt, gms); }
     const t1 = performance.now(); perf.tick = perf.tick * 0.95 + (t1 - t0) * 0.05;
     updateCamera(dt);

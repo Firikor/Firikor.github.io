@@ -125,7 +125,10 @@
     var zn = s.zone && zoneName(s.zone);
     if (zn !== last.zone) { H.zone.textContent = zn || ''; last.zone = zn; }
     // the body, in numbers
-    H.phys.innerHTML = (s.clock ? '<span class="clk">day ' + s.clock.day + ' · ' + String(s.clock.h).padStart(2, '0') + ':' + String(s.clock.m).padStart(2, '0') + '</span>' : '') + '<span>alt ' + s.y.toFixed(1) + ' m</span><span>v ' + s.v.toFixed(1) + ' m/s</span><span>KE ' + fmtJ(s.ke < 0.01 ? 0 : s.ke) + '</span><span>PE ' + fmtJ(s.pe) + '</span><span>mana ≈ ' + fmtJ(s.manaJ) + '</span>';
+    var gz = function (cls, w, txt) { return '<span class="g ' + cls + '"><i style="width:' + Math.round(Math.max(0, Math.min(1, w)) * 100) + '%"></i><em>' + txt + '</em></span>'; };
+    H.phys.innerHTML = (s.clock ? '<span class="clk">' + (s.clock.light > 0.3 ? '☀' : '☾') + ' ' + String(s.clock.h).padStart(2, '0') + ':' + String(s.clock.m).padStart(2, '0') + ' · day ' + s.clock.day + '</span>' : '')
+      + gz('v', s.v / 12, s.v.toFixed(1) + ' m/s') + gz('ke', Math.log10(1 + (s.ke || 0)) / 4, 'moving ' + fmtJ(s.ke < 0.01 ? 0 : s.ke)) + gz('mana', Math.log10(1 + (s.manaJ || 0)) / 6, 'soul ' + fmtJ(s.manaJ))
+      + '<small>' + s.y.toFixed(0) + ' m up · ' + fmtJ(s.pe) + ' stored in height</small>';
     // target
     if (s.target) {
       H.target.hidden = false; var t = s.target;
@@ -532,7 +535,11 @@
       var sp = await keepIt(true); closeSpell();
       W.castSpell(sp || PHYS.toSpell(nameOf(), '', ck));
     }
-    H.spell.append(h('div', { class: 's-head' }, h('b', null, 'Weave'), h('small', { class: 'note' }, ' no spell list: set what your soul does to matter and how much'), h('button', { class: 'linkish', onclick: closeSpell }, 'close')), body);
+    var PRESETS = [['Lantern', { v: 'light', at: 'self', J: 1500, dur: 10 }], ['Throw a stone', { v: 'push', at: 'far', J: 400, kg: 0.5, d: 8, shape: 'bolt' }], ['Leap', { v: 'push', at: 'self', J: 1500 }],
+      ['Burning beam', { v: 'light', at: 'far', J: 3000, dur: 0.2, d: 10, shape: 'bolt' }], ['Scald', { v: 'heat', at: 'far', J: 900, r: 2, d: 6, shape: 'bolt' }], ['Frost grip', { v: 'cool', at: 'touch', J: 1500, r: 4 }],
+      ['Flash', { v: 'light', at: 'far', J: 1200, dur: 0.05, d: 4, shape: 'wave' }], ['Brace', { v: 'hold', at: 'self', J: 800 }], ['Pin them', { v: 'hold', at: 'far', J: 1200, d: 5, shape: 'bolt' }]];
+    var ideas = h('div', { class: 'w-ideas' }, h('small', null, 'ideas'), PRESETS.map(function (p) { return h('button', { type: 'button', class: 'chip', onclick: function () { Object.assign(weave, p[1]); draw(); } }, p[0]); }));
+    H.spell.append(h('div', { class: 's-head' }, h('b', null, 'Weave'), h('small', { class: 'note' }, ' no spell list: set what your soul does to matter and how much'), h('button', { class: 'linkish', onclick: closeSpell }, 'close')), ideas, body);
     draw();
   }
 
