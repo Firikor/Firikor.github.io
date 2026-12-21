@@ -692,7 +692,7 @@ export function createWorld(opt) {
     if (!selfish) { if (!locked || locked.dead) cycleTarget(); tgt = locked; }
     if (!s.weapon && !selfish && n.tier === 'touch' && (!tgt || flatDist(tgt, player) - (tgt.r || 0.5) > touchR(s) + 0.3)) { const q = postNear(touchR(s) + 0.4); if (q) tgt = q; }
     if (s.weapon && (!tgt || flatDist(tgt, player) - (tgt.r || 0.5) > s.reach)) { const q = postNear(s.reach + 0.3); if (q) tgt = q; }
-    if (!selfish && !tgt && n.kind !== 'strike' && !s.weapon) { emit('toast', 'No target. Press Tab, or tap one.'); return false; }
+    if (!selfish && !tgt && n.kind !== 'strike' && !s.weapon && !s.recipe) { emit('toast', 'No target. Press Tab, or tap one.'); return false; }
     if (s.weapon) { if (!tgt) { emit('toast', 'No target. Press Tab, or tap one.'); return false; } if (flatDist(tgt, player) - (tgt.r || 0.5) > s.reach) { if (!auto) emit('toast', 'Too far for a blow: it reaches ' + s.reach.toFixed(1) + ' m.'); return false; } }
     else if (tgt && tgt !== player && n.tier === 'touch') {
       const d = flatDist(tgt, player) - (tgt.r || 0.5);
@@ -723,7 +723,7 @@ export function createWorld(opt) {
   const _d = new THREE.Vector3(), _p = new THREE.Vector3(), _q = new THREE.Vector3();
   function release(cs) {
     const s = cs.s; if (s.weapon) return blow(cs);
-    const n = cs.n || norm(s), t = cs.tgt && !cs.tgt.dead ? cs.tgt : null, tech = n.tech || s.id;
+    const n = cs.n || norm(s), tech = n.tech || s.id; let t = cs.tgt && !cs.tgt.dead ? cs.tgt : null;
     // a running blow: the closing speed adds to the fist and some of the body's mass follows it in (window.ELY_RUSH)
     const uC = t && t !== player && n.kind === 'strike' ? Math.max(0, (player.vel.x - (t.vel ? t.vel.x : 0)) * (t.pos.x - player.pos.x) + (player.vel.z - (t.vel ? t.vel.z : 0)) * (t.pos.z - player.pos.z)) / Math.max(0.3, flatDist(player, t)) : 0;
     const rush = window.ELY_RUSH ? window.ELY_RUSH(n, uC, player.mass) : 1, E = n.E * rush;
@@ -762,7 +762,7 @@ export function createWorld(opt) {
       case 'heal': { const who = s.ally && t && t.kind === 'remote' ? t : player; if (who === player) applyHit(player, player, Object.assign({}, s, { self: 1, heal: 1 }), 1); MF.heal(who); MF.J(E, who.pos.clone().setY(who.pos.y + (who.H || 2))); return; }
       case 'sense': return senseTouch(s, t);
       case 'launch': { // a real stone torn from the ground, thrown on a ballistic arc
-        if (!t) return;
+        if (!t) t = aimAt(s);
         const m = s.m || clamp(2 * E / 625, 0.2, 400);
         MF.hurl(player, t, E, m, (ent, v, mm, pos) => { const k = falloff(s, ent), Ek = 0.5 * mm * v * v; knock(ent, dirTo(player, ent, _q), mm * v / (mm + (ent.mass || 70))); shake = Math.max(shake, clamp(Ek / 20000, 0.05, 0.4)); hitT(ent, s, k, { J: Ek, tech }); });
         return;
@@ -781,19 +781,20 @@ export function createWorld(opt) {
         const dv = Math.sqrt(2 * E / (t.mass || 70)); MF.shove(t, dir, E); knock(t, dir, dv); return hitT(t, s, falloff(s, t), { J: E, tech }); // shove at a distance
       }
       case 'heat': {
-        if (!t) return; const r = s.recipe || {}, melt = n.tech === 'melt' || (r.dT >= 1000 && n.tier === 'touch');
+        if (!t) t = aimAt(s); const r = s.recipe || {}, melt = n.tech === 'melt' || (r.dT >= 1000 && n.tier === 'touch');
         const T = 300 + (s.dT || r.dT || (melt ? 1200 : E / (0.05 * 3500)));
         MF.heat(t, T, melt, melt ? 0.2 : 1); return hitT(t, s, falloff(s, t), { J: E, tech, extra: Math.round(T) + ' K' });
       }
       case 'cool': {
-        if (!t) return; const dT = Math.min(290, s.dT || (s.recipe && s.recipe.dT) || E / (0.05 * 3500)), freeze = (s.fx || []).includes('freeze') || dT >= 20;
+        if (!t) t = aimAt(s); const dT = Math.min(290, s.dT || (s.recipe && s.recipe.dT) || E / (0.05 * 3500)), freeze = (s.fx || []).includes('freeze') || dT >= 20;
         MF.cool(t, dT, freeze); t.status.slow = Math.max(t.status.slow || 0, 3); if (freeze && dT >= 20) t.status.freeze = Math.max(t.status.freeze || 0, 1.6);
         return hitT(t, s, falloff(s, t), { J: E, tech, extra: '−' + Math.round(dT) + ' K' });
       }
       case 'current': if (!t) return; MF.arc(player, t, E, n.tier === 'touch'); return hitT(t, s, falloff(s, t), { J: E, tech });
       case 'light': {
+        if (n.tier === 'reach' && !t) t = aimAt(s);
         if (n.tier === 'reach' && t) { MF.beam(player, t, E); MF.heat(t, 300 + Math.min(2600, E / (0.02 * 3500)), false, 0.4); return hitT(t, s, falloff(s, t), { J: E, tech }); }
-        MF.glow(player, clamp(Math.cbrt(E) / 45, 0.12, 0.7), 1.2);
+        MF.glow(player, clamp(Math.cbrt(E) / 45, 0.12, 0.7), clamp((s.recipe && s.recipe.duration) || 1.2, 0.3, 30)); // a lamp lasts as long as you pay for
         if (s.flash || (s.fx || []).includes('blind')) { MF.hand(player, _q); MF.flash(_q, E, true); MF.screenFlash(clamp(E / 60000, 0.08, 0.35)); }
         if (t && t !== player && flatDist(t, player) <= (s.range > 0 ? s.range : 6)) return hitT(t, s, 1, { J: E, tech });
         MF.J(E, player.pos.clone().setY(player.pos.y + player.H + 0.3)); return;
@@ -885,9 +886,12 @@ export function createWorld(opt) {
     const d = tgt.pos.distanceTo(player.pos); return clamp(eff(d) / eff(s.recipe.distance || 3), 0.25, 1);
   }
   // the player's blow lands: damage (server-checked rules), and the tutorial hears of it
-  function hitT(def, s, k, o) { const r = applyHit(player, def, s, k, o); if (r && r.landed) emit('did', 'hit:' + ((o && o.tech) || s.tech || s.id)); return r; }
+  // no target: the cast goes where you face, at its distance, onto the ground (a stone thrown at nothing still flies)
+  function aimAt(s) { const d = clamp((s.recipe && s.recipe.distance) || 6, 1.5, 60), x = player.pos.x + Math.sin(player.yaw) * d, z = player.pos.z + Math.cos(player.yaw) * d;
+    return { ghost: true, pos: new THREE.Vector3(x, G.height(x, z), z), vel: new THREE.Vector3(), status: {}, mass: 1e6, r: 0.4, H: 0.4, hp: 1, maxHp: 1 }; }
+  function hitT(def, s, k, o) { if (def && def.ghost) return null; const r = applyHit(player, def, s, k, o); if (r && r.landed) emit('did', 'hit:' + ((o && o.tech) || s.tech || s.id)); return r; }
   function applyHit(atk, def, s, k, o = {}) {
-    if (def.dead) return null;
+    if (def.dead || def.ghost) return null;
     const J = o.J ? ' · ' + fmtJ(o.J) + (o.extra ? ' · ' + o.extra : '') : '';
     if (def.practice) { if (practice && atk === player) { practice.hits++; emit('practice', practice); } if (!o.quiet || J) emit('float', { text: 'hit' + J, pos: def.pos.clone().setY(def.pos.y + 2), col: '#ffd98a' }); return { landed: true, dmg: 0 }; }
     const atkSrc = atk === player ? me : atk.src, defSrc = def === player ? me : def.src;
@@ -1188,6 +1192,7 @@ export function createWorld(opt) {
     for (const v of vegChunks) v.mesh.visible = Math.hypot(v.c.x - cx, v.c.z - cz) - v.r < Math.min(v.far, dd);
     for (const e of entities) if (e.model && e !== player) { e.far = Math.hypot(e.pos.x - cx, e.pos.z - cz) > Math.min(160, dd); e.model.visible = !e.far && !e.hidden; }
   }
+  let slowUntil = 0;
   let last = performance.now(), raf = 0, hudT = 0, zone = null, presenceT = 0, regenT = 0, fps = 60, alive = true;
   function frame(now) {
     if (!alive) return;
@@ -1195,7 +1200,9 @@ export function createWorld(opt) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now; fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
     skyMat.uniforms.uT.value = now / 1000;
     const t0 = performance.now();
-    if (enabled && !paused && !frozen) { gms += dt * 1000; tick(dt, gms); }
+    // a new title: the world slows to a crawl for a moment, then eases back
+    const ts = now < slowUntil ? Math.max(0.15, 1 - Math.min(1, (slowUntil - now) / 600) * 0.85) : 1, sdt = dt * ts;
+    if (enabled && !paused && !frozen) { gms += sdt * 1000; tick(sdt, gms); }
     const t1 = performance.now(); perf.tick = perf.tick * 0.95 + (t1 - t0) * 0.05;
     updateCamera(dt);
     sky.position.copy(camera.position);
@@ -1270,7 +1277,7 @@ export function createWorld(opt) {
     if (player.st.recoil > 0) player.st.recoil -= dt;
     player.st.swing = castState && castState.s.weapon ? clamp((now - castState.start) / (castState.until - castState.start), 0, 1) : null; if (player.st.follow > 0) player.st.follow -= dt;
     // habits take over when you stop acting, once a strategist has taught you
-    if (enc && me.kit && me.kit.style && !castState && !holding && now >= gcdUntil && now - lastManual > 2500 && locked && !player.dead) autoHabit();
+    if (enc && me.kit && (me.kit.style || (me.kit.habits || []).some((x) => x.a === 'skill' && x.on !== false)) && habitsOn() && !castState && !holding && now >= gcdUntil && now - lastManual > 2500 && locked && !player.dead) autoHabit();
     if (enc) combatT += dt;
     // training dummies count hits from your casts
     // monsters, foes, pets, NPCs
@@ -1330,7 +1337,7 @@ export function createWorld(opt) {
   function autoHabit() {
     const hs = (me.kit && me.kit.habits) || [], f = { hp: player.hp, max: player.maxHp, mp: player.mp, maxMp: player.maxMp }, foe = locked;
     for (const h of hs) {
-      if (h.on === false) continue;
+      if (h.on === false || (!me.kit.style && h.a !== 'skill')) continue;
       let ok = false;
       switch (h.c) { case 'always': ok = true; break; case 'first': ok = enc && enc.casts.length === 0; break; case 'selfHp<': ok = f.hp / f.max * 100 < h.v; break; case 'selfHp>': ok = f.hp / f.max * 100 > h.v; break;
         case 'foeHp<': ok = foe.hp / foe.maxHp * 100 < h.v; break; case 'selfMp<': ok = f.mp / Math.max(1, f.maxMp) * 100 < h.v; break; case 'foeCharging': ok = !!(foe.windup && foe.windup.heavy); break;
@@ -1350,9 +1357,10 @@ export function createWorld(opt) {
         case 'guard': return; // standing still lets mana return
         case 'tame': if (foe.hp / foe.maxHp < 0.25 && foe.type !== 'boss') { tame(); return; } break;
       }
-      if (pick) { cast(pick.i, true); return; }
+      if (pick) { emit('habit', { i: pick.i, h }); emit('float', { text: '⟳ ' + pick.s.name, pos: player.pos.clone().setY(player.pos.y + player.H + 0.6), col: '#9fe6ff' }); cast(pick.i, true); return; }
     }
   }
+  function habitsOn() { try { return localStorage.getItem('ely.habits') !== '0'; } catch (e) { return true; } }
   function hud() {
     const s = meSys(), v = Math.hypot(player.vel.x, player.vel.y, player.vel.z), m = player.mass;
     const school = SYS().schoolsOf(me)[0], B = PHYS() ? PHYS().budget(me, school) : 0, jPerMp = isFinite(B) ? B / (0.45 * Math.max(1, player.maxMp)) : Infinity;
@@ -1422,7 +1430,10 @@ export function createWorld(opt) {
       step(ms, dt = 1 / 30) { const n = Math.max(1, Math.round(ms / 1000 / dt)); for (let i = 0; i < n; i++) { gms += dt * 1000; tick(dt, gms); } updateCamera(dt); sky.position.copy(camera.position); cull(); renderer.info.reset(); if (composer && usingBloom) composer.render(); else renderer.render(scene, camera); if (MF.senseOn) ghostPass(); } },
     setSensitivity(v) { sens = v; localStorage.setItem('ely.sens', String(v)); },
     get target() { return locked; },
-    setMe(m) { Object.assign(me, m); CAMP.refresh(); const s = meSys(); player.maxHp = s.hp; player.maxMp = s.mp; refreshSkills(); refreshPet(); },
+    setMe(m) {
+      const had = new Set(((me.kit && me.kit.titles) || []).map((t) => t.id)), got = ((m && m.kit && m.kit.titles) || []).filter((t) => !had.has(t.id) && !/r$/.test(t.id));
+      if (had.size || (me.kit && me.kit.titles)) for (const t of got) { slowUntil = performance.now() + 2600; emit('title', t); }
+      Object.assign(me, m); CAMP.refresh(); const s = meSys(); player.maxHp = s.hp; player.maxMp = s.mp; refreshSkills(); refreshPet(); },
     setSpawns(list) { clearMonsters((e) => e.engaged || list.some((s) => s.id === e.id)); list.forEach((s) => { if (!s.used && !CAMP.nearFire(s.x, s.z, 30)) addMonster(s); }); }, // v6-camp: nothing settles near a fire
     spawnFoe(src, kind, args) { const e = spawnFoe(src, kind, args); return e; },
     engageFoe(e) { setTarget(e); engage(e); },

@@ -78,7 +78,7 @@
     H.dialog = h('div', { class: 'h-dialog', hidden: true });
     H.spell = h('div', { class: 'h-spellbar', hidden: true });
     H.ctl = h('div', { class: 'h-ctl', hidden: true });
-    H.hint = h('div', { class: 'h-hint' }, phone ? 'Drag anywhere to look around' : 'Drag with the mouse to look · arrow keys turn · scroll to zoom · F to weave');
+    H.hint = h('div', { class: 'h-hint' }, phone ? 'Drag anywhere to look around' : 'Drag with the mouse to look · arrow keys turn · scroll to zoom · F to weave · right-click a slot to make it a habit');
     var menu = h('div', { class: 'h-menu' },
       h('button', { class: 'h-btn spell', title: 'Weave (F)', onclick: function () { spellBar(); } }, h('span', null, '✧'), h('small', null, 'Weave')),
       h('button', { class: 'h-btn', title: 'Status (C)', onclick: function () { openStatus(); } }, h('span', null, '✦'), h('small', null, 'Status')),
@@ -99,6 +99,9 @@
       var el = h('button', { class: 'h-slot', style: { '--c': col }, title: s.name, onclick: function () { W && W.cast(i); } },
         h('span', { class: 'h-key' }, String(i + 1) + (s.weapon ? ' · R' : '')), h('b', null, s.name), h('small', null, s.weapon ? (s.worn ? 'blunted' : fmtJ(s.joules)) : s.soul ? Math.round(s.soul * 100) + '% life' : (s.mp || 0) + ' mp'), h('i', { class: 'h-cd' }));
       if (s.weapon) el.classList.add('arms');
+      var hb = habitOf(s.id); if (hb) el.append(h('em', { class: 'h-habit', title: 'Habit: used by itself when ' + habitLabel(hb) }, '⟳ ' + habitLabel(hb, true)));
+      el.addEventListener('contextmenu', function (e) { e.preventDefault(); habitMenu(s, el); });
+      var lp = 0; el.addEventListener('touchstart', function () { lp = setTimeout(function () { habitMenu(s, el); }, 550); }, { passive: true }); el.addEventListener('touchend', function () { clearTimeout(lp); });
       H.bar.append(el); return el;
     });
     if (!isOwner()) H.bar.append(h('button', { class: 'h-slot forge', title: 'Weave a cast (F)', onclick: function () { spellBar(); } }, h('span', { class: 'h-key' }, 'F'), h('b', null, '✧ Weave'), h('small', null, 'set the dials')));
@@ -168,7 +171,14 @@
     if (!W || !scoutAt || combatOn) return; var s = W.state; if (!s.zone || s.zone === 'city' || s.zone !== scoutAt.zone) return;
     if (Math.hypot(s.x - scoutAt.x, s.z - scoutAt.z) > 200 || Date.now() - scoutAt.t > 5 * 60e3) scout(s.zone);
   }, 4000);
+  function titleCard(t) { // a title earned: a slow moment and a card in gold
+    var buff = t.buff ? (t.buff.stat ? '+' + Math.round(t.buff.v * 100) + '% ' + ({ str: 'might', agi: 'agility', int: 'intellect', vit: 'vitality', wis: 'wisdom', hp: 'health', mp: 'mana' }[t.buff.stat] || t.buff.stat) : Object.keys(t.buff).map(function (k) { return k + ' ' + t.buff[k]; }).join(', ')) : '';
+    var el = h('div', { class: 'h-titlecard' }, h('small', null, 'A title is yours'), h('b', null, t.name || 'Untitled'), buff ? h('span', null, buff) : null, t.sp ? h('span', null, '+' + t.sp + ' stat point' + (t.sp > 1 ? 's' : '')) : null);
+    document.body.append(el); setTimeout(function () { el.classList.add('out'); }, 4200); setTimeout(function () { el.remove(); }, 5200);
+  }
   var hooks = {
+    title: titleCard,
+    habit: function (x) { var el = H.slots && H.slots[x.i]; if (el) { el.classList.remove('fired'); void el.offsetWidth; el.classList.add('fired'); } },
     hud: function (s) { updateHud(s); doingTick(s); tutorial.tick(s); },
     float: floatAt,
     toast: function (t) { toast(t); },
@@ -256,6 +266,31 @@
       return ['Learn ' + t.name + ' (needs ' + t.needs.filter(function (n) { return n.have < n.lv; }).map(function (n) { return n.name + ' ' + n.lv; }).join(', ') + ')', function () { toast('Not yet: ' + t.needs.filter(function (n) { return n.have < n.lv; }).map(function (n) { return n.name + ' ' + n.lv + ' (yours ' + n.have + ')'; }).join(', ') + '.'); }, 'ghost'];
     });
   }
+  /* habits on the hotbar: right-click (or hold) a slot to have it used by itself in a fight when something is true */
+  function habitOf(id) { return (((me() || {}).kit || {}).habits || []).filter(function (x) { return x.a === 'skill' && x.s === id && x.on !== false; })[0] || null; }
+  function habitLabel(hb, short) {
+    var c = D.conditions.filter(function (x) { return x.id === hb.c; })[0] || { label: hb.c };
+    var v = hb.v == null ? '' : typeof hb.v === 'number' ? ' ' + hb.v + '%' : ' ' + hb.v;
+    if (short) return ({ always: 'always', first: 'opener', 'selfHp<': 'hp<' + hb.v, 'selfHp>': 'hp>' + hb.v, 'foeHp<': 'foe<' + hb.v, 'selfMp<': 'mp<' + hb.v, foeCharging: 'interrupt', foeBoss: 'boss', foeFaster: 'faster foe' })[hb.c] || (c.label + v);
+    return c.label + v;
+  }
+  function habitMenu(s, el) {
+    var old = document.querySelector('.h-habitmenu'); if (old) old.remove();
+    var opts = [{ c: null, t: 'Only when I press it' }];
+    D.conditions.forEach(function (c) { if (c.id === 'terrain' || c.id === 'foeHas' || c.id === 'foeLacks' || c.id === 'selfHas' || c.id === 'selfLacks') return; (c.v || [null]).forEach(function (v) { opts.push({ c: c.id, v: v, t: c.label + (v == null ? '' : ' ' + v + '%') }); }); });
+    var cur = habitOf(s.id), r = el.getBoundingClientRect();
+    var m = h('div', { class: 'h-habitmenu', style: { left: Math.max(8, r.left) + 'px', bottom: (innerHeight - r.top + 8) + 'px' } }, h('b', null, s.name + ': use it by itself when…'),
+      h('div', null, opts.map(function (o) { return h('button', { class: (cur ? cur.c === o.c && cur.v === o.v : !o.c) ? 'on' : '', onclick: function () { setHabit(s, o); m.remove(); } }, o.t); })),
+      h('small', null, 'Habits act when you have not pressed anything for 2.5 s in a fight. Slots further left win ties. ', h('button', { class: 'linkish', onclick: function () { var on = localStorage.getItem('ely.habits') === '0'; localStorage.setItem('ely.habits', on ? '1' : '0'); toast(on ? 'Habits on' : 'Habits off: only what you press'); m.remove(); } }, localStorage.getItem('ely.habits') === '0' ? 'turn all habits on' : 'turn all habits off')));
+    document.body.append(m);
+    setTimeout(function () { document.addEventListener('pointerdown', function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('pointerdown', off); } }); }, 0);
+  }
+  async function setHabit(s, o) {
+    var k = me().kit || {}, hs = (k.habits || []).filter(function (x) { return !(x.a === 'skill' && x.s === s.id); });
+    if (!k.style) hs = hs.filter(function (x) { return x.a === 'skill'; });
+    if (o.c) { var x = { on: true, c: o.c, a: 'skill', s: s.id }; if (o.v != null) x.v = o.v; var first = hs.findIndex(function (y) { return y.a !== 'skill'; }); hs.splice(first < 0 ? hs.length : first, 0, x); }
+    var r = await call('prefs', { habits: hs }); if (r) { refreshBar(); toast(o.c ? s.name + ': used by itself when ' + o.t : s.name + ': only when you press it'); }
+  }
   function refreshBar() { if (W && W.setMe) W.setMe(me()); }
   function techView() {
     var T = window.ELY_TECH, c = me(), mine = SYS.schoolsOf(c), list = T.tree(c);
@@ -327,7 +362,7 @@
       var step = tutorial.step();
       showDialog('Brother Ilo', [tutorial.line(step)], teachOpts('guide').concat([['Thank you', closeDialog], !tutorial.done() ? ['Skip the novice’s path', function () { tutorial.skip(); closeDialog(); }, 'ghost'] : null]).filter(Boolean));
     } else if (who === 'strategist') {
-      if (k.style || owner) showDialog('Strategist Veyl', ['Your habits are yours now. Open your status and shape them under Style: when you stop acting in a fight, they act for you.'], [['Open Style', function () { closeDialog(); openStatus('style'); }], ['Leave', closeDialog, 'ghost']]);
+      if (k.style || owner) showDialog('Strategist Veyl', ['Your habits are yours now. Right-click (or hold) any slot on your hotbar to say when it should be used by itself. Under Style you can also set the general ones: heal when hurt, guard when drained, strike your hardest.'], [['Open Style', function () { closeDialog(); openStatus('style'); }], ['Leave', closeDialog, 'ghost']]);
       else if ((k.sparWins || 0) >= 1) showDialog('Strategist Veyl', ['You won a bout. Then you are ready to fight with intent, even when your hands are busy.'], [['Learn', async function () { var r = await call('learnStyle'); closeDialog(); if (r) { banner('Style learned', 'your habits now act when you do not'); openStatus('style'); } }], ['Not yet', closeDialog, 'ghost']]);
       else showDialog('Strategist Veyl', ['Habits win fights you are too slow to win yourself. But I teach no one who has not first won a bout in the Sparring Hall.'], [['I will', closeDialog]]);
     } else if (who === 'spellwright') {

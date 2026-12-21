@@ -285,7 +285,7 @@
       case 'create': fail('Characters are created with ACT.create.');
       case 'prefs': {
         if (a.look !== undefined) k.look = cleanLook(a.look, c);
-        if (a.habits !== undefined && !k.style && !owner) fail('A strategist must teach you first.');
+        if (a.habits !== undefined && !k.style && !owner && (!Array.isArray(a.habits) || a.habits.some(function (x) { return !x || x.a !== 'skill'; }))) fail('Habits for a slot are yours; the strategist teaches the rest (heal, guard, strongest…).');
         if (a.habits !== undefined) { k.habits = cleanHabits(a.habits); if (k.habits.length > habitSlots(c)) fail('You can hold ' + habitSlots(c) + ' habits at your level.'); }
         if (a.pet !== undefined) k.pet = clamp(a.pet | 0, 0, Math.max(0, k.tamed.length - 1));
         if (a.petOn !== undefined) k.petOn = !!a.petOn;
