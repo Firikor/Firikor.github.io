@@ -45,7 +45,14 @@
       </div>
       {% endif %}
       {% if body_text != '' %}<div class="prose">{{ content }}</div>{% endif %}
-      {% if entries and entries.size > 0 %}
+      {% if entries and entries.size > 0 and page.full %}
+      {% for p in entries %}
+      <section class="prose r-post" id="{{ p.slug }}">
+        <header class="r-post-head"><h2>{{ p.title }}</h2><time>{{ p.date | date: "%d %b %Y" }}</time>{% if p.description %}<p class="r-post-desc">{{ p.description }}</p>{% endif %}</header>
+        {{ p.content }}
+      </section>
+      {% endfor %}
+      {% elsif entries and entries.size > 0 %}
       <ul class="list big r-list">
         {% for p in entries %}
         <li><a href="{{ p.url | relative_url }}"><time>{{ p.date | date: "%d %b %y" }}</time><span>{{ p.title }}{% if p.description %}<small>{{ p.description }}</small>{% endif %}</span></a></li>

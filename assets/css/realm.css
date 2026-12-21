@@ -138,3 +138,11 @@ body.realm::before { z-index: 30; }
   .realm-wrap { padding: 14px 16px 50px; }
   .r-games .r-panel { margin: 8px 4px; }
 }
+
+/* full posts shown on a world page (front matter `full: true`) */
+.r-panel .r-post + .r-post { margin-top: 56px; padding-top: 40px; border-top: 1px solid currentColor; border-top-color: rgba(0, 0, 0, .15); }
+.r-panel .prose + .r-post { margin-top: 40px; }
+.r-post-head { margin-bottom: 24px; }
+.r-post-head h2 { font-size: 2em; margin: 0 0 4px; }
+.r-post-head time { font-size: .85em; opacity: .7; }
+.r-post-head .r-post-desc { margin: 6px 0 0; font-style: italic; opacity: .85; }
