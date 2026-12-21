@@ -489,7 +489,7 @@
     else { ups = skillXp(c, skillId, skNeed(s.lv) * 0.55 * acc); lv = k.sk[skillId].lv; }
     k.trained++; bountyTick(c, 'train');
     var gx = addXp(c, needAt(c.level) * 0.05 * acc * (1 + titleBuff(c, 'allXp')));
-    if (s.school) { c.masteries = Object.assign({}, c.masteries || {}); c.masteries[s.school] = Math.min(10000, (c.masteries[s.school] || 0) + Math.round(2 + 6 * acc)); }
+    if (s.school) { c.masteries = Object.assign({}, c.masteries || {}); c.masteries[s.school] = Math.min(10000, (c.masteries[s.school] || 0) + Math.round(8 + 24 * acc)); } // v8: practice counts for four times as much
     return { skill: s.name, tech: s.tech || null, skillUps: ups, lv: lv, xp: gx.gained, capped: gx.capped };
   }
 

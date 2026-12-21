@@ -55,7 +55,10 @@
     var L = Math.max(1, c.level || 1), m = Math.max(0, Math.floor((c.masteries || {})[school] || 0));
     return budgetJ(L, m);
   }
-  function reach(c) { return isOwner(c) ? Infinity : 8 + 2 * Math.max(1, c.level || 1); }
+  // control: how far your soul can steer a conversion grows with level and with practice in that kind of energy
+  function reach(c, school) { return isOwner(c) ? Infinity : 8 + 2 * Math.max(1, (c && c.level) || 1) + (school ? mastery(c, school) / 25 : 0); }
+  // rate: a soul converts its energy at a limited power; at no practice a full cast takes 1.5 s to gather, at 300 mastery 0.5 s
+  function rate(c, school) { var B = budget(c, school); return isFinite(B) ? B / (1.5 / (1 + mastery(c, school) / 150)) : Infinity; }
   function isOwner(c) { return !!c && String(c.alias || '').toLowerCase() === 'i de bez'; }
   function sys() { return root.ELY_SYS; }
   function mastery(c, school) { return (c.masteries || {})[school] || 0; }
@@ -198,6 +201,7 @@
     return out.slice(0, 6);
   }
 
+  function fmtW(P) { return fmtJ(P).replace(/J$/, 'W'); }
   function fmtJ(E) {
     if (!isFinite(E)) return '∞ J'; if (E === 0) return '0 J';
     var u = [['EJ', 1e18], ['PJ', 1e15], ['TJ', 1e12], ['GJ', 1e9], ['MJ', 1e6], ['kJ', 1e3], ['J', 1], ['mJ', 1e-3], ['µJ', 1e-6]];
@@ -226,11 +230,12 @@
     if (r.shape === 'touch' && r.distance > 1.5) why.push('A touch spell needs you within arm’s reach (1.5 m).');
     // the universal laws
     if (r.speed != null && r.speed >= C) why.push('Nothing with mass reaches the speed of light (299,792,458 m/s).');
+    if (r.mech === 'cool' && !isOwner(c) && !(c && c.kit && c.kit.deviant)) why.push('Only a deviant soul can pull heat out of matter. Yours can only put its own energy into the world.');
     if (r.mech === 'cool' && r.dT >= ROOM) why.push('Nothing gets colder than absolute zero: from 20 °C you can take away at most 293 K.');
     if (r.mech === 'haste' && r.speed > 60) why.push('A body pushed past 60 m/s tears itself apart. Your soul will not do that to you.');
     if (r.mech === 'react' && r.mass > 500) why.push('A reaction needs matter to react with: there is not that much of them to corrode.');
     if (r.mech === 'heal' && r.mass > 20) why.push('There is not that much of you to rebuild.');
-    if (!m.self && r.distance > reach(c)) why.push('Your soul reaches ' + Math.round(reach(c)) + ' m; the target is ' + Math.round(r.distance) + ' m away.');
+    if (!m.self && r.distance > reach(c, school)) why.push('Your control reaches ' + Math.round(reach(c, school)) + ' m; the target is ' + Math.round(r.distance) + ' m away.');
     var B = budget(c, school) * (off ? 0.5 : 1), E = m.E(r, isFinite(B) ? B : 1e30);
     if (off) facts.push('Not your soul’s leaning (' + (mine.join(' and ') || 'none') + '): it converts half as much of this per cast.');
     if (!(E >= 0) || !isFinite(E)) why.push('That needs more energy than exists.');
@@ -266,11 +271,14 @@
       case 'regen': fx.push('regen'); break;
     }
     if (c && c.species === 'Giant' && m.self && school === 'Kinetic' && mp > 1) { mp = Math.max(1, Math.ceil(mp / 2)); facts.push('A giant’s soul is always holding its body up, so enhancing that body costs it half the mana.'); }
-    var charge = ratio >= 0.6 && r.mech !== 'pact' ? 1 : r.mech === 'pact' && r.soul >= 8 ? 1 : 0;
-    if (charge) facts.push('That much energy takes a turn to gather: it is charged, then released (and can be interrupted).');
+    var W = rate(c, school), gather = r.mech === 'pact' || !isFinite(W) ? 0 : E / W;
+    if (gather > 8) return { ok: false, why: ['Your soul converts ' + fmtW(W) + '; gathering ' + fmtJ(E) + ' would take ' + gather.toFixed(1) + ' s. Practice makes it faster.'], facts: facts, recipe: r, E: E, budget: B, school: school };
+    facts.push('Your soul converts ' + fmtW(W) + ': this takes ' + (gather < 0.3 ? 'a blink' : gather.toFixed(1) + ' s') + ' to gather.');
+    var charge = gather >= 0.9 || (r.mech === 'pact' && r.soul >= 8) ? 1 : 0;
+    if (charge) facts.push('While it gathers you are open: a hit can break it.');
     facts.push('Costs ' + (r.mech === 'pact' ? r.soul + '% of your life' : mp + ' mana') + ' · power ' + (p || '—'));
     return { ok: true, why: [], facts: facts, recipe: tidy(r), E: E, delivered: del, budget: B, school: school,
-      spell: { p: p, mp: mp, fx: fx, self: m.self ? 1 : 0, heal: r.mech === 'heal' || r.mech === 'regen' ? 1 : 0, charge: charge, phys: m.phys ? 1 : 0, mul: m.mul || 1, soul: r.mech === 'pact' ? r.soul / 100 : 0, school: school } };
+      spell: { castMs: Math.round(Math.max(300, gather * 1000)), p: p, mp: mp, fx: fx, self: m.self ? 1 : 0, heal: r.mech === 'heal' || r.mech === 'regen' ? 1 : 0, charge: charge, phys: m.phys ? 1 : 0, mul: m.mul || 1, soul: r.mech === 'pact' ? r.soul / 100 : 0, school: school } };
   }
   /* bind a checked recipe into a spell the fight engine understands */
   function toSpell(name, text, res) {
@@ -291,5 +299,5 @@
     return { key: (h >>> 0).toString(36), statement: stmt };
   }
 
-  root.ELY_PHYS = { C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
+  root.ELY_PHYS = { C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, rate: rate, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -131,9 +131,41 @@ export function createCamp(o) {
   }
 
   /* ───── prompts ───── */
+  // forage: bushes with fruit, tufts with roots, one spot per cell that has any (elysium-camp.js forageAt), gone once picked
+  const MAX_BUSH = 16, bushG = new THREE.IcosahedronGeometry(0.45, 0), bushM = new THREE.MeshStandardMaterial({ color: '#2f5a2a', roughness: 0.9, flatShading: true });
+  const fruitG = new THREE.SphereGeometry(0.07, 6, 5), fruitM = new THREE.MeshStandardMaterial({ color: '#c23a3a', roughness: 0.5, emissive: '#3a0808' }), rootM = new THREE.MeshStandardMaterial({ color: '#8a6a3c', roughness: 0.9 });
+  const bushes = [];
+  for (let i = 0; i < MAX_BUSH; i++) {
+    const g = new THREE.Group(); g.visible = false; scene.add(g);
+    const b = new THREE.Mesh(bushG, bushM); b.scale.set(1, 0.7, 1); b.position.y = 0.3; g.add(b);
+    for (let j = 0; j < 6; j++) { const f = new THREE.Mesh(fruitG, fruitM); f.position.set(Math.cos(j * 1.05) * 0.38, 0.32 + (j % 3) * 0.1, Math.sin(j * 1.05) * 0.38); g.add(f); }
+    bushes.push({ g, key: null, x: 0, z: 0, id: null });
+  }
+  const forageEntry = { kind: 'forage', x: 0, z: 0, r: 2.2, label: null, act: () => { if (window.ELY_CAMPUI) window.ELY_CAMPUI.forage(forageEntry.x, forageEntry.z); } };
+  let bushT = 0, bushList = [];
+  function bushTick(dt) {
+    bushT -= dt; if (bushT > 0) return; bushT = 0.7;
+    const C = CR(); if (!C || !C.forageAt) return;
+    const now = Date.now(), W = C.WCELL, ci = Math.floor(player.pos.x / W), cj = Math.floor(player.pos.z / W), fc = (me.kit && me.kit.gather && me.kit.gather.fcells) || {}, found = [];
+    for (let di = -3; di <= 3; di++) for (let dj = -3; dj <= 3; dj++) {
+      const cx = (ci + di + 0.5) * W, cz = (cj + dj + 0.5) * W, fa = C.forageAt(cx, cz, now); if (!fa.id || fc[fa.key]) continue;
+      const h = hash('b' + fa.key + '|' + fa.gen), x = cx + ((h & 255) / 255 - 0.5) * W * 0.6, z = cz + (((h >> 8) & 255) / 255 - 0.5) * W * 0.6;
+      found.push({ key: fa.key, id: fa.id, n: fa.n, x, z, d: Math.hypot(x - player.pos.x, z - player.pos.z) });
+    }
+    found.sort((a, b) => a.d - b.d); bushList = found;
+    for (let i = 0; i < MAX_BUSH; i++) {
+      const b = bushes[i], f = found[i];
+      if (!f) { b.g.visible = false; b.key = null; continue; }
+      if (b.key !== f.key) {
+        b.key = f.key; b.x = f.x; b.z = f.z; b.id = f.id; b.g.visible = true; b.g.position.set(f.x, ground(f.x, f.z), f.z);
+        const fruit = f.id === 'wild fruit'; b.g.children[0].scale.set(fruit ? 1 : 0.55, fruit ? 0.7 : 0.35, fruit ? 1 : 0.55);
+        b.g.children.forEach((m, j) => { if (j) { m.material = fruit ? fruitM : rootM; m.visible = j <= (fruit ? 6 : 3); m.position.y = fruit ? 0.32 + (j % 3) * 0.1 : 0.05; } });
+      }
+    }
+  }
   const woodEntry = { kind: 'wood', x: 0, z: 0, r: 2.4, label: null, act: () => { if (window.ELY_CAMPUI) window.ELY_CAMPUI.gather(); } };
   const campEntry = { kind: 'camp', x: 0, z: 0, r: 3.2, label: null, act: () => { if (window.ELY_CAMPUI) window.ELY_CAMPUI.open(); } };
-  if (inter) inter.push(woodEntry, campEntry);
+  if (inter) inter.push(woodEntry, campEntry, forageEntry);
   function nearestPile(r) { let best = null, bd = r || 2.4; for (const p of piles) { if (!p.key) continue; const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z); if (d < bd) { bd = d; best = p; } } return best ? { key: best.key, x: best.x, z: best.z, kg: best.kg, d: bd } : null; }
   function nearestCamp(r) { let best = null, bd = r || 3.2; for (const c of list) { const d = Math.hypot(c.x - player.pos.x, c.z - player.pos.z); if (d < bd) { bd = d; best = c; } } return best ? Object.assign({ d: bd }, best) : null; }
 
@@ -169,7 +201,9 @@ export function createCamp(o) {
       player.st.crouch = 1;
       if (Math.hypot(player.pos.x - rest.x, player.pos.z - rest.z) > 0.7 || player.dead || (combat && combat())) { const r = rest; rest = null; player.st.crouch = 0; if (o.emit) o.emit('camp-wake', r); }
     }
-    pileTick(dt); draw(dt, now);
+    pileTick(dt); bushTick(dt); draw(dt, now);
+    { const f = bushList.length && Math.hypot(bushList[0].x - player.pos.x, bushList[0].z - player.pos.z) < 2.2 && !rest ? bushList[0] : null;
+      if (f) { forageEntry.x = f.x; forageEntry.z = f.z; forageEntry.label = (f.id === 'wild fruit' ? 'Pick wild fruit' : 'Dig up roots') + ' · ' + f.n; } else forageEntry.label = null; }
     // prompts
     const pl = nearestPile(2.4); if (pl && !rest) { woodEntry.x = pl.x; woodEntry.z = pl.z; woodEntry.label = 'Gather deadwood · ' + pl.kg + ' kg here'; } else woodEntry.label = null;
     const cp = nearestCamp(3.2); if (cp && !rest) { campEntry.x = cp.x; campEntry.z = cp.z; campEntry.label = (cp.mine ? 'Your camp' : cp.alias + '’s camp') + (cp.fire.lit ? ' · fire ' + cp.fire.kg + ' kg' : ' · fire out') + ' · B'; } else campEntry.label = null;

@@ -113,7 +113,10 @@
     }, function (it) { return h('div', null, (it.lore || [it.note]).map(function (l) { return h('p', { class: it.relic ? 'pk-lore' : 'note' }, l); })); });
     var mats = group('Materials', inv.mats, 'No materials. Beasts leave parts, caches hold stock, and the ground gives clay, flint and stone.', function (it) {
       var one = it.unit === 'kg' ? 'drop 1 kg' : 'drop 1';
-      return [stashB(it), it.n > 1 ? confirmBtn(one, function () { drop(it, 1); }) : null, confirmBtn(it.n > 1 ? 'drop all' : 'drop', function () { drop(it); })];
+      var CP = window.ELY_CAMP || {}, food = CP.FOOD && CP.FOOD[it.id], cp = me().kit && me().kit.camp;
+      var eat = food ? h('button', { class: 'mini', onclick: async function () { var r = await call('eat', { id: it.id, n: 1 }); if (r) { toast('You eat ' + (food.kJ ? '(' + food.kJ + ' kJ)' : '')); open(cur); } } }, 'eat') : null;
+      var feed = it.id === 'wood' && cp ? h('button', { class: 'mini', onclick: async function () { if (await call('camp', { op: 'feed', kg: Math.min(it.n, 3) })) open(cur); } }, 'feed your fire') : null;
+      return [eat, feed, stashB(it), it.n > 1 ? confirmBtn(one, function () { drop(it, 1); }) : null, confirmBtn(it.n > 1 ? 'drop all' : 'drop', function () { drop(it); })];
     });
     return h('div', { class: 'stack pack' }, loadCard(inv.enc), arms, finds, mats,
       h('section', { class: 'card' }, h('div', { class: 'row pk-act' }, h('button', { class: 'btn', onclick: function () { UI().closePanel(); dig(); } }, 'Dig here (G)'),

@@ -185,8 +185,8 @@
      Deadfall lies in 8 m cells: whether a cell has any, and how much, comes from the ground's own dice. It grows back
      (wind brings more down) in two hours. Forage (fruit, roots) the same, back in half an hour. */
   var WCELL = 8, WOOD_REGROW = 2 * 3600e3, FORAGE_REGROW = 30 * 60e3, WOOD_DAY = 200, FORAGE_DAY = 60, TRAVEL = 12;
-  var WOODY = { edge: [0.55, 4, 12], grove: [0.7, 6, 18], jungle: [0.5, 3, 10], heart: [0.65, 6, 20], hollows: [0.18, 2, 5] }; // [share of cells, kg min, kg max]
-  var FORAGE = { jungle: ['wild fruit', 0.6, 2], grove: ['wild fruit', 0.45, 1], edge: ['roots', 0.5, 1], heart: ['roots', 0.35, 1], hollows: ['roots', 0.15, 1] };
+  var WOODY = { edge: [0.25, 3, 9], grove: [0.32, 4, 12], jungle: [0.22, 2, 8], heart: [0.3, 4, 14], hollows: [0.08, 2, 4] }; // v8: thinner, so wood takes finding // [share of cells, kg min, kg max]
+  var FORAGE = { jungle: ['wild fruit', 0.28, 2], grove: ['wild fruit', 0.2, 1], edge: ['roots', 0.22, 1], heart: ['roots', 0.15, 1], hollows: ['roots', 0.06, 1] };
   function hash(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function u01(str) { return hash(str) / 4294967296; }
   function wcell(x, z) { var i = Math.floor(x / WCELL), j = Math.floor(z / WCELL); return { i: i, j: j, key: i + ',' + j, cx: (i + 0.5) * WCELL, cz: (j + 0.5) * WCELL }; }

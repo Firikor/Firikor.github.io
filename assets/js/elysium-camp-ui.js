@@ -98,6 +98,9 @@ var tabs=[['camp','Camp','',function(){tab='camp';render();}],['food','Food','',
 UI().openPanel('camp','Camp',tabs,tab,p);
 }
 function open(){style();tab='camp';render();}
+async function gather(){var p=pos();var r=await call('woodGather',p);if(r&&r.kg!=null)toast('+'+r.kg+' kg deadwood'+(r.left>0.1?' · '+r.left+' kg left here':' · that was the last of it'),'win');}
+async function forage(x,z){var p=pos();var r=await call('forage',{x:x!=null?x:p.x,z:z!=null?z:p.z});if(!r)return;if(r.found)toast('+'+r.found.n+' '+r.found.name+' · '+r.found.kJ+' kJ','win');else toast(r.why||'Nothing here.');}
+window.ELY_CAMPUI={open:open,gather:gather,forage:forage};
 function hudTick(){
 var hud=document.getElementById('hud');if(!hud||hud.hidden)return;
 var menu=hud.querySelector('.h-menu');
