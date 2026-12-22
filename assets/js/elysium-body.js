@@ -128,6 +128,15 @@
     }
     tl.fail('Study what?');
   };
+  /* the first step (v13): chosen once, on the God of Games' board. Each begins you a little further along one road. */
+  var PATHS = { fist: 1, word: 1, road: 1, hand: 1 }; COOL.saga = 1;
+  EXT.saga = function (c, k, a, ctx, tl) {
+    var p = String(a.path || ''); if (tl.owner) tl.fail('It is your board.'); if (!PATHS[p]) tl.fail('There is no such step.'); if (k.path) tl.fail('You have already taken your first step.');
+    k.path = p; k.mats = k.mats || {}; k.mats.firesteel = (k.mats.firesteel || 0) + 1; store(c);
+    if (p === 'fist') learn(c, 's', 'aim', 3); if (p === 'word') Object.keys(FIELDS).forEach(function (f) { learn(c, 'f', f, 4, BOOK_CAP); });
+    if (p === 'road') { k.mats.bread = (k.mats.bread || 0) + 3; k.mats.wood = (k.mats.wood || 0) + 4; } if (p === 'hand') { learn(c, 'b', 'humanoid', 10, BOOK_CAP); learn(c, 'f', 'life', 8, BOOK_CAP); }
+    return { path: p };
+  };
   /* practice: every kept spell cast teaches its field; aimed blows teach the body they land on; a kill leaves something to study */
   function practise(c, used, foe, aimed, won) {
     if (isOwner(c)) return; store(c); var blows = 0; Object.keys(used || {}).forEach(function (id) { if (!/^t:(block|dodge|sense|brace|mana-shield)/.test(id)) blows += used[id]; });

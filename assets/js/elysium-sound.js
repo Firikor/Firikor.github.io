@@ -32,6 +32,8 @@
     land: function (o) { noise({ f: 180, d: 0.16, v: 0.2, t: 'lowpass', pos: o.pos }); },
     step: function (o) { var c = o.zone === 'city' || o.zone === 'hollows'; noise({ f: c ? 1100 : 520, to: c ? 500 : 240, d: c ? 0.05 : 0.09, v: (o.v || 1) * (c ? 0.035 : 0.05), pos: o.pos, reach: 25 }); if (c) tone({ f: 170, to: 90, d: 0.05, v: 0.03 * (o.v || 1), pos: o.pos, reach: 25 }); },
     fall: function (o) { voice(o.fam, o.pos, 0.12, 1.2); noise({ f: 120, d: 0.5, v: 0.26, t: 'lowpass', pos: o.pos, at: 0.35 }); },
+    chime: function (o) { var f = [392, 440, 523, 587, 659, 784, 880, 1046][(o.n || 0) % 8]; tone({ f: f, d: 0.9, v: 0.09, w: 'triangle', pos: o.pos, reach: 70 }); tone({ f: f * 2.01, d: 0.6, v: 0.03, pos: o.pos, reach: 70 }); },
+    speak: function (o) { tone({ f: 62 + (o.n % 5) * 7, to: 50, d: 0.16, v: 0.11, w: 'triangle', up: 0.03 }); tone({ f: 124 + (o.n % 7) * 9, d: 0.1, v: 0.03, w: 'sine', up: 0.03 }); },
     burst: function (o) { noise({ f: 160, d: 0.7, v: 0.4, t: 'lowpass', pos: o.pos, reach: 120 }); tone({ f: 70, to: 26, d: 0.7, v: 0.35, pos: o.pos, reach: 120 }); }
   };
   window.ELY_SOUND = {

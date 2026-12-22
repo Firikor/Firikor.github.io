@@ -44,7 +44,7 @@
     var soul = false;
     if (soulOn() && D.soulHelp(m)) { var ps = D.plan(m, x, z, tool, true, rec); if (ps.ok && pl.mp >= ps.mp) soul = true; else toast('Not enough mana to put your soul into it; digging by hand.'); }
     var r = await call('dig', { x: x, z: z, tool: tool, soul: soul });
-    if (!r) return;
+    if (!r) return; if (X.world3d.did) X.world3d.did('dig');
     if (r.mp && W.player) W.player.mp = Math.max(0, W.player.mp - r.mp);
     W.dig.play(r, report);
   }

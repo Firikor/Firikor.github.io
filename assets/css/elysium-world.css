@@ -323,3 +323,13 @@ html.flying .gate { background: linear-gradient(180deg, rgba(20, 16, 36, .78), r
 /* v12: sight, lost */
 .h-dark { position: fixed; inset: 0; pointer-events: none; opacity: var(--b, 0); background: radial-gradient(ellipse 38vmin 32vmin at 50% 56%, rgba(6, 3, 6, .2) 0%, rgba(6, 3, 6, .88) 75%, rgba(5, 3, 6, .97) 100%); backdrop-filter: blur(calc(var(--b, 0) * 4px)); }
 .hud.blind .h-mini, .hud.blind .h-target, .hud.blind .h-compass { opacity: .08; }
+/* v13: the God of Games */
+.sg { position: fixed; inset: 0; z-index: 7; pointer-events: none; font-family: var(--text); color: var(--bone); }
+.sg-goal { position: absolute; left: 50%; top: 22px; transform: translate(-50%, -14px); opacity: 0; transition: .4s; text-align: center; width: min(540px, 90vw); } .sg-goal.on { opacity: 1; transform: translate(-50%, 0); }
+
+.sg-goal b { display: block; font: 600 19px var(--disp); text-shadow: 0 2px 12px #000; } .sg-goal span { display: block; margin-top: 4px; color: var(--gold2); font-size: 15px; text-shadow: 0 1px 6px #000; }
+.sg-say { position: absolute; left: 50%; bottom: 128px; transform: translate(-50%, 16px); width: min(720px, 92vw); padding: 16px 24px 12px; opacity: 0; transition: .3s; text-align: center; background: radial-gradient(ellipse at center, rgba(10, 7, 22, .9), rgba(10, 7, 22, .55) 70%, transparent); } .sg-say.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; cursor: pointer; }
+.sg-say small { letter-spacing: .26em; text-transform: uppercase; font-size: 11px; color: var(--gold2); } .sg-line { font: 500 24px/1.32 var(--disp); margin: 5px 0 6px; min-height: 1.32em; } .sg-say i { font-size: 11px; opacity: .5; font-style: normal; }
+.sg-skip { position: absolute; right: 18px; top: 18px; pointer-events: auto; opacity: .7; } .sg.fall .sg-skip, .sg.fall .sg-goal, .sg.far .sg-skip, .sg.far .sg-goal { display: none; } .sg.far .sg-say { bottom: auto; top: 118px; }
+.on-board .h-menu, .on-board .h-mini, .on-board .h-compass, .on-board .h-zone, .on-board .h-tut, .on-board .h-phys, .on-board .h-talk, .on-board .h-target, .on-board .h-hint, .on-board .h-camp { display: none !important; }
+@media (max-width: 760px) { .sg-goal { top: 92px; } .sg-line { font-size: 19px; } .sg-say { bottom: 210px; } .sg-goal b { font-size: 17px; } .sg-skip { top: auto; bottom: 12px; } }

@@ -55,7 +55,7 @@ function render(){
   UI().openPanel(ID,'Camp',T,tab,h('div',{class:'stack cmp'},tab==='food'?foodTab():tab==='make'?makeTab():campTab()));
 }
 function toggle(){if(isOpen())UI().closePanel();else render();}
-async function gather(){var r=await call('woodGather',pos());if(r&&r.kg!=null)toast('+'+r.kg+' kg deadwood'+(r.left>0.1?' · '+r.left+' kg left here':' · that was the last of it'));}
+async function gather(){var r=await call('woodGather',pos());if(r&&r.kg!=null&&X.world3d.did)X.world3d.did('wood');if(r&&r.kg!=null)toast('+'+r.kg+' kg deadwood'+(r.left>0.1?' · '+r.left+' kg left here':' · that was the last of it'));}
 async function forage(x,z){var p=pos();var r=await call('forage',{x:x!=null?x:p.x,z:z!=null?z:p.z});if(!r)return;toast(r.found?'+'+r.found.n+' '+r.found.name+' · '+r.found.kJ+' kJ':r.why||'Nothing here.');}
 window.ELY_CAMPUI={open:render,gather:gather,forage:forage};
 setInterval(function(){

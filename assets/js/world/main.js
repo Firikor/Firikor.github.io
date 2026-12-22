@@ -7,6 +7,7 @@ import * as I3 from './items3d.js';
 import { createDig } from './dig.js'; // digging and the pack's weight (v5-dig)
 import { createCamp } from './camp.js'; // v6-camp: body heat, food, fires, shelters, night beasts
 import { createManifest } from './manifest.js';
+import { createBoard } from './board.js'; // v13: the God of Games' board
 import { createWeave } from './weave3d.js'; // v11: how a gathering cast looks
 import { createLife } from './life.js'; // v10: grass, lanterns, harmless creatures
 import * as MV3 from './moves3d.js'; // moves of your own design (v6)
@@ -147,6 +148,7 @@ export function createWorld(opt) {
   const key = (i, j) => i * 100003 + j;
   function addCollider(c) { const i = Math.floor(c.x / CELL), j = Math.floor(c.z / CELL); const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); }
   function solidAt(x, y, z) {
+    if (y > G.CITY.top + 90) return false;
     const list = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL))); if (!list) return false;
     for (const c of list) {
       if (c.top != null && y > c.top) continue;
@@ -555,7 +557,9 @@ export function createWorld(opt) {
   }
   // the ground your feet find is the ground you see: the drawn triangle, not the formula behind it (stairs keep their steps' height)
   const GS = G.SIZE / SEG, GW = SEG + 1;
+  let BOARD = null; const boarded = () => !!(BOARD && BOARD.on);
   function groundAt(x, z) {
+    if (BOARD && BOARD.on) { const b = BOARD.ground(x, z); if (b != null) return b; }
     if (Math.abs(x - G.PEAK.x) < 5 && z < -21 && z > G.PEAK.z) return G.height(x, z);
     const fi = (x + G.SIZE / 2) / GS, fj = (z + G.SIZE / 2) / GS, i = Math.floor(fi), j = Math.floor(fj); if (i < 0 || j < 0 || i >= SEG || j >= SEG) return G.height(x, z);
     const u = fi - i, v = fj - j, k = j * GW + i, hb = tp.getY(k + GW), hd = tp.getY(k + 1);
@@ -578,7 +582,7 @@ export function createWorld(opt) {
     }
     else { e.pos.x = nx; e.pos.z = nz; }
     e.pos.y += e.vel.y * dt;
-    collide(e.pos, e.r || 0.45);
+    if (!(BOARD && (BOARD.on || BOARD.falling) && e === player)) collide(e.pos, e.r || 0.45);
     const gy = groundAt(e.pos.x, e.pos.z), lim = G.EDGE + 40;
     e.pos.x = clamp(e.pos.x, -lim, lim); e.pos.z = clamp(e.pos.z, -lim, lim);
     e.swim = gy < -0.6 && e.pos.y < 0.2;
@@ -1399,7 +1403,8 @@ export function createWorld(opt) {
     else if (want.lengthSq() > 0.01 && player.rollT <= 0) player.yaw = lerpAngle(player.yaw, Math.atan2(want.x, want.z), 1 - Math.pow(0.001, dt));
     else if (locked && enc) player.yaw = lerpAngle(player.yaw, Math.atan2(locked.pos.x - player.pos.x, locked.pos.z - player.pos.z), 1 - Math.pow(0.01, dt));
     const impact = stepBody(player, want, speed, dt);
-    if (impact > G.SAFE_IMPACT && !player.dead) {
+    if (BOARD) { if (BOARD.falling) BOARD.fall(dt, groundAt(player.pos.x, player.pos.z)); BOARD.tick(dt); }
+    if (impact > G.SAFE_IMPACT && !player.dead && !(BOARD && (BOARD.on || BOARD.falling))) {
       const dmg = Math.round(G.impactDamage(player.mass, impact)); player.hp -= dmg; shake = Math.min(0.8, impact / 40);
       emit('float', { text: '−' + dmg + ' fall', pos: player.pos.clone().setY(player.pos.y + 2), col: '#ff6b6b' });
       emit('impact', { v: impact, dmg, J: Math.round(0.5 * player.mass * impact * impact) });
@@ -1458,8 +1463,8 @@ export function createWorld(opt) {
       if (e.model.userData.held) I3.pose(e.model, e.st);
     }
     DIG.tick(dt); // digging, and the weight of the pack on your breath
-    CAMP.tick(dt); // v6-camp: heat, food, fires
-    LIFE.tick(dt); tellTick(); reticleTick();
+    if (!boarded()) CAMP.tick(dt); // v6-camp: heat, food, fires
+    if (!boarded() && !(BOARD && BOARD.falling)) LIFE.tick(dt); tellTick(); reticleTick();
     if (enc && entities.indexOf(enc.foe) < 0) finish('flee'); // never fight something that is not there
     { let c = null, cd = 3; for (const e of entities) if (e.kind === 'monster' && e.dead && !e.studied && e.deadT > 1.2 && !e.hidden) { const d = flatDist(e, player); if (d < cd) { cd = d; c = e; } } corpseEntry.of = c; if (c) { corpseEntry.x = c.pos.x; corpseEntry.z = c.pos.z; corpseEntry.label = 'Study the fallen ' + c.name.toLowerCase(); } else corpseEntry.label = null; }
     { const cs = castState && castState.weave ? castState : null, f = cs ? clamp((now - cs.start) / Math.max(1, cs.until - cs.start), 0, 1) : 0, ready = !!cs && cs.q == null && cs.until - now <= tr().window * (player.wounds.head > 0 ? 0.5 : 1); MF.hand(player, _p); WEAVE.update(dt, now / 1000, !!cs, player.pos, _p, f, cs ? cs.n.E : WEAVE.E || 1, cs ? SCHOOL_COL[cs.s.school] || '#d6dde8' : '#d6dde8', ready); if (cs) { WEAVE.E = cs.n.E; LIFE.press(player.pos, f * 0.6, 1.5 + Math.cbrt(cs.n.E) / 8); player.st.cast = Math.max(player.st.cast || 0, 0.12); } }
@@ -1467,7 +1472,7 @@ export function createWorld(opt) {
     MF.update(dt, now / 1000);
     // what is near enough to use
     let best = null, bd = 1e9;
-    if (!enc) for (const it of INTER) { if (!it.label || (it.ent && it.ent.hidden)) continue; // in a fight there is nothing to talk to or pick up
+    if (boarded()) best = BOARD.prompt; else if (!enc && !(BOARD && BOARD.falling)) for (const it of INTER) { if (!it.label || (it.ent && it.ent.hidden)) continue; // in a fight there is nothing to talk to or pick up
       const ix = it.ent ? it.ent.pos.x : it.x, iz = it.ent ? it.ent.pos.z : it.z, d = Math.hypot(ix - player.pos.x, iz - player.pos.z) * (it.kind === 'corpse' ? 0.4 : 1); if (d < it.r && d < bd) { bd = d; best = it; } }
     if (best !== promptFor) { promptFor = best; emit('prompt', best ? best.label : null); }
     // wells announce themselves as you pass
@@ -1556,6 +1561,8 @@ export function createWorld(opt) {
   return {
     renderer, scene, camera, player, dig: DIG, camp: CAMP,
     get state() { return hud(); }, life: LIFE,
+    get board() { return BOARD; },
+    makeBoard() { if (!BOARD) BOARD = createBoard({ scene, G, player, HQ, emit, MF, setTarget, makeEntity, dropEntity(e) { if (locked === e) setTarget(null); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); freeModel(e.model); }, setView(y, p) { yawCam = y; pitch = p; lastLook = performance.now(); } }); return BOARD; },
     radar(R) { const o = []; for (const e of entities) if (e !== player && !e.dead && !e.hidden && !e.practice && e.kind !== 'npc' && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < R) o.push([e.pos.x, e.pos.z, e.kind, e.type]); return o; },
     setMode(m) { opt.mode = m; enabled = m !== 'flyover'; },
     pause(p) { paused = !!p; for (const k in keys) keys[k] = false; if (p) holdEnd(); if (p && document.pointerLockElement) document.exitPointerLock(); },

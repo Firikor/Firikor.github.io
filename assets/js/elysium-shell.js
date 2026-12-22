@@ -48,7 +48,7 @@
     W = mod.createWorld({ container: worldEl, me: me(), mode: 'play', quality: localStorage.getItem('ely.q') || (phone ? 'low' : 'high'), spawnAt: k.tut >= 1 ? 'well' : 'arrival', hooks: hooks });
     buildHud();
     if (X.realm().worldRoom) room = X.realm().worldRoom(me(), { onSync: function (l) { present = l; if (panel && panel.dataset.v === 'guild') guildHub(panel.dataset.t || 'room'); }, onPos: function (p) { if (W) W.setRemote(p); }, onSay: onSay });
-    tutorial.show();
+    if (window.ELY_SAGA && window.ELY_SAGA.should()) window.ELY_SAGA.begin(W); else tutorial.show();
     if (isOwner()) toast('The world kneels. C opens your sheet.');
   }
   var present = [];
@@ -188,9 +188,10 @@
   var hooks = {
     title: titleCard,
     sound: function (o) { if (window.ELY_SOUND) window.ELY_SOUND.play(o.k, { pos: o.pos, fam: o.fam, heavy: o.heavy, zone: o.zone, v: o.v, k: o.kk }); },
+    saga: function (o) { if (window.ELY_SAGA) window.ELY_SAGA.event(o); },
     yield: function () { toast('You yield. The bout is over.'); },
     released: function (q) { if (X.SFX && X.SFX.release) X.SFX.release(q); },
-    'study-body': async function (o) { var r = await call('study', { what: 'corpse', id: o.fam }); if (r) banner('Anatomy, ' + window.ELY_BODY.FAMS[o.fam].toLowerCase() + ' ' + Math.floor(r.now), r.known.length ? 'now you know where to find the ' + r.known.join(' and the ') : 'you open it with care, and look', r.known.length ? 'win' : ''); },
+    'study-body': async function (o) { var r = await call('study', { what: 'corpse', id: o.fam }); if (r) tutorial.did('corpse'); if (r) banner('Anatomy, ' + window.ELY_BODY.FAMS[o.fam].toLowerCase() + ' ' + Math.floor(r.now), r.known.length ? 'now you know where to find the ' + r.known.join(' and the ') : 'you open it with care, and look', r.known.length ? 'win' : ''); },
     'camp-wake': async function () { var r = await call('campRest', { op: 'wake' }, true); if (r && W) { W.player.hp = Math.min(W.player.maxHp, W.player.hp + W.player.maxHp * (r.heal || 0)); for (var w in W.player.wounds) W.player.wounds[w] = Math.max(0, W.player.wounds[w] - r.warm * 2); toast('You rested ' + r.slept + ' s by the fire: ' + Math.round((r.heal || 0) * 100) + '% of your health came back.'); } },
     habit: function (x) { var el = H.slots && H.slots[x.i]; if (el) { el.classList.remove('fired'); void el.offsetWidth; el.classList.add('fired'); } },
     hud: function (s) { updateHud(s); doingTick(s); tutorial.tick(s); },
@@ -351,6 +352,7 @@
     }
   }
   function worldDid(what) {
+    if (window.ELY_SAGA) window.ELY_SAGA.did(what);
     tutorial.did(what); drillDid(what);
     var m = { dodged: 'dodge-hit', blocked: 'block-hit' }[what]; if (m) reportDoing(m);
     if (what === 'hit:punch' && lastHud && lastHud.v > 6) reportDoing('sprint-punch');
@@ -434,10 +436,11 @@
   function atLibrary() { var p = GEO.place('library'), s = W && W.state; return !!s && Math.hypot(p.x - s.x, p.z - s.z) < 28; }
   async function readBook(id) {
     if (reading) return; reading = 1; var bar = document.querySelector('.st-read[data-b="' + id + '"]'); if (bar) bar.classList.add('on');
-    setTimeout(async function () { reading = 0; var r = await call('study', { what: 'book', id: id }); if (r) { toast('You read for a while: ' + noteName(id) + ' +' + r.gain); if (!panel.hidden && panel.dataset.v === 'status') openStatus('study'); } else if (bar) bar.classList.remove('on'); }, 4000);
+    setTimeout(async function () { reading = 0; var r = await call('study', { what: 'book', id: id }); if (r) { tutorial.did('read'); toast('You read for a while: ' + noteName(id) + ' +' + r.gain); if (!panel.hidden && panel.dataset.v === 'status') openStatus('study'); } else if (bar) bar.classList.remove('on'); }, 4000);
   }
   function noteName(id) { var B = window.ELY_BODY; return B.FIELDS[id] ? B.FIELDS[id].name : 'anatomy, ' + (B.FAMS[id] || id).toLowerCase(); }
   function studyView() {
+    tutorial.did('notes');
     var B = window.ELY_BODY, m = me(), lib = atLibrary(), row = function (id, name, v, what, extra, book) {
       return h('li', { class: 'st-row' }, h('div', null, h('b', null, name), h('small', null, what)), h('div', { class: 'st-bar' }, h('i', { style: { width: v + '%' } }), h('span', null, Math.floor(v))), extra,
         book && !isOwner() ? h('button', { class: 'mini st-read', 'data-b': id, disabled: !lib || v >= B.BOOK_CAP, title: !lib ? 'The books are in the Library' : v >= B.BOOK_CAP ? 'Read. The rest is practice.' : '', onclick: function () { readBook(id); } }, v >= B.BOOK_CAP ? 'read' : 'read on it') : null); };
@@ -524,7 +527,7 @@
     }
     async function castIt() {
       if (!ck) return;
-      tutorial.did('attempt'); tutorial.did('improv');
+      if (window.ELY_SAGA) window.ELY_SAGA.did('attempt'); tutorial.did('attempt'); tutorial.did('improv');
       if (!ck.ok) { // try anyway: it fails, the energy is spent and part of it comes back as heat in you
         var st = SYS.stats(me()), f = ck.budget && isFinite(ck.budget) ? ck.E / ck.budget : 1;
         closeSpell(); W.fizzle(Math.min(st.mp, Math.round(st.mp * (0.04 + 0.45 * Math.min(1, f)))), Math.round(st.hp * 0.04 * Math.min(4, Math.max(1, f))), ck.why[0]); return;
@@ -642,6 +645,7 @@
       h('div', { class: 'row' }, h('span', null, 'Quality'), ['high', 'low'].map(function (x) { return h('button', { class: 'btn' + (x === q ? '' : ' ghost'), onclick: function () { localStorage.setItem('ely.q', x); closePanel(); start(); } }, x); })),
       h('div', { class: 'row' }, h('span', null, 'How you move'), h('button', { class: 'btn ghost', onclick: function () { closePanel(); controlsCard(); } }, 'Walking and camera')),
       h('div', { class: 'row' }, h('span', null, 'Look speed'), [0.6, 1, 1.5, 2.2].map(function (v) { var cur = +(localStorage.getItem('ely.sens') || 1); return h('button', { class: 'btn' + (v === cur ? '' : ' ghost'), onclick: function () { W && W.setSensitivity(v); openStatus('settings'); } }, v === 1 ? 'normal' : v < 1 ? 'slow' : v < 2 ? 'fast' : 'faster'); })),
+      h('div', { class: 'row' }, h('span', null, 'The opening'), h('button', { class: 'btn ghost', onclick: function () { if (W.encounter || !window.ELY_SAGA) return; closePanel(); window.ELY_SAGA.begin(W, true); } }, 'go back to the board')),
       h('div', { class: 'row' }, h('span', null, 'Sound'), h('button', { class: 'btn ghost', onclick: function (e) { e.target.textContent = X.SFX.toggle() ? 'on' : 'off'; } }, X.SFX.on ? 'on' : 'off')),
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: function () { openHelp(); } }, 'Controls'), tutorial.done() ? h('button', { class: 'btn ghost', onclick: function () { tutorial.restart(); closePanel(); } }, 'Walk the novice’s path again') : null),
       h('div', { class: 'row' }, h('button', { class: 'btn warn', onclick: async function () { if (room) room.leave(); room = null; if (W) { W.dispose(); W = null; } hud.hidden = true; closePanel(); await X.signOut(); } }, 'Leave Elysium')));
@@ -888,6 +892,7 @@
     ctx.fillStyle = '#ffd98a'; ctx.strokeStyle = '#1a1208'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(0, 3.5); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
   }
   function openMap() {
+    tutorial.did('map');
     var SZ = 1000, cv = h('canvas', { class: 'map-cv', width: SZ, height: SZ }), ctx = cv.getContext('2d'), key = 'ely.pins.' + me().id, pins = JSON.parse(localStorage.getItem(key) || '[]');
     var min = SZ / GEO.SIZE, k = min * 2.4, s = W ? W.state : { x: GEO.CITY.x, z: GEO.CITY.z, heading: 0 }, cx = s.x, cz = s.z, ptr = {}, moved = 0, pinch = 0, live = 0;
     function fit() { var half = SZ / 2 / k, m = GEO.SIZE / 2; cx = half >= m ? 0 : Math.max(-m + half, Math.min(m - half, cx)); cz = half >= m ? 0 : Math.max(-m + half, Math.min(m - half, cz)); }
@@ -951,7 +956,7 @@
     var TEACH_PLACE = { guide: null, librarian: 'library', spellwright: 'library', smith: 'smithy', dojo: 'dojo' };
     var TEACH_NPC = { guide: 'guide', librarian: 'librarian', spellwright: 'spellwright', smith: 'smith', dojo: 'monk0' };
     var key = function (a, b) { return phone ? b : a; };
-    var STEPS = [
+    var ALL = [
       { id: 'ilo', title: 'Brother Ilo', text: function () { return key('Walk to the monk in red (W A S D) and press E.', 'Walk to the monk in red with your left thumb, then press Use.'); },
         to: { npc: 'guide', label: 'Brother Ilo' }, done: function () { return seen['talk:guide']; },
         line: 'You fell a long way. Most do not wake. You have nothing yet but your body. Come: first, your fists.' },
@@ -983,31 +988,56 @@
         line: 'Every adventurer’s hearth: who is here, what is wanted, who will duel.' },
       { id: 'forest', title: 'Into the forest', lead: 'gate', text: function () { return 'Go down the great stair and follow the worn path. Defeat one beast.'; },
         to: { place: 'gate', label: 'The great stair' }, done: function () { return seen['hunt']; },
-        line: 'East, down the great stair. The paths are worn by those who went before you. The beasts are real. So is the fall.' }
+        line: 'East, down the great stair. The paths are worn by those who went before you. The beasts are real. So is the fall.' },
+      /* v13: the rest of the world, one thing at a time */
+      { id: 'aim', title: 'Put it where it hurts', text: function () { return 'Every blow trains your aim. Strike the posts until it reaches 3, then ' + key('press V', 'tap the name of a foe') + ' in a fight to choose where to hit.'; },
+        to: { place: 'training', label: 'Training yard' }, progress: function () { return 'Aim ' + Math.min(3, window.ELY_BODY.aimSkill(me())).toFixed(1) + ' of 3'; }, done: function () { return window.ELY_BODY.aimSkill(me()) >= 3; },
+        line: 'Strength is wasted on a shoulder. Learn where things are soft.' },
+      { id: 'study', title: 'Know what you are doing', text: 'Go to the Library (blue banners) and read on one subject. A cast is only as good as your understanding of it.', to: { place: 'library', label: 'The Library' }, done: function () { return seen['read']; },
+        line: 'The Archivist lets you read for nothing. It is the best bargain in the City.' },
+      { id: 'map', title: 'Know where you are', text: function () { return 'Open the map ' + key('(M)', '(◈ Map)') + '. You see only where you have been. Click to leave yourself a pin.'; }, done: function () { return seen['map']; }, line: 'The map draws itself as you walk. So walk.' },
+      { id: 'stroke', title: 'Make a friend', text: function () { return 'Not everything here wants to eat you. In the forest or among the City’s cats, find a gentle creature. Walk slowly, then stand still. When it comes, ' + key('press E', 'tap Use') + '.'; }, done: function () { return seen['stroke']; }, line: 'Stand still. It is harder than fighting, for most.' },
+      { id: 'wood', title: 'Something to burn', text: function () { return 'Nights in the forest are cold. Find deadwood under the trees and gather it ' + key('(E)', '(Use)') + '.'; }, to: { place: 'well-edge', label: 'The forest' }, done: function () { return seen['wood']; }, line: 'Three kilograms makes a fire. Twelve makes a roof.' },
+      { id: 'camp', title: 'Your own fire', text: function () { return 'Open Camp ' + key('(B)', '(⌂)') + ' in the forest and light a fire with 3 kg of wood. Rest by it, and it is where you wake if you fall. Beasts keep away from the light.'; }, to: { place: 'well-edge', label: 'The forest' }, done: function () { return !!k().camp; }, line: 'A fire is a small city. Anyone may sit at it.' },
+      { id: 'corpse', title: 'What the dead can teach', text: function () { return 'Defeat a beast, then study its body ' + key('(E)', '(Use)') + '. You can only aim at what you know is there.'; }, to: { place: 'gate', label: 'The great stair' }, done: function () { return seen['corpse']; }, line: 'It is not cruelty to look. It is cruelty to waste it.' },
+      { id: 'dig', title: 'Under your feet', text: function () { return 'Dig where you stand ' + key('(G)', '(open your Pack, then Dig)') + '. The ground has layers, and people have been losing things in it for a long time.'; }, to: { place: 'well-edge', label: 'The forest' }, done: function () { return seen['dig']; }, line: 'Dig. You would not believe what I have buried in this yard.' },
+      { id: 'notes', title: 'Your field notes', text: function () { return 'Open your field notes ' + key('(N)', '(✦ Status, then Study)') + ' and see what you understand, and what you do not yet.'; }, done: function () { return seen['notes']; }, line: 'Write down what you do not know. That is the useful half.' }
     ];
+    var BY = {}; ALL.forEach(function (s) { BY[s.id] = s; });
+    /* the order of things depends on the first step you took on the board. Souls from before the board keep the old path. */
+    var OLD = ['ilo', 'punch', 'dodge', 'block', 'soul', 'attempt', 'spar', 'guild', 'forest'];
+    var ORDER = {
+      fist: ['ilo', 'punch', 'dodge', 'block', 'aim', 'spar', 'forest', 'corpse', 'soul', 'attempt', 'study', 'map', 'guild', 'stroke', 'wood', 'camp', 'dig', 'notes'],
+      word: ['ilo', 'study', 'notes', 'attempt', 'punch', 'soul', 'dodge', 'spar', 'map', 'forest', 'corpse', 'block', 'aim', 'guild', 'stroke', 'wood', 'camp', 'dig'],
+      road: ['map', 'stroke', 'wood', 'camp', 'dig', 'forest', 'corpse', 'ilo', 'punch', 'dodge', 'block', 'aim', 'soul', 'attempt', 'study', 'notes', 'spar', 'guild'],
+      hand: ['ilo', 'study', 'notes', 'guild', 'punch', 'soul', 'attempt', 'stroke', 'forest', 'corpse', 'wood', 'camp', 'dodge', 'block', 'aim', 'spar', 'map', 'dig']
+    };
+    var GOD = { spar: ['You let a monk hit you, on purpose, to learn something. I picked well.'], forest: ['That one was mine, you know. I carved it. No, no, well played.'], camp: ['Look at that. A light, down in the dark, that was not there before. That is the whole game, really.'], corpse: ['Now you know what is inside. Try not to think about what is inside you.'] };
+    function path() { return window.ELY_SAGA ? window.ELY_SAGA.path() : null; }
+    var memo = {}; function steps() { var p = ORDER[path()] ? path() : 'old'; return memo[p] || (memo[p] = (ORDER[p] || OLD).map(function (id) { return BY[id]; })); }
     var val = function (x) { return typeof x === 'function' ? x() : x; };
-    function cur() { return Math.min(STEPS.length, k().tut || 0); }
-    function active() { return W && !isOwner() && !k().tutSkip && cur() < STEPS.length; }
+    function cur() { return Math.min(steps().length, k().tut || 0); }
+    function active() { return W && !isOwner() && !(window.ELY_SAGA && window.ELY_SAGA.on && window.ELY_SAGA.should()) && !k().tutSkip && cur() < steps().length; }
     function show() {
       if (!H.tut) return;
       if (!active()) { H.tut.hidden = true; W && W.setObjective(null); return; }
-      var i = cur(), s = STEPS[i];
+      var i = cur(), s = steps()[i];
       if (stepAt !== i) { stepAt = i; enter(i); }
       var pr = s.progress ? s.progress() : '';
       H.tut.hidden = false; H.tut.innerHTML = '';
-      H.tut.append(h('small', null, 'The novice’s path · ' + (i + 1) + ' of ' + STEPS.length), h('b', null, val(s.title)), h('p', null, val(s.text)), pr ? h('p', { class: 'tq-prog' }, pr) : '',
-        h('button', { class: 'linkish', onclick: function () { skip(); } }, 'skip the path'));
+      H.tut.append(h('small', null, (path() && window.ELY_SAGA.PATHS[path()] ? window.ELY_SAGA.PATHS[path()].name : 'The novice’s path') + ' · ' + (i + 1) + ' of ' + steps().length), h('b', null, val(s.title)), h('p', null, val(s.text)), pr ? h('p', { class: 'tq-prog' }, pr) : '',
+        h('button', { class: 'linkish', onclick: function () { advance(true); } }, 'skip this one'), ' · ', h('button', { class: 'linkish', onclick: function () { skip(); } }, 'skip the path'));
       var to = val(s.to); W.setObjective(to || null);
     }
-    function enter(i) { var s = STEPS[i]; if (s.lead && led !== i) { led = i; W.npcGoTo('guide', s.lead); } }
+    function enter(i) { var s = steps()[i]; if (s.lead && led !== i) { led = i; W.npcGoTo('guide', s.lead); } }
     var busy = false;
-    async function advance() { if (busy) return; busy = true; var i = cur(); await call('prefs', { tut: i + 1 }, true); busy = false; show(); if (cur() >= STEPS.length) { banner('The novice’s path', 'You are on your own now. Elysium is yours to walk.', 'win'); W.setObjective(null); } }
+    async function advance(skipped) { if (busy) return; busy = true; var i = cur(), was = steps()[i]; await call('prefs', { tut: i + 1 }, true); busy = false; show(); if (cur() >= steps().length) { banner(path() ? window.ELY_SAGA.PATHS[path()].name : 'The novice’s path', 'You are on your own now. Elysium is yours to walk.', 'win'); W.setObjective(null); if (path()) window.ELY_SAGA.whisper(['That is everything I know how to teach. You will find the rest without me; that is rather the point.', 'There is a man in the sun, and a tree at the edge of the world, and nobody has finished this game yet. Your move.']); } else if (!skipped && path() && was && GOD[was.id] && !W.encounter) window.ELY_SAGA.whisper(GOD[was.id]); }
     function did(id) { seen[id] = (seen[id] || 0) + 1; if (id === 'guide') seen['talk:guide'] = 1; check(); }
     var lastShow = 0;
-    function check() { if (!active()) return; var s = STEPS[cur()]; if (s.done()) advance(); else if (Date.now() - lastShow > 700) { lastShow = Date.now(); show(); } }
+    function check() { if (!active()) return; var s = steps()[cur()]; if (s.done()) advance(); else if (Date.now() - lastShow > 700) { lastShow = Date.now(); show(); } }
     async function skip() { await call('prefs', { tut: 99 }, true); show(); }
     return { show: show, did: did, skip: skip, step: cur, tick: function () { if (active() && Date.now() - lastShow > 1000) check(); },
-      line: function (i) { var s = STEPS[Math.min(i, STEPS.length - 1)]; return (s && s.line) || 'Walk well.'; }, done: function () { return cur() >= STEPS.length; },
+      line: function (i) { var s = steps()[Math.min(i, steps().length - 1)]; return (s && s.line) || 'Walk well.'; }, done: function () { return cur() >= steps().length; },
       restart: async function () { toast('The path is walked once. Its lessons stay in Help.'); } };
   })();
 
@@ -1021,6 +1051,6 @@
     if (e.code === 'KeyC' && panel.dataset.v === 'status') closePanel(); // (I is the pack: elysium-inventory-ui.js)
     else if (e.code === 'KeyM' && panel.dataset.v === 'map') closePanel();
   });
-  X.world3d = { flyover: flyover, start: start, openStatus: openStatus, openSmith: openSmith, openMap: openMap, openGuild: openGuild, get W() { return W; }, stop: function () { if (room) room.leave(); room = null; if (W) { W.dispose(); W = null; } if (hud) hud.hidden = true; document.documentElement.classList.remove('in-world', 'flying'); } };
+  X.world3d = { flyover: flyover, start: start, openStatus: openStatus, openSmith: openSmith, openMap: openMap, openGuild: openGuild, get W() { return W; }, tutorial: tutorial, did: function (x) { tutorial.did(x); }, stop: function () { if (room) room.leave(); room = null; if (W) { W.dispose(); W = null; } if (hud) hud.hidden = true; document.documentElement.classList.remove('in-world', 'flying'); } };
   X.world3d.ui = { openPanel: openPanel, closePanel: closePanel, banner: banner, call: call, showDialog: showDialog, closeDialog: closeDialog }; // for elysium-inventory-ui.js (the pack)
 })();
