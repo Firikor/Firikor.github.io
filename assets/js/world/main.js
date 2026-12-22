@@ -9,6 +9,7 @@ import { createCamp } from './camp.js'; // v6-camp: body heat, food, fires, shel
 import { createManifest } from './manifest.js';
 import { createBoard } from './board.js'; // v13: the God of Games' board
 import { createMatter } from './matter3d.js'; // v13: the God of Games' board
+import { createForms } from './forms3d.js';
 import { createWeave } from './weave3d.js'; // v11: how a gathering cast looks
 import { createLife } from './life.js'; // v10: grass, lanterns, harmless creatures
 import * as MV3 from './moves3d.js'; // moves of your own design (v6)
@@ -585,7 +586,7 @@ export function createWorld(opt) {
     }
     else { e.pos.x = nx; e.pos.z = nz; }
     e.pos.y += e.vel.y * dt;
-    if (!(BOARD && (BOARD.on || BOARD.falling) && e === player)) { collide(e.pos, e.r || 0.45); if (MATT) MATT.push(e); }
+    if (!(BOARD && (BOARD.on || BOARD.falling) && e === player)) { collide(e.pos, e.r || 0.45); if (MATT) MATT.push(e); if (FORMS3) FORMS3.push(e); }
     const gy = groundAt(e.pos.x, e.pos.z), lim = G.EDGE + 40;
     e.pos.x = clamp(e.pos.x, -lim, lim); e.pos.z = clamp(e.pos.z, -lim, lim);
     e.swim = gy < -0.6 && e.pos.y < 0.2;
@@ -787,7 +788,8 @@ export function createWorld(opt) {
     // a strike steps into its reach: a pace or two short, you close the gap as the blow is thrown
     if (!auto && locked && !locked.dead && locked !== player && (n.kind === 'strike') && player.onGround && player.rollT <= 0) { const gap = flatDist(locked, player) - (locked.r || 0.5) - touchR(s) + 0.15;
       if (gap > 0 && gap < 2.4) { tgt = locked; const T = Math.max(0.16, SYS().RT.castMs(s) / 1000); knock(player, dirTo(player, locked, _q), Math.min(7.5, gap / T * 1.15)); } }
-    if (MATT && s.recipe && (s.recipe.on || s.recipe.of) && !MATT.find(s, tgt)) { const q = s.recipe.on || s.recipe.of; emit('toast', { stone: 'There is no loose rock within your reach.', water: 'There is no water near enough.', wood: 'There is no fallen wood there.', tree: 'There is no tree within your reach.', grass: 'Nothing dry grows there.' }[q] || 'There is no ' + q + ' near enough.'); return false; }
+    const lacks = MATT && s.recipe && (window.ELY_WEAVE ? window.ELY_WEAVE.parts(s.recipe) : [s.recipe]).find((r) => (r.on || r.of) && !MATT.find({ recipe: r }, tgt));
+    if (lacks) { const q = lacks.on || lacks.of; emit('toast', { stone: 'There is no loose rock within your reach.', water: 'There is no water near enough.', wood: 'There is no fallen wood there.', tree: 'There is no tree within your reach.', grass: 'Nothing dry grows there.' }[q] || 'There is no ' + q + ' near enough.'); return false; }
     const cost = s.soul ? 0 : (s.mp || 0);
     if (!owner && player.mp < cost) { emit('toast', 'Not enough mana.'); return false; }
     if (!owner && s.soul && player.hp <= player.maxHp * (s.soul + 0.02)) { emit('toast', 'Your life is too thin to pay for that.'); return false; }
@@ -812,7 +814,7 @@ export function createWorld(opt) {
     // what this blow is aimed at, and how cleanly it was let go, travel with it and into the fight's record
     { const B = window.ELY_BODY, foe = cs.tgt && cs.tgt !== player && cs.tgt.src, a = B && foe ? B.aim(me, foe, aimSel, cs.s) : null, q = cs.weave ? (cs.q || 0.85) : null; cs.s = Object.assign({}, cs.s, { _aim: a && a.part ? a.part.id : null, _q: q });
       const n0 = enc ? enc.casts.length : 0; release2(cs); if (enc && enc.casts.length > n0) { const x = enc.casts[enc.casts.length - 1]; if (cs.s._aim) x.a = cs.s._aim; if (q != null) x.g = q; }
-      if (MATT && !boarded() && cs.s.recipe && !cs.s.recipe.on && !cs.s.self) MATT.cast(cs.s, cs.tgt && !cs.tgt.dead ? cs.tgt : null, { miss: !cs.tgt || cs.tgt.dead }); else if (MATT && !boarded() && !cs.s.recipe && cs.n && cs.n.tier === 'field' && cs.n.mech === 'press') MATT.cast(cs.s, player); // what does not land on them lands on the world
+      if (MATT && !boarded() && cs.s.recipe && !cs.s.recipe.on && !cs.s.self && !(FORMS3 && FORMS3.wants(cs.s))) MATT.cast(cs.s, cs.tgt && !cs.tgt.dead ? cs.tgt : null, { miss: !cs.tgt || cs.tgt.dead }); else if (MATT && !boarded() && !cs.s.recipe && cs.n && cs.n.tier === 'field' && cs.n.mech === 'press') MATT.cast(cs.s, player); // what does not land on them lands on the world
       if (cs.weave) { MF.hand(player, _p); WEAVE.release(_p, cs.n.E, SCHOOL_COL[cs.s.school] || '#d6dde8', q); LIFE.press(player.pos, 1, Math.cbrt(Math.max(1, cs.n.E)) / 3); } }
   }
   function release2(cs) {
@@ -824,9 +826,11 @@ export function createWorld(opt) {
     player.st.charge = false;
     if (s.move && s.stagger > 0 && !SYS().isOwner(me)) { player.status.stun = Math.max(player.status.stun || 0, s.stagger); MF.stagger(player, s.stagger); emit('float', { text: s.balance, pos: player.pos.clone().setY(player.pos.y + player.H + 0.2), col: '#c99' }); } // v6 moves: off balance
     if (n.kind === 'strike') player.st.recoil = 0.3; else { player.st.cast = 0.35; player.st.castCol = SCHOOL_COL[s.school] || '#ffd98a'; if (s.school === 'Kinetic' || n.kind === 'move' || !s.school) player.st.cast = 0; } // matter moved by the body shows no light in the hand
+    if (enc && s.improv && s.recipe && (!t || t === enc.foe || t === player)) { enc.woven = enc.woven || {}; const js = JSON.stringify(s.recipe); let h = 5381; for (let i = 0; i < js.length; i++) h = Math.imul(h, 33) ^ js.charCodeAt(i); s.id = 'r:' + (h >>> 0).toString(36); if (Object.keys(enc.woven).length < 16) enc.woven[s.id] = s.recipe; enc.casts.push({ t: Math.round(performance.now() - enc.t0), s: s.id }); }
     if (enc && !s.improv && (!t || t === enc.foe || t === player)) enc.casts.push(Object.assign(s.tech && !s.forged ? { t: Math.round(performance.now() - enc.t0), k: s.tech } : { t: Math.round(performance.now() - enc.t0), s: s.id }, uC > 0.3 ? { u: Math.round(uC * 10) / 10 } : {}));
     if (s.improv) emit('did', 'improv');
     emit('did', 'use:' + tech);
+    if (FORMS3 && FORMS3.wants(s) && !(practice && t && t.practice && s.recipe.on)) { if (practice && t && t.practice) { practice.shots++; practice.skill = s.id; emit('practice', practice); } return FORMS3.perform(s, t); }
     if (MATT && s.recipe && s.recipe.on) { if (!boarded()) { const e0 = MATT.cast(s, t); if (e0) { emit('did', 'world:' + (s.recipe.on)); MF.J(e0.E, new THREE.Vector3(e0.x, groundAt(e0.x, e0.z) + 1.3, e0.z)); if (n.mech === 'light') MF.beam(player, { pos: new THREE.Vector3(e0.x, groundAt(e0.x, e0.z), e0.z), H: 0.4, r: 0.3 }, E); } } return; }
     if (practice && t && t.practice) { practice.shots++; practice.skill = s.id; emit('practice', practice); }
     const dir = t && t !== player ? dirTo(player, t, _d) : _d.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
@@ -1064,7 +1068,7 @@ export function createWorld(opt) {
   async function finish(result) {
     const e = enc; if (!e) return; enc = null; queued = null;
     if (e.foe && e.foe.kind === 'foe') { const f = e.foe; setTimeout(() => endBout(f), 2200); } // a sparring partner bows out; the monk goes back to his place
-    const log = { enc: e.id, result, casts: e.casts, taken: Math.round(e.taken), dur: Math.round(performance.now() - e.t0), pet: e.pet, world: MATT ? MATT.record(e) : null };
+    const log = { enc: e.id, result, casts: e.casts, taken: Math.round(e.taken), dur: Math.round(performance.now() - e.t0), pet: e.pet, world: MATT ? MATT.record(e) : null, woven: e.woven };
     if (e.foe) { e.foe.engaged = false; if (result !== 'win') { e.foe.cool = 8; if (result === 'tamed') { e.foe.dead = true; e.foe.hidden = true; e.foe.model.visible = false; } } }
     emit('combat', { on: false });
     const r = await emit('resolve', log);
@@ -1190,6 +1194,7 @@ export function createWorld(opt) {
     const d = flatDist(e, player), range = (e.fam === 'humanoid' ? PHYS().reach(e.src) : (FAM_RANGE[e.fam] || 3)) * 1.15;
     const ranged = !w.melee && (e.fam === 'humanoid' || e.fam === 'serpents' || e.fam === 'wyverns' || e.fam === 'vines');
     const E = blowJ(w.s) * (w.heavy ? 1.6 : 1), toP = dirTo(e, player, new THREE.Vector3());
+    if (FORMS3 && FORMS3.stops(e.pos, player.pos, E)) { emit('float', { text: 'your wall takes it', pos: player.pos.clone().setY(player.pos.y + 2.2), col: '#bfe3ff' }); MF.dust((e.pos.x + player.pos.x) / 2, e.pos.y + 1, (e.pos.z + player.pos.z) / 2, 10, 0.6, 1.6, new THREE.Color('#77717f'), null, 0.6); emit('sound', { k: 'hit', pos: e.pos }); return; }
     if (ranged) { if (e.lostT > 0) { emit('float', { text: 'at nothing', pos: e.pos.clone().setY(e.pos.y + 2), col: '#999' }); return; } return throwAt(e, w, E); }
     // melee: the lunge, then contact
     const vl = (LUNGE[e.fam] || 4) * (w.heavy ? 1.3 : 1);
@@ -1282,6 +1287,7 @@ export function createWorld(opt) {
     e.hp -= d; MF.wound(e, d / Math.max(1, e.maxHp)); emit('did', 'world:' + h.k);
     if (e.engageArgs && e.engageArgs.kind === 'spar' && e.hp <= e.maxHp * 0.4) { e.hp = Math.max(1, e.hp); e.windup = null; finish('win'); } else if (e.hp <= 0) kill(e);
   }
+  const FORMS3 = window.ELY_WEAVE ? createForms({ scene, player, me, HQ, ground: groundAt, MF, emit, MATT, hit: hitT, strike: applyHit, knock, aimAt, solidAt, falloff, entities }) : null;
   const BODY = () => window.ELY_BODY, WEAVE = createWeave({ scene, ground: groundAt, HQ });
   const LIFE = createLife({ scene, G, player, HQ, ground: groundAt, inter: INTER, emit, combat: () => !!enc, light: () => daylight });
   function fmtKg(kg) { return kg >= 1000 ? (kg / 1000) + ' t' : kg + ' kg'; }
@@ -1304,6 +1310,7 @@ export function createWorld(opt) {
     fovT += (want - fovT) * Math.min(1, dt * 3); if (Math.abs(camera.fov - fovT) > 0.05) { camera.fov = fovT; camera.updateProjectionMatrix(); }
   }
   const now0 = () => performance.now();
+  let arr = null; const _arr = new THREE.Vector3();
   function updateCamera(dt) {
     if (enabled) fovKick(dt);
     if (opt.mode === 'flyover' && !enabled) {
@@ -1326,6 +1333,10 @@ export function createWorld(opt) {
       for (let i = 2; i <= steps; i++) { const f = i / steps, x = head.x + (camPos.x - head.x) * f, y = head.y + (camPos.y - head.y) * f, z = head.z + (camPos.z - head.z) * f; if (solidAt(x, y, z)) { hit = Math.max(0.12, (i - 1.5) / steps); break; } }
       camHit += (hit - camHit) * (1 - Math.exp(-(hit < camHit ? 22 : 3.5) * dt)); if (camHit < 0.995) camPos.lerpVectors(head, camPos, camHit); } // in quickly, out gently: no popping
     const gy = G.height(camPos.x, camPos.z) + 0.6; if (camPos.y < gy) camPos.y = gy;
+    if (arr) { // coming in: down out of the high air, slowing, until it is simply behind you
+      arr.t += dt * 1000; const u = clamp(arr.t / arr.T, 0, 1), e = u * u * u * (u * (u * 6 - 15) + 10), a = yawCam + (1 - e) * 0.9, r = dist + (1 - e) * 34, y = (1 - e) * 26, fx = head.x + Math.sin(a) * r, fz = head.z + Math.cos(a) * r;
+      _arr.set(fx, Math.max(head.y + y + Math.sin(pitch) * dist, G.height(fx, fz) + 1.5), fz).lerp(camPos, e); camera.position.copy(_arr); lookAt.copy(head).add(side.multiplyScalar(e)); camera.lookAt(lookAt); if (u >= 1) arr = null; return;
+    }
     camera.position.lerp(camPos, 1 - Math.exp(-13 * dt));
     if (shake > 0) { camera.position.x += (Math.random() - 0.5) * Math.min(0.12, shake * 0.4); camera.position.y += (Math.random() - 0.5) * Math.min(0.12, shake * 0.4); shake = Math.max(0, shake - dt); }
     lookAt.copy(head).add(side);
@@ -1487,6 +1498,7 @@ export function createWorld(opt) {
     DIG.tick(dt); // digging, and the weight of the pack on your breath
     if (!boarded()) CAMP.tick(dt); // v6-camp: heat, food, fires
     if (MATT && !boarded() && !(BOARD && BOARD.falling)) MATT.tick(dt);
+    if (FORMS3) FORMS3.tick(dt);
     if (!boarded() && !(BOARD && BOARD.falling)) LIFE.tick(dt); tellTick(); reticleTick();
     if (enc && entities.indexOf(enc.foe) < 0) finish('flee'); // never fight something that is not there
     { let c = null, cd = 3; for (const e of entities) if (e.kind === 'monster' && e.dead && !e.studied && e.deadT > 1.2 && !e.hidden) { const d = flatDist(e, player); if (d < cd) { cd = d; c = e; } } corpseEntry.of = c; if (c) { corpseEntry.x = c.pos.x; corpseEntry.z = c.pos.z; corpseEntry.label = 'Study the fallen ' + c.name.toLowerCase(); } else corpseEntry.label = null; }
@@ -1584,7 +1596,7 @@ export function createWorld(opt) {
   return {
     renderer, scene, camera, player, dig: DIG, camp: CAMP,
     get state() { return hud(); }, life: LIFE,
-    get board() { return BOARD; }, matter: MATT, trees: TREES,
+    get board() { return BOARD; }, matter: MATT, trees: TREES, forms: FORMS3,
     makeBoard() { if (!BOARD) BOARD = createBoard({ scene, G, player, HQ, emit, MF, setTarget, makeEntity, dropEntity(e) { if (locked === e) setTarget(null); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); freeModel(e.model); }, setView(y, p) { yawCam = y; pitch = p; lastLook = performance.now(); } }); return BOARD; },
     radar(R) { const o = []; for (const e of entities) if (e !== player && !e.dead && !e.hidden && !e.practice && e.kind !== 'npc' && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < R) o.push([e.pos.x, e.pos.z, e.kind, e.type]); return o; },
     setMode(m) { opt.mode = m; enabled = m !== 'flyover'; },
@@ -1630,7 +1642,7 @@ export function createWorld(opt) {
     spawnFoe(src, kind, args) { const e = spawnFoe(src, kind, args); return e; }, startBout, engageFoe: bout, cycleAim, get aim() { return aimSel; }, letGo, npc: (id) => npcs.find((x) => x.id === id) || null, get wounds() { return player.wounds; },
     removeFoe(e) { if (!e || e.gone) return; if (e.stands) return endBout(e); freeModel(e.model); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); },
     respawn, nearestWell, setRemote, dropRemote,
-    setView(y, p, d) { yawCam = y; pitch = p; if (d) dist = d; },
+    setView(y, p, d) { yawCam = y; pitch = p; if (d) dist = d; }, arrive(T) { arr = { t: 0, T }; },
     teleportTo(id) { const p = G.place(id); if (p) { player.pos.set(p.x, G.height(p.x, p.z) + 0.5, p.z); player.vel.set(0, 0, 0); } },
     stormLevel(v) { skyMat.uniforms.uStorm.value = v; },
     startPractice, practice: () => practice, stopPractice() { const p = practice; practice = null; const d = entities.find((e) => e.practice); if (d) { if (locked === d) setTarget(null); entities.splice(entities.indexOf(d), 1); } return p; },

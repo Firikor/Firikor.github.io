@@ -34,7 +34,7 @@
     launch: { name: 'Throw matter', schools: ['Kinetic'], fields: ['mass', 'speed'], law: 'E = (γ − 1) · m · c²', phys: 1,
       E: function (r) { var b = r.speed / C; if (b < 1e-4) return 0.5 * r.mass * r.speed * r.speed; return (1 / Math.sqrt(1 - b * b) - 1) * r.mass * C * C; } },
     press: { name: 'Crush or press', schools: ['Kinetic'], fields: ['force', 'travel'], law: 'E = F · d', phys: 1, E: function (r) { return r.force * r.travel; } },
-    haste: { name: 'Speed up your own body', schools: ['Kinetic'], fields: ['speed'], self: 1, law: 'E = ½ · m · v² × 6 strides (your body, 70 kg)', E: function (r) { return 0.5 * 70 * r.speed * r.speed * 6; } },
+    haste: { name: 'Speed up your own body', schools: ['Kinetic'], fields: ['speed'], self: 1, law: 'E = ½ · m · v² × 6 strides (your body, 70 kg)', E: function (r) { return 0.5 * 70 * r.speed * r.speed * (r.leap ? 1 : 6); } },
     current: { name: 'Drive a current through them', schools: ['Electromagnetic'], fields: ['power', 'duration'], law: 'E = P · t', E: function (r) { return r.power * r.duration; } },
     light: { name: 'Focus light', schools: ['Electromagnetic'], fields: ['power', 'duration'], law: 'E = P · t', E: function (r) { return r.power * r.duration; } },
     react: { name: 'Force a corroding reaction', schools: ['Chemistry'], fields: ['mass'], law: 'E = m · 2 MJ/kg', E: function (r) { return r.mass * 2e6; } },
@@ -48,7 +48,7 @@
     pact: { name: 'Pay with your own life', schools: ['Demon'], fields: ['soul'], law: 'paid in life, not mana', E: function () { return 0; } }
   };
   var SHAPES = ['bolt', 'wave', 'touch'];
-  var PCAP = [16, 25, 34, 45, 60];
+  var PCAP = [22, 30, 38, 48, 60];
 
   /* what a soul can convert in one cast: grows with level, and with mastery of the school */
   /* the same whole-number budget the Lean laws use: 20 000 · L^1.5 · (1 + m/2000) joules, rounded down */
@@ -169,7 +169,7 @@
   var U = [
     [/(-?[\d.]+(?:e-?\d+)?)\s*(mg|milligrams?)\b/, 'mass', 1e-6], [/(-?[\d.]+(?:e-?\d+)?)\s*(kg|kilos?|kilograms?)\b/, 'mass', 1], [/(-?[\d.]+(?:e-?\d+)?)\s*(g|grams?)\b/, 'mass', 1e-3],
     [/(-?[\d.]+(?:e-?\d+)?)\s*(tonnes?|tons?)\b/, 'mass', 1000],
-    [/(-?[\d.]+(?:e-?\d+)?)\s*(m\/s|metres per second|meters per second)/, 'speed', 1], [/(-?[\d.]+(?:e-?\d+)?)\s*(km\/h|kph)/, 'speed', 1 / 3.6], [/(-?[\d.]+(?:e-?\d+)?)\s*mph\b/, 'speed', 0.44704],
+    [/(-?[\d.]+(?:e-?\d+)?)\s*(m\/s|met(?:re|er)s? (?:per|a|each) second|m per s(?:econd)?)/, 'speed', 1], [/(-?[\d.]+(?:e-?\d+)?)\s*(km\/h|kph)/, 'speed', 1 / 3.6], [/(-?[\d.]+(?:e-?\d+)?)\s*mph\b/, 'speed', 0.44704],
     [/mach\s*(-?[\d.]+)/, 'speed', 343], [/(-?[\d.]+(?:e-?\d+)?)\s*(%|percent) (of )?(the )?speed of light/, 'speed', C / 100], [/(-?[\d.]+(?:e-?\d+)?)\s*c\b(?! ?°)/, 'speedc', C],
     [/(-?[\d.]+(?:e-?\d+)?)\s*(kn|kilonewtons?)\b/, 'force', 1e3], [/(-?[\d.]+(?:e-?\d+)?)\s*(n|newtons?)\b/, 'force', 1],
     [/(-?[\d.]+(?:e-?\d+)?)\s*(gw|gigawatts?)\b/, 'power', 1e9], [/(-?[\d.]+(?:e-?\d+)?)\s*(mw|megawatts?)\b/, 'power', 1e6], [/(-?[\d.]+(?:e-?\d+)?)\s*(kw|kilowatts?)\b/, 'power', 1e3], [/(-?[\d.]+(?:e-?\d+)?)\s*(w|watts?)\b/, 'power', 1],
@@ -187,10 +187,10 @@
     var K = /k/.test(m[2]) && !/c/.test(m[2]) ? +m[1] : +m[1] + 273.15;
     return { target: K };
   }
-  function parse(c, text, school) {
+  function parse(c, text, school, forced) {
     var t = ' ' + String(text || '').toLowerCase().replace(/,(\d{3})/g, '$1') + ' ';
     var mine = sys() ? sys().schoolsOf(c) : [school];
-    var mech = null;
+    var mech = forced || null;
     for (var i = 0; i < MECH_WORDS.length && !mech; i++) if (MECH_WORDS[i][1].test(t) && M[MECH_WORDS[i][0]].schools.some(function (s) { return mine.indexOf(s) >= 0 || isOwner(c); })) mech = MECH_WORDS[i][0];
     // words that name something your soul cannot do are kept, so the check can say so plainly
     for (i = 0; i < MECH_WORDS.length && !mech; i++) if (MECH_WORDS[i][1].test(t)) mech = MECH_WORDS[i][0];
@@ -268,7 +268,7 @@
     recipe = recipe || {};
     var m = M[recipe.mech], why = [], facts = [];
     var r = { mech: recipe.mech, shape: recipe.shape, distance: recipe.distance }; // only the fields a recipe can carry
-    if (m) m.fields.forEach(function (k) { r[k] = recipe[k]; });
+    if (m) m.fields.forEach(function (k) { r[k] = recipe[k]; }); if (recipe.mech === 'haste' && /^(to|away|up|on)$/.test(recipe.leap || '')) r.leap = recipe.leap;
     if (m && !m.self && BODY() && BODY().ORGAN_NEED[recipe.organ] != null) r.organ = recipe.organ;
     if (!m) return { ok: false, why: ['Pick what your soul does.'], facts: facts };
     if (MATTER() && ACTS.test(r.mech)) { if (ON.test(recipe.on || '')) { r.on = recipe.on; if (recipe.brk && r.on === 'stone') r.brk = 1; delete r.organ; } else if (r.mech === 'launch' && OF.test(recipe.of || '')) r.of = recipe.of; }
@@ -367,7 +367,7 @@
   var LEAN_NAME = { duration: 'time', distance: 'dist' };
   function up(x, k) { if (!(x > 0)) return '0'; var v = x * k, r = Math.round(v); if (Math.abs(v - r) > 1e-9 * Math.max(1, v)) r = Math.ceil(v); return r < 9e15 ? String(r) : BigInt(r).toString(); }
   function leanForm(spell) {
-    var r = spell && spell.recipe, at = spell && spell.at; if (!r || !at || !M[r.mech]) return null;
+    var r = spell && spell.recipe, at = spell && spell.at; if (!r || r.then || !at || !M[r.mech]) return null;
     var f = ['mech := .' + r.mech];
     M[r.mech].fields.concat(M[r.mech].self ? [] : ['distance']).forEach(function (k) { if (r[k] != null) f.push((LEAN_NAME[k] || k) + ' := ' + up(+r[k], LEAN_UNITS[k])); });
     var stmt = 'Laws { ' + f.join(', ') + ' } ' + Math.max(1, at.L | 0) + ' ' + Math.max(0, at.m | 0);
@@ -375,5 +375,5 @@
     return { key: (h >>> 0).toString(36), statement: stmt };
   }
 
-  root.ELY_PHYS = { C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, rate: rate, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
+  root.ELY_PHYS = { MECH_WORDS: MECH_WORDS, scale: scale, C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, rate: rate, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
 })(typeof window !== 'undefined' ? window : globalThis);

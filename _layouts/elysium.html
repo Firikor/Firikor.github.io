@@ -8,6 +8,8 @@
   <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 </head>
 <body class="elysium">
+  <div id="curtain" aria-hidden="true"><i></i><p></p></div>
+  <noscript><style>#curtain{display:none}</style></noscript>
   <div class="world" id="world" hidden></div>
   <div class="hud" id="hud" hidden></div>
   <div class="panel-root" id="panel" hidden></div>
@@ -37,6 +39,7 @@
   <script src="{{ '/assets/js/elysium-trade.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium-dig.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium-matter.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/js/elysium-weave.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium-party.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium-moves.js' | relative_url }}" defer></script>
   <script src="{{ '/assets/js/elysium-camp.js' | relative_url }}" defer></script>

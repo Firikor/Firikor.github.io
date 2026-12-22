@@ -572,6 +572,7 @@ export function createManifest(o) {
       for (let i = 0; i < n; i++) { const src = i % 2 ? T1 : T3; PM.spawn(src.x + (Math.random() - 0.5) * 0.2, src.y + (Math.random() - 0.5) * 0.3, src.z + (Math.random() - 0.5) * 0.2, (Math.random() - 0.5) * 0.8, Math.random() * 0.6, (Math.random() - 0.5) * 0.8, 1.4, 0.085, 0.07, C.BLOOD, 1, GRAV, 0.2); }
       M.wound(e, frac * 2);
     },
+    puff: PM.spawn, ember: PH.spawn,
     twitch(e, t) { rec(e).twitch = Math.max(rec(e).twitch, t); },
     stagger(e, t) { rec(e).stagger = Math.max(rec(e).stagger, t); },
     fall(e) { dust(e.pos.x, e.pos.y, e.pos.z, Math.round(clamp((e.mass || 70) / 15, 6, 30)), (e.r || 0.5) * 2, 1.4, zone(e.pos.x, e.pos.z), null, 0.2); },

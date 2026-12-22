@@ -1496,11 +1496,11 @@
     document.documentElement.classList.toggle('at-gate', !me || !!me.pending);
     if (!me) { mount(gate('arrive')); if (W3) W3.flyover().catch(noWorld); return; }
     if (me.pending) { mount(pendingCreate()); if (W3) W3.flyover().catch(noWorld); return; }
-    if (!W3) return show(tab);
+    if (!W3) { noWorld({ message: 'the 3D files did not load' }); return show(tab); }
     app.innerHTML = '';
     try { await W3.start(); } catch (e) { console.error(e); noWorld(e); document.documentElement.classList.remove('in-world'); show(tab); }
   }
-  function noWorld(e) { toast('Your device could not open the world (' + (e && e.message || 'no WebGL') + ').', 'bad'); }
+  function noWorld(e) { var cu = document.getElementById('curtain'); if (cu) cu.classList.add('up'); document.documentElement.classList.remove('entering'); toast('Your device could not open the world (' + (e && e.message || 'no WebGL') + ').', 'bad'); }
 
   /* what the 3D shell (elysium-shell.js) borrows from here */
   window.ELY_UI = { h: h, chip: chip, bar: bar, fmt: fmt, toast: toast, portrait: portrait, guard: guard, SFX: SFX,
@@ -1550,5 +1550,6 @@
     try { me = await realm.session(); } catch (e) { me = null; }
     render();
   }
+  setTimeout(function () { var cu = document.getElementById('curtain'); if (cu && !document.documentElement.classList.contains('entering')) cu.classList.add('up'); }, 9000); // whatever happens, it lifts
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
 })();

@@ -136,7 +136,7 @@
     var k = kit(c), titleSP = (k.titles || []).reduce(function (s, t) { return s + (t.sp || 0); }, 0);
     var eden = k.gifts.eden ? Math.floor(c.level / 5) : 0;
     var total = 3 + 2 * (c.level - 1) + titleSP + eden;
-    var spent = k.bodySP + Object.keys(k.nodes).reduce(function (s, t) { var n = k.nodes[t]; for (var i = 0; i < n; i++) s += D.nodeRules[i].sp; return s; }, 0);
+    var spent = k.bodySP + Object.keys(k.nodes).reduce(function (s, t) { var n = k.nodes[t]; for (var i = 0; i < n; i++) s += D.nodeRules[i].sp; return s; }, 0) + (k.forged || []).reduce(function (s, f) { return s + (+f.sp || 0); }, 0); // skills you made hold the points they cost; unmake one and they come back
     return { total: total, spent: spent, free: total - spent };
   }
   var STATS = ['might', 'reflex', 'vitality', 'capacity', 'control'];

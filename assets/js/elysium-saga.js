@@ -83,7 +83,7 @@
     PATHS: PATHS, get on() { return on || !!(W && W.board && W.board.falling); },
     path: function () { var k = (me() || {}).kit || {}; if (k.path) return k.path; try { return localStorage.getItem('ely.path.' + me().id); } catch (e) { return null; } },
     should: function () { var m = me(), k = (m || {}).kit || {}; try { if (m && localStorage.getItem('ely.saw.' + m.id)) return false; } catch (e) {} return !!m && !window.ELY_SYS.isOwner(m) && !this.path() && !(k.tut > 0) && m.level === 1 && !(k.kills && Object.keys(k.kills).length); },
-    begin: function (world, again) { W = world; replay = !!again; on = true; lastFail = 0; ui(); document.documentElement.classList.add('on-board'); W.makeBoard().begin(); run(); },
+    begin: function (world, again) { W = world; replay = !!again; on = true; lastFail = 0; ui(); document.documentElement.classList.add('on-board'); W.makeBoard().begin(); setTimeout(run, 1500); },
     event: function (o) { if (!box) return; if (o.k === 'count') countEl.textContent = o.v; else if (o.k === 'look') { goalEl.textContent = o.v ? PATHS[o.v].name + ': ' + PATHS[o.v].short : 'Take your first step'; countEl.textContent = o.v ? K('E to choose', 'Use to choose') : ''; }
       else if (o.k === 'picked') picked(o.v); else if (o.k === 'fail' && Date.now() - lastFail > 2500 && !next) { lastFail = Date.now(); var L = FAIL[o.v]; talk(L[Math.floor(Math.random() * L.length)]); } },
     did: function (w) { if (on && W && W.board) W.board.did(w); },

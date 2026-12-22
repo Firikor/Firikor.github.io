@@ -143,13 +143,14 @@
     var E = 0.5 * m * (v + u) * (v + u) + 0.5 * 0.08 * (M || 70) * u * u;
     return Math.max(1, Math.min(4, E / E0));
   };
-  function checkFight(c, e, casts, dur, pet, wd) {
+  function checkFight(c, e, casts, dur, pet, wd, woven) {
     var sks = SYS.skills(c), byId = {}; sks.forEach(function (s) { byId[s.id] = s; });
+    // v16: spells woven by hand in the fight: each description is checked again here, against your soul as it is
+    Object.keys(woven || {}).slice(0, 16).forEach(function (id) { if (!/^r:[a-z0-9]{1,12}$/.test(id) || !woven[id] || typeof woven[id] !== 'object') return; var ck = PHYS.check(c, woven[id], ''); if (ck.ok) byId[id] = Object.assign({ id: id, woven: 1, lv: 1 }, PHYS.toSpell('Woven', '', ck)); });
     var st = SYS.stats(c), owner = isOwner(c), foe = e.foe, foeHp = foe.st ? foe.st.hp : SYS.stats(foe).hp;
     var gcd = SYS.RT.gcdMs(st.agi), mp = st.mp, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city', blows = {}, BD = root.ELY_BODY, aimed = 0, slack = 0;
     casts.forEach(function (x) {
       if (!x || typeof x !== 'object') fail('A cast in that fight is not one of your skills.');
-      if (x.r) fail('Improvised spells are attempts now, not fight moves. Bind it first.');
       var s = null, holdMp = 0, tid = x.k != null ? String(x.k) : typeof x.s === 'string' && /^t:/.test(x.s) ? x.s.slice(2) : null;
       if (tid != null) {
         s = /^m:/.test(tid) ? byId[tid] || null /* v6 moves: recomputed from its stored keyframes (elysium-moves.js) */ : TECH().knows(c, tid) ? byId['t:' + tid] || TECH().skill(c, tid) : null;
@@ -177,7 +178,8 @@
     if (pet && k.tamed.length && k.petOn) { var pp = SYS.petOf(c, k.tamed[Math.min(k.pet || 0, k.tamed.length - 1)]); if (pp) dmg += Math.floor(dur / 2000) * SYS.expectedHit(c, { p: pp.p, phys: 1, school: pp.school, fx: [] }, foe, { terrain: terrain }); }
     // v14: what the world did to them: the same casts run through the same matter (elysium-matter.js)
     var ws = { d: 0, mats: {} }; if (root.ELY_MATTER && wd) try { sks.forEach(function (s) { if (s.tech) byId[s.tech] = byId[s.tech] || s; }); ws = root.ELY_MATTER.judge(c, foe, wd, byId, used, dur, st, SYS.RT.mpRegen(st.mp), e.at); dmg += ws.d * 1.1; best = Math.max(best, ws.d); } catch (err) { ws = { d: 0, mats: {} }; }
-    return { world: ws.d, mats: ws.mats, dmg: dmg + slack, best: best, aimed: aimed, used: used, schoolUse: schoolUse, foeHp: foeHp, blows: blows };
+    var hand = {}; Object.keys(used).forEach(function (id) { if (/^r:/.test(id)) { hand[id] = { n: used[id], s: byId[id] }; delete used[id]; } });
+    return { hand: hand, world: ws.d, mats: ws.mats, dmg: dmg + slack, best: best, aimed: aimed, used: used, schoolUse: schoolUse, foeHp: foeHp, blows: blows };
   }
   /* beasts leave something for the smithy */
   function dropFrom(c, mon, rnd, r) {
@@ -215,7 +217,7 @@
   function recipeKey(r) {
     if (!r || !PHYS.MECH[r.mech]) return '';
     var self = PHYS.MECH[r.mech].self, f = PHYS.MECH[r.mech].fields.concat(self ? [] : ['distance']), o = [r.mech, self ? '' : PHYS.SHAPES.indexOf(r.shape) >= 0 ? r.shape : 'bolt'];
-    f.forEach(function (x) { o.push(x + '=' + (+r[x]).toPrecision(3)); }); if (r.organ) o.push(r.organ); if (r.on) o.push('on ' + r.on + (r.brk ? '!' : '')); if (r.of) o.push('of ' + r.of);
+    f.forEach(function (x) { o.push(x + '=' + (+r[x]).toPrecision(3)); }); if (r.organ) o.push(r.organ); if (r.on) o.push('on ' + r.on + (r.brk ? '!' : '')); if (r.of) o.push('of ' + r.of); if (root.ELY_WEAVE) { var sh = root.ELY_WEAVE.shape(r); Object.keys(sh).sort().forEach(function (k) { o.push(k + sh[k]); }); if (Array.isArray(r.then)) r.then.slice(0, 3).forEach(function (q) { o.push('then ' + recipeKey(q)); }); }
     return o.join('|');
   }
   function boundAs(c, recipe) { var key = recipeKey(recipe), k = SYS.kit(c); for (var i = 0; i < k.forged.length; i++) if (key && recipeKey(k.forged[i].recipe) === key) return k.forged[i].name; return null; }
@@ -234,9 +236,11 @@
     var recipe = a.recipe && typeof a.recipe === 'object' ? Object.assign({}, a.recipe) : ctx.judged || PHYS.parse(c, text);
     recipe = withTech(c, recipe, text, !a.recipe && !ctx.judged);
     if (!PHYS.MECH[recipe.mech]) fail('Pick what your soul does.');
-    var was = boundAs(c, recipe); if (was) fail('You already bound that: ' + was + '. Cast it from your hand.');
+    var old = a.replace != null ? k.forged[a.replace | 0] : null, back = old ? +old.sp || 0 : 0; // reshaping one you have gives its points back first
+    var was = boundAs(c, recipe); if (was && !(old && old.name === was)) fail('You already bound that: ' + was + '. Cast it from your hand.');
     var ck = PHYS.check(c, recipe, text), rq = T.required(c, recipe);
-    var match = rq.ok && rq.tech && !T.knows(c, rq.tech) && rq.learn ? rq.tech : null, slot = owner || k.forged.length < SYS.slots(c);
+    var match = rq.ok && rq.tech && !T.knows(c, rq.tech) && rq.learn ? rq.tech : null, slot = owner || !!old || k.forged.length < SYS.slots(c), cost = owner || !root.ELY_WEAVE ? 0 : root.ELY_WEAVE.sp(recipe);
+    if (ck.ok && slot && cost > SYS.sp(c).free + back) fail('Making that a skill takes ' + cost + ' SP, one for each part; you have ' + (SYS.sp(c).free + back) + '. You can still weave it by hand as often as you like.');
     if (ck.ok && !slot && !match) fail('No free slot to bind it: unbind a spell first, or master a tree to its fourth node.');
     cool(c, 'forge', now);
     var left = T.attempts(c, now);
@@ -251,7 +255,7 @@
       var spell = PHYS.toSpell(String(a.name || '').trim() || 'Unnamed', text, ck);
       spell.at = { L: c.level, m: Math.floor((c.masteries || {})[ck.school] || 0) }; // the soul that bound it, for the Lean proof
       if (rq.tech) spell.tech = rq.tech;
-      k.forged.push(spell); out.spell = spell;
+      if (cost) spell.sp = cost; if (old) k.forged[a.replace | 0] = spell; else k.forged.push(spell); out.spell = spell;
     } else out.unbound = 'No free slot: it was not bound.';
     if (match) { T.learn(c, match); out.learnt = match; out.name = T.BY[match].name; }
     else if (rq.tech && rq.ok && !owner) T.gain(c, rq.tech, T.worth(c, rq.tech, 0.25));
@@ -423,10 +427,11 @@
         if (now - e.at > ENC_MS) { k.enc = null; res = { result: 'flee', stale: true }; break; }
         var result = ['win', 'lose', 'flee', 'tamed'].indexOf(a.result) >= 0 ? a.result : 'flee';
         var casts = Array.isArray(a.casts) ? a.casts.slice(0, 800) : [], dur = clamp(+a.dur || 0, 0, now - e.at + 3000);
-        var chk = checkFight(c, e, casts, dur, !!a.pet, a.world);
+        var chk = checkFight(c, e, casts, dur, !!a.pet, a.world, a.woven && typeof a.woven === 'object' ? a.woven : null);
         if ((result === 'win' || result === 'tamed') && !owner && chk.dmg < chk.foeHp * (e.kind === 'spar' ? 0.45 : 0.8)) fail('That fight does not add up: your casts could not have done ' + Math.round(chk.foeHp) + ' damage.');
         k.enc = null;
         if (!owner) wearFrom(c, chk.blows);
+        if (!owner) Object.keys(chk.hand).forEach(function (id) { var hw = chk.hand[id], f = root.ELY_BODY && root.ELY_BODY.FIELD_OF[hw.s.recipe.mech]; if (PHYS.hone) PHYS.hone(c, hw.s, Math.min(20, hw.n)); if (f) root.ELY_BODY.learn(c, 'f', f, Math.min(4, 0.6 * hw.n)); }); // weaving by hand teaches as much as a kept skill
         if (root.ELY_BODY && !owner) Object.keys(chk.mats || {}).forEach(function (id) { root.ELY_BODY.learn(c, 'm', id, Math.min(4, 1.5 * chk.mats[id])); }); // using it teaches you what books cannot
         if (root.ELY_BODY) root.ELY_BODY.practise(c, chk.used, e.foe, chk.aimed, result === 'win' && e.kind === 'hunt');
         var out2 = { result: result, A: { used: chk.used, schoolUse: chk.schoolUse, prof: k.prof } }, r3 = { xp: 0 };

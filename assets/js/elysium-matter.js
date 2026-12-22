@@ -214,6 +214,7 @@
   var MECHS = /^(heat|cool|current|light|launch|press|annihilate)$/;
   function soilAt(x, z) { return base(Math.floor(x), Math.floor(z)).soil; }
   function event(c, s, o) {
+    if (s && s.recipe && root.ELY_WEAVE && (s.parts || []).length > 1) { var pi = o.part | 0, pr = root.ELY_WEAVE.parts(s.recipe)[pi], pp = s.parts[pi]; if (!pr || !pp) return null; s = { recipe: pr, joules: pp.E, id: s.id }; }
     var P = root.ELY_PHYS, r = s && s.recipe, E = +(s && (s.joules || s.E)) || 0, mech = r ? r.mech : s && s.mech; if (!(E > 0) || !MECHS.test(mech || '')) return null; if (!isFinite(E)) E = 1e9;
     var e = { n: o.n | 0, mech: mech, x: +o.x, z: +o.z, fx: +o.fx, fz: +o.fz, tx: +o.tx, tz: +o.tz, mass: r && r.mass, on: r && r.on, of: r && r.of, brk: r && r.brk }; if (!isFinite(e.x + e.z + e.fx + e.fz)) return null;
     if (r && r.on) { e.id = ID_OF(r.on, soilAt(e.x, e.z)); e.E = E * eff(c, e.id, E); if (r.on === 'stone') { if (o.r == null) return null; e.r = String(o.r); if (!isFinite(e.tx + e.tz)) return null; } if (r.on === 'tree') { var tz = o.tree; if (!tz || !isFinite(tz[0] + tz[1] + tz[2] + tz[3] + e.tx + e.tz)) return null; e.tree = { x: tz[0], z: tz[1], r: tz[2], h: tz[3] }; if (G().zoneAt(tz[0], tz[1]) === 'city' || Math.hypot(tz[0] - e.x, tz[1] - e.z) > 3 || tz[3] > 14 + 14 * tz[2]) return null; return e; } if (r.mech === 'heat' || r.mech === 'cool') e.mass = Math.max(e.mass || 0.05, holdOf(c, e.id)); return e; }
@@ -231,8 +232,8 @@
     var left = {}, ev = [], mats = {}, mpPre = 0, lastPre = -1e9; for (var id in used) left[id] = used[id];
     w.ev.slice(0, 400).sort(function (a, b) { return a[0] - b[0]; }).forEach(function (a) {
       if (!Array.isArray(a)) return; var s = byId[String(a[1])]; if (!s) return; var n = Math.round(+a[0]); if (!(n >= -900 && n <= ticks)) return; if (Math.hypot(a[2] - tr[0], a[3] - tr[1]) > 90) return;
-      if (n < 0) { if (n - lastPre < 5) return; lastPre = n; mpPre += s.mp || 0; if (mpPre > st.mp + regen * 90) return; } else { if (!(left[s.id] > 0)) return; left[s.id]--; }
-      var e = event(c, s, { n: n, x: a[2], z: a[3], fx: a[4], fz: a[5], r: a[6], tx: a[7], tz: a[8], miss: a[9], tree: Array.isArray(a[10]) ? a[10].map(Number) : null }); if (!e) return; ev.push(e); if (e.id) mats[e.id] = (mats[e.id] || 0) + 1; });
+      if (n < 0) { if (n - lastPre < 5) return; lastPre = n; mpPre += s.mp || 0; if (mpPre > st.mp + regen * 90) return; } else { var lk = s.id + '/' + (a[11] | 0); if (left[lk] == null) left[lk] = used[s.id] || 0; if (!(left[lk] > 0)) return; left[lk]--; }
+      var e = event(c, s, { n: n, x: a[2], z: a[3], fx: a[4], fz: a[5], r: a[6], tx: a[7], tz: a[8], miss: a[9], tree: Array.isArray(a[10]) ? a[10].map(Number) : null, part: a[11] | 0 }); if (!e) return; ev.push(e); if (e.id) mats[e.id] = (mats[e.id] || 0) + 1; });
     var capE = 3e4 * Math.pow(Math.max(1, foe.level || 1), 1.5), nf = 0; (Array.isArray(w.fe) ? w.fe : []).slice(0, 120).forEach(function (a) { if (!Array.isArray(a) || !/^(heat|current|launch)$/.test(a[1]) || ++nf > ticks / 10 + 1) return; var n = Math.round(+a[0]), E = Math.min(+a[2] || 0, capE); if (!(n >= 0 && n <= ticks) || !(E > 0) || !a.slice(3, 7).every(isFinite)) return; ev.push({ n: n, mech: a[1], E: E, x: a[3], z: a[4], fx: a[5], fz: a[6], mass: 0.03 }); });
     var out = replay({ ev: ev, tr: tr, now: at ? (Math.abs(+w.t0 - at) < 9e4 ? +w.t0 : at) - 1 : 0 }, massOf(foe), ticks); out.mats = mats; return out;
   }

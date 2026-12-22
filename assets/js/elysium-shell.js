@@ -30,6 +30,11 @@
   }
 
   /* ───────────── starting the world ───────────── */
+  /* the curtain: night, and a slow light. It is there from the first moment of the page and only ever fades, so nothing appears or vanishes at once. */
+  var curtain = document.getElementById('curtain'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function curtainDown(line) { if (!curtain) return; curtain.querySelector('p').textContent = line || ''; curtain.classList.remove('up'); await wait(calm ? 200 : 750); }
+  async function curtainUp() { if (!curtain) return; for (var i = 0; i < 4; i++) await new Promise(function (r) { requestAnimationFrame(function () { setTimeout(r, 0); }); }); await wait(120); curtain.classList.add('up'); }
   async function flyover() {
     await load();
     if (W) return;
@@ -37,10 +42,10 @@
     var guest = window.ELY_ACT.create('guest', 'Guest', { species: 'Human', origin: 'The Main Continent', school: 'Kinetic' });
     W = mod.createWorld({ container: worldEl, me: guest, mode: 'flyover', quality: phone ? 'low' : 'high', hooks: {} });
     W.player.model.visible = false;
-    document.documentElement.classList.add('in-world', 'flying');
+    document.documentElement.classList.add('in-world', 'flying'); curtainUp();
   }
   async function start() {
-    await load();
+    var first = window.ELY_SAGA && window.ELY_SAGA.should(), again = !!W; document.documentElement.classList.add('entering'); await Promise.all([load(), curtainDown(first ? 'Something has called your name.' : (SYS.kit(me()).tut >= 1 ? 'The world has kept your place, ' : 'Come in, ') + me().alias + '.')]);
     if (W) { W.dispose(); W = null; }
     worldEl.hidden = false;
     document.documentElement.classList.add('in-world'); document.documentElement.classList.remove('flying');
@@ -49,6 +54,9 @@
     buildHud();
     if (X.realm().worldRoom) room = X.realm().worldRoom(me(), { onSync: function (l) { present = l; if (panel && panel.dataset.v === 'guild') guildHub(panel.dataset.t || 'room'); }, onPos: function (p) { if (W) W.setRemote(p); }, onSay: onSay });
     if (window.ELY_SAGA && window.ELY_SAGA.should()) window.ELY_SAGA.begin(W); else tutorial.show();
+    if (!first && W.arrive && !calm) W.arrive(3600);
+    await curtainUp(); if (!first && window.ELY_SOUND) window.ELY_SOUND.play('chime', { n: 1 });
+    setTimeout(function () { document.documentElement.classList.remove('entering'); }, first || calm ? 900 : 2700); // the numbers come last
     if (isOwner()) toast('The world kneels. C opens your sheet.');
   }
   var present = [];
@@ -87,7 +95,7 @@
       h('button', { class: 'h-btn', title: 'Help', onclick: function () { openHelp(); } }, h('span', null, '?'), h('small', null, 'Help')));
     hud.append(who, h('div', { class: 'h-top' }, H.compass, H.zone, H.target), menu, H.tut, H.prompt, H.cast, H.bar, H.phys, h('div', { class: 'h-talk' }, H.chat, H.say), H.floats, H.banner, H.dialog, H.spell, H.ctl, H.hint);
     setTimeout(function () { if (H.hint) H.hint.classList.add('gone'); }, 9000);
-    if (!localStorage.getItem('ely.ctl') && !isOwner()) setTimeout(function () { controlsCard(true); }, 1200);
+    if (!localStorage.getItem('ely.ctl') && !isOwner()) setTimeout(function ask() { if (document.documentElement.classList.contains('entering') || document.documentElement.classList.contains('on-board') || (window.ELY_SAGA && window.ELY_SAGA.should())) return setTimeout(ask, 800); controlsCard(true); }, 4200);
     if (phone) buildTouch();
     drawHotbar(W && W.hotbar ? W.hotbar : SYS.skills(m).slice(0, 6));
   }
@@ -499,64 +507,81 @@
     }
     draw();
   }
-  function closeSpell() { H.spell.hidden = true; if ((!panel || panel.hidden) && H.dialog.hidden) W && W.pause(false); }
+  function closeSpell() { if (H.spell.contains(document.activeElement)) document.activeElement.blur(); H.spell.hidden = true; if ((!panel || panel.hidden) && H.dialog.hidden) W && W.pause(false); }
   /* v8: weave. You describe what your soul physically does; the description becomes the spell. No list, no presets:
      PHYS.parse reads the mechanism and the numbers, every number stays editable, and PHYS.check prices it in joules
      (from your soul's store), the time it takes to gather (your conversion rate) and how far you can steer it (control). */
-  var weaveText = '', weaveR = null;
+  var weaveText = '', weaveR = null, weaveMeta = null, weaveEdit = -1, weaveOpen = false;
   var FIELD_UNIT = { mass: 'kg', dT: 'K', speed: 'm/s', force: 'N', travel: 'm', power: 'W', duration: 's', share: '%', soul: '%', absorb: 'J', distance: 'm' };
   function spellBar() {
-    if (!W) return;
+    if (!W) return; var WV = window.ELY_WEAVE;
     W.pause(true); H.spell.hidden = false; H.spell.innerHTML = '';
-    var ta = h('textarea', { class: 's-text', rows: 3, placeholder: 'What does your soul do? Say it physically: what energy it makes, how much, into what, how far.' });
+    var ta = h('textarea', { class: 's-text', rows: 2, placeholder: 'Say what happens. “I leap back and send three spears of ice from the sky, then the ground erupts under it.”' });
     ta.value = weaveText;
     var read = h('div', { class: 'w-read' }), res = h('div', { class: 'w-res' }), btns = h('div', { class: 's-btns' }), ck = null, tm = 0;
-    ta.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () { weaveText = ta.value; weaveR = weaveText.trim() ? PHYS.parse(me(), weaveText) : null; drawRead(); }, 250); });
-    ta.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (ck) castIt(); } if (e.key === 'Escape') closeSpell(); });
-    function drawRead() {
-      read.innerHTML = '';
-      if (!weaveR) { res.innerHTML = ''; btns.innerHTML = ''; return; }
-      var m = PHYS.MECH[weaveR.mech] || {};
-      read.append(h('div', { class: 'w-what' }, h('small', null, 'your soul makes'), h('b', null, m.name || weaveR.mech), m.law ? h('span', null, m.law) : null));
-      var fields = (m.fields || []).concat(m.self ? [] : ['distance']);
-      read.append(h('div', { class: 'w-fields' }, fields.map(function (k) {
-        var inp = h('input', { type: 'number', step: 'any', value: weaveR[k] != null ? weaveR[k] : '', onchange: function () { weaveR[k] = +inp.value; result(); }, onkeydown: function (e) { e.stopPropagation(); } });
-        return h('label', null, h('span', null, (PHYS.FIELDS[k] || {}).label || k), inp, h('em', null, FIELD_UNIT[k] || ''));
-      }), m.self ? null : h('label', null, h('span', null, 'shape'), h('select', { onchange: function (e) { weaveR.shape = e.target.value; result(); } }, PHYS.SHAPES.map(function (x) { return h('option', { value: x, selected: weaveR.shape === x }, { bolt: 'focused', wave: 'spread', touch: 'touch' }[x] || x); }))),
-        window.ELY_MATTER && /^(heat|cool|current|light|press|launch)$/.test(weaveR.mech) ? h('label', null, h('span', null, 'acts on'), h('select', { onchange: function (e) { if (e.target.value) { weaveR.on = e.target.value; delete weaveR.of; } else { delete weaveR.on; delete weaveR.brk; } result(); } }, [['', 'them'], ['ground', 'the ground'], ['stone', 'a loose rock'], ['water', 'water'], ['wood', 'fallen wood'], ['tree', 'a standing tree'], ['grass', 'dry growth']].map(function (x) { return h('option', { value: x[0], selected: (weaveR.on || '') === x[0] }, x[1]); }))) : null));
-      result();
+    function reread() { weaveText = ta.value; weaveMeta = weaveText.trim() ? WV.read(me(), weaveText) : null; weaveR = weaveMeta && weaveMeta.recipe; draw(); }
+    ta.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(reread, 250); });
+    ta.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); clearTimeout(tm); if (weaveText !== ta.value) reread(); if (ck && ck.ok && !blocked()) castIt(); } if (e.key === 'Escape') closeSpell(); });
+    function blocked() { return !!(weaveMeta && (weaveMeta.cannot.length || weaveMeta.none)); }
+    function parts() { return WV.parts(weaveR); }
+    function setParts(L) { if (!L.length) { weaveR = null; } else { L = L.map(function (p) { p = Object.assign({}, p); delete p.then; return p; }); weaveR = L[0]; if (L.length > 1) weaveR.then = L.slice(1); } if (weaveMeta) { weaveMeta.recipe = weaveR; weaveMeta.none = !weaveR; } draw(); }
+    function choose(label, p, key, opts, dflt) { return h('label', null, h('span', null, label), h('select', { onchange: function (e) { var v = e.target.value; if (v === '' || v === dflt) delete p[key]; else p[key] = /^-?[\d.]+$/.test(v) ? +v : v; result(); redraw(); } }, opts.map(function (o) { return h('option', { value: o[0], selected: String(p[key] == null ? dflt : p[key]) === String(o[0]) }, o[1]); }))); }
+    function kinds(o) { return Object.keys(o).map(function (k) { return [k, o[k]]; }); }
+    var tells = [];
+    function redraw() { tells.forEach(function (t) { t.b.textContent = WV.tell(t.p); }); }
+    function card(p, i, all) {
+      var m = PHYS.MECH[p.mech] || {}, b = h('b', null, WV.tell(p)), flying = !p.on && !m.self && !/^(disrupt|drain|pact)$/.test(p.mech); tells.push({ p: p, b: b });
+      var more = h('div', { class: 'w-fields', hidden: !weaveOpen },
+        h('label', null, h('span', null, 'what'), h('select', { onchange: function (e) { var L = parts().slice(), q = PHYS.parse(me(), WV.STUFF[e.target.value] || e.target.value), n = Object.assign({}, WV.shape(p)); ['dir', 'leap'].forEach(function (x) { delete n[x]; }); q = Object.assign({}, WV.parts(q)[0], n); if (q.mech !== e.target.value) q = Object.assign(MK(e.target.value), n); L[i] = q; setParts(L); } }, Object.keys(PHYS.MECH).map(function (k) { return h('option', { value: k, selected: p.mech === k }, PHYS.MECH[k].name); }))),
+        flying && !(p.mech === 'press' && !p.form) ? choose('shape', p, 'form', [['', 'plain']].concat(kinds(WV.FORMS)), '') : null, flying && p.mech === 'press' ? choose('pushes', p, 'dir', kinds(WV.DIR), 'away') : null,
+        flying ? choose('how many', p, 'n', [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24].concat(p.n && [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24].indexOf(p.n) < 0 ? [p.n] : []).map(function (x) { return [x, String(x)]; }), 1) : null, flying ? choose('from', p, 'from', kinds(WV.FROM), 'hand') : null, flying ? choose('travels', p, 'path', kinds(WV.PATH), 'straight') : null,
+        flying ? choose('size', p, 'size', [[0.5, 'tiny'], [0.7, 'small'], [1, 'as it is'], [1.6, 'big'], [2.4, 'huge']], 1) : null, flying ? choose('pace', p, 'pace', [[0.5, 'slow'], [1, 'as it is'], [1.7, 'fast']], 1) : null, flying ? choose('on landing', p, 'boom', [[0, 'nothing more'], [1, 'it bursts']], 0) : null, p.mech === 'haste' ? choose('leap', p, 'leap', [['', 'no, run faster']].concat(kinds(WV.LEAP)), '') : null,
+        i ? choose('starts', p, 'wait', [[0, 'with the last'], [0.45, 'just after'], [1, '1 s later'], [2, '2 s later'], [3, '3 s later']].concat(p.wait && [0.45, 1, 2, 3].indexOf(p.wait) < 0 ? [[p.wait, p.wait + ' s later']] : []), 0) : null, flying ? h('label', null, h('span', null, 'colour'), h('input', { type: 'color', value: p.col || '#ffffff', oninput: function (e) { p.col = e.target.value; } })) : null,
+        /^(heat|cool|current|light|press|launch)$/.test(p.mech) ? choose('acts on', p, 'on', [['', 'them'], ['ground', 'the ground'], ['stone', 'a loose rock'], ['water', 'water'], ['wood', 'fallen wood'], ['tree', 'a standing tree'], ['grass', 'dry growth']], '') : null,
+        (m.fields || []).concat(m.self ? [] : ['distance']).map(function (k) { var inp = h('input', { type: 'number', step: 'any', value: p[k] != null ? p[k] : '', onchange: function () { p[k] = +inp.value; result(); redraw(); }, onkeydown: function (e) { e.stopPropagation(); } }); return h('label', null, h('span', null, (PHYS.FIELDS[k] || {}).label || k), inp, h('em', null, FIELD_UNIT[k] || '')); }));
+      return h('div', { class: 'w-part' }, h('i', null, String(i + 1)), b, all.length > 1 || weaveOpen ? h('button', { class: 'linkish', title: 'Take this part out', onclick: function () { var L = parts().slice(); L.splice(i, 1); setParts(L); } }, 'remove') : null, more);
     }
+    function MK(mech) { var r = PHYS.defaults(me(), mech); return r; }
+    function draw() {
+      read.innerHTML = ''; tells = []; res.innerHTML = ''; btns.innerHTML = ''; ck = null; if (!weaveMeta && !weaveR) { shelf(); return; }
+      if (weaveMeta) weaveMeta.cannot.forEach(function (x) { read.append(h('p', { class: 's-why' }, h('b', null, '“' + x.w + '” '), x.why)); });
+      if (!weaveR) { read.append(h('p', { class: 's-why' }, weaveMeta && weaveMeta.cannot.length ? 'There is nothing else in it to cast.' : 'I cannot tell what your soul does here. Name something physical: fire, cold, stone, lightning, light, acid, or a push, a pull, a leap.')); if (weaveMeta && weaveMeta.idle.length) idle(); shatter(); return; }
+      var L = parts(); if (L[0].then !== undefined) L = [L[0]].concat(L[0].then); L.forEach(function (p, i) { read.append(card(p, i, L)); });
+      read.append(h('div', { class: 'w-more' }, h('button', { class: 'linkish', onclick: function () { weaveOpen = !weaveOpen; draw(); } }, weaveOpen ? 'hide the details' : 'shape it by hand'), L.length < WV.MAXP ? h('button', { class: 'linkish', onclick: function () { weaveOpen = true; setParts(parts().concat([Object.assign(MK('heat'), { wait: 0.45 })])); } }, 'add another part') : null));
+      if (weaveMeta && weaveMeta.idle.length) idle(); result();
+    }
+    function idle() { read.append(h('p', { class: 'w-idle' }, 'These words change nothing: ', weaveMeta.idle.slice(0, 8).map(function (w) { return h('s', null, w); }))); }
     function result() {
-      res.innerHTML = ''; btns.innerHTML = '';
-      ck = PHYS.check(me(), weaveR, weaveText); ck.recipe = ck.recipe || weaveR;
-      var B = ck.budget || 0, frac = B && isFinite(B) ? ck.E / B : 0;
-      res.append(h('div', { class: 'w-meter' + (frac > 1 ? ' over' : '') }, h('i', { style: 'width:' + Math.min(100, frac * 100) + '%' }), h('span', null, fmtJ(ck.E || 0) + ' from your soul · it can hold ' + (isFinite(B) ? fmtJ(B) : '∞') + ' per cast')));
-      if (!ck.ok) res.append(h('p', { class: 's-why' }, ck.why.join(' ')));
-      res.append(h('ul', { class: 'w-facts' }, ck.facts.map(function (f) { return h('li', null, f); })));
-      btns.append(h('button', { class: 'btn big', onclick: castIt }, ck.ok ? 'Cast it' : 'Try anyway'));
-      if (ck.ok) btns.append(h('button', { class: 'btn', onclick: keepIt }, 'Keep on hotbar'));
-    }
-    function nameOf() { var t = weaveText.trim().replace(/\s+/g, ' '); return (t.length > 28 ? t.slice(0, 27) + '…' : t) || 'Weave'; }
-    function mine(r) { var f = (me().kit || {}).forged || []; for (var i = 0; i < f.length; i++) if (JSON.stringify(f[i].recipe) === JSON.stringify(r)) return f[i]; return null; }
-    async function keepIt(cast) {
-      if (!ck || !ck.ok) return null;
-      var have = mine(ck.recipe); if (have) { if (cast !== true) banner('Already on your hotbar', have.name); return have; }
-      var r = await call('bind', { name: nameOf(), text: weaveText, recipe: ck.recipe });
-      if (r && r.spell) { refreshBar(); if (cast !== true) banner('On your hotbar', r.spell.name, 'win'); return r.spell; }
-      return null;
-    }
-    async function castIt() {
-      if (!ck) return;
-      if (window.ELY_SAGA) window.ELY_SAGA.did('attempt'); tutorial.did('attempt'); tutorial.did('improv');
-      if (!ck.ok) { // try anyway: it fails, the energy is spent and part of it comes back as heat in you
-        var st = SYS.stats(me()), f = ck.budget && isFinite(ck.budget) ? ck.E / ck.budget : 1;
-        closeSpell(); W.fizzle(Math.min(st.mp, Math.round(st.mp * (0.04 + 0.45 * Math.min(1, f)))), Math.round(st.hp * 0.04 * Math.min(4, Math.max(1, f))), ck.why[0]); return;
+      res.innerHTML = ''; btns.innerHTML = ''; var x = PHYS.check(me(), weaveR, weaveText); ck = x; var f = x.use != null ? x.use : x.budget && isFinite(x.budget) ? x.E / x.budget : 0;
+      var sl = h('input', { type: 'range', min: 2, max: 100, value: Math.round(Math.min(1, f) * 100), 'aria-label': 'How hard', oninput: function () { var k = +sl.value / 100 / Math.max(1e-6, f); parts().forEach(function (p) { if (p.mech !== 'pact') PHYS.scale(p, p.mech, k); for (var q in p) if (typeof p[q] === 'number' && PHYS.FIELDS[q]) p[q] = Number(p[q].toPrecision(3)); }); f = f * k; info(); redraw(); } });
+      var box = h('div'), acts = h('div', { class: 's-btns' }); res.append(h('label', { class: 'w-hard' }, h('span', null, 'how hard'), sl), box); btns.append(acts);
+      function info() {
+        ck = x = PHYS.check(me(), weaveR, weaveText); box.innerHTML = ''; acts.innerHTML = ''; var n = WV.sp(weaveR), free = isOwner() ? Infinity : SYS.sp(me()).free, forged = SYS.kit(me()).forged || [], old = weaveEdit >= 0 && forged[weaveEdit], back = old ? +old.sp || 0 : 0;
+        box.append(h('div', { class: 'w-meter' + (f > 1.0001 ? ' over' : '') }, h('i', { style: 'width:' + Math.min(100, f * 100) + '%' }), h('span', null, fmtJ(x.E || 0) + ' · ' + Math.round(f * 100) + '% of what your soul can give at once')));
+        var wasted = x.facts.filter(function (q) { return /holds the power at/.test(q); })[0]; if (x.ok && wasted) box.append(h('p', { class: 'note' }, wasted.replace(/^Part \d+ · /, ''))); if (!x.ok) box.append(h('p', { class: 's-why' }, x.why.join(' '))); else box.append(h('p', { class: 'w-cost' }, x.spell.mp + ' mana · ' + (x.spell.castMs / 1000).toFixed(1) + ' s to gather' + (x.spell.p ? ' · power ' + x.spell.p : '')));
+        box.append(h('details', { class: 'w-det' }, h('summary', null, 'the sums'), h('ul', { class: 'w-facts' }, x.facts.map(function (q) { return h('li', null, q); }))));
+        if (x.ok && !blocked()) { acts.append(h('button', { class: 'btn big', onclick: castIt }, 'Cast it'), h('button', { class: 'btn', disabled: n > free + back, title: 'A skill sits on your hotbar and grows with use', onclick: keepIt }, old ? 'Reshape “' + old.name + '” · ' + n + ' SP' : 'Make it a skill · ' + n + ' SP'), h('small', { class: 'note' }, isOwner() ? '' : 'you have ' + (free + back) + ' SP')); }
+        else if (x.ok) acts.append(h('button', { class: 'btn big', onclick: function () { weaveMeta.cannot = []; draw(); } }, 'Leave that out'), brk()); else acts.append(brk());
       }
-      var sp = await keepIt(true); closeSpell();
-      W.castSpell(sp || PHYS.toSpell(nameOf(), weaveText, ck));
+      info();
     }
-    H.spell.append(h('div', { class: 's-head' }, h('b', null, 'Weave'), h('small', { class: 'note' }, ' describe what your soul does; the words become the spell'), h('button', { class: 'linkish', onclick: closeSpell }, 'close')), ta, read, res, btns);
-    drawRead(); setTimeout(function () { ta.focus(); }, 30);
+    function brk() { return h('button', { class: 'btn ghost', title: 'It costs mana, it hurts, and nothing comes of it', onclick: shatterNow }, 'Force it as it is'); }
+    function shatter() { btns.append(brk()); }
+    function shatterNow() { var st = SYS.stats(me()); closeSpell(); if (window.ELY_SAGA) window.ELY_SAGA.did('attempt'); W.fizzle(Math.round(st.mp * 0.3), Math.round(st.hp * 0.08), 'It comes apart in your hands: ' + (weaveMeta && weaveMeta.cannot[0] ? weaveMeta.cannot[0].why : ck && ck.why && ck.why[0] || 'there was nothing in it your soul could do.')); }
+    function shelf() { // what you have made, to look at again or change
+      var f = SYS.kit(me()).forged || []; if (!f.length) return; read.append(h('div', { class: 'w-shelf' }, h('small', null, 'your skills'), f.map(function (s, i) { return h('button', { class: 'chip', onclick: function () { weaveEdit = i; weaveText = s.text || ''; ta.value = weaveText; weaveR = JSON.parse(JSON.stringify(s.recipe)); weaveMeta = { recipe: weaveR, cannot: [], idle: [], none: false }; draw(); } }, s.name); }))); }
+    function nameOf() { var t = weaveText.trim().replace(/\s+/g, ' ').replace(/^i (will |would )?/i, ''); t = t.charAt(0).toUpperCase() + t.slice(1); return (t.length > 26 ? t.slice(0, 25) + '…' : t) || 'Weave'; }
+    function keepIt() {
+      var old = weaveEdit >= 0 && (SYS.kit(me()).forged || [])[weaveEdit], inp = h('input', { class: 's-name', maxlength: 40, value: old ? old.name : nameOf(), onkeydown: function (e) { e.stopPropagation(); if (e.key === 'Enter') go(); } });
+      async function go() { var r = await call('bind', { name: inp.value.trim() || nameOf(), text: weaveText, recipe: ck.recipe, replace: old ? weaveEdit : undefined }); if (r && r.spell) { weaveEdit = -1; refreshBar(); banner(old ? 'Reshaped' : 'A skill of your own', r.spell.name, 'win'); if (window.ELY_SAGA) window.ELY_SAGA.did('attempt'); tutorial.did('attempt'); closeSpell(); } else if (r && r.why) toast(r.why, 'bad'); }
+      btns.innerHTML = ''; btns.append(h('span', null, 'Call it '), inp, h('button', { class: 'btn big', onclick: go }, old ? 'Reshape it' : 'Make it'), h('button', { class: 'btn ghost', onclick: result }, 'back')); inp.focus(); inp.select();
+    }
+    function castIt() {
+      if (!ck || !ck.ok || blocked()) return; if (window.ELY_SAGA) window.ELY_SAGA.did('attempt'); tutorial.did('attempt'); tutorial.did('improv');
+      var sp = PHYS.toSpell(nameOf(), weaveText, ck); closeSpell(); W.castSpell(JSON.parse(JSON.stringify(sp)));
+    }
+    H.spell.append(h('div', { class: 's-head' }, h('b', null, 'Weave'), h('small', { class: 'note' }, ' what you read back is what happens'), h('button', { class: 'linkish', onclick: function () { weaveText = ''; weaveR = weaveMeta = null; weaveEdit = -1; ta.value = ''; draw(); ta.focus(); } }, 'clear'), h('button', { class: 'linkish', onclick: closeSpell }, 'close')), ta, read, res, btns);
+    draw(); setTimeout(function () { ta.focus(); }, 30);
   }
 
   /* ───────────── the lifting stones: physics you can feel ───────────── */
