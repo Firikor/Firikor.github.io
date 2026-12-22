@@ -724,7 +724,7 @@ export function createWorld(opt) {
   const _d = new THREE.Vector3(), _p = new THREE.Vector3(), _q = new THREE.Vector3();
   function release(cs) {
     const s = cs.s; if (s.weapon) return blow(cs);
-    const n = cs.n || norm(s), tech = n.tech || s.id; let t = cs.tgt && !cs.tgt.dead ? cs.tgt : null;
+    const n = cs.n || norm(s), tech = s.forged ? s.id : n.tech || s.id; let t = cs.tgt && !cs.tgt.dead ? cs.tgt : null;
     // a running blow: the closing speed adds to the fist and some of the body's mass follows it in (window.ELY_RUSH)
     const uC = t && t !== player && n.kind === 'strike' ? Math.max(0, (player.vel.x - (t.vel ? t.vel.x : 0)) * (t.pos.x - player.pos.x) + (player.vel.z - (t.vel ? t.vel.z : 0)) * (t.pos.z - player.pos.z)) / Math.max(0.3, flatDist(player, t)) : 0;
     const rush = window.ELY_RUSH ? window.ELY_RUSH(n, uC, player.mass) : 1, E = n.E * rush;
@@ -884,11 +884,12 @@ export function createWorld(opt) {
   function falloff(s, tgt) {
     if (!s.recipe || !PHYS()) return 1;
     const eff = (dd) => s.recipe.shape === 'touch' ? 1 : s.recipe.shape === 'wave' ? 0.6 / (1 + Math.pow(dd / 5, 2)) : 0.9 * Math.exp(-dd / 40);
-    const d = tgt.pos.distanceTo(player.pos); return clamp(eff(d) / eff(s.recipe.distance || 3), 0.25, 1);
+    const d = tgt.pos.distanceTo(player.pos); const aim = PHYS().onTarget ? PHYS().onTarget(me, s.recipe, d) / PHYS().onTarget(me, s.recipe) : 1;
+    return clamp(eff(d) * aim / eff(s.recipe.distance || 3), 0.1, 1);
   }
   // the player's blow lands: damage (server-checked rules), and the tutorial hears of it
   // no target: the cast goes where you face, at its distance, onto the ground (a stone thrown at nothing still flies)
-  function aimAt(s) { const d = clamp((s.recipe && s.recipe.distance) || 6, 1.5, 60), x = player.pos.x + Math.sin(player.yaw) * d, z = player.pos.z + Math.cos(player.yaw) * d;
+  function aimAt(s) { const d = clamp((s.recipe && s.recipe.distance) || 6, 1.5, 60), sc = PHYS() && PHYS().scatter ? PHYS().scatter(me, d) * Math.sqrt(Math.random()) : 0, sa = Math.random() * 6.283, x = player.pos.x + Math.sin(player.yaw) * d + Math.cos(sa) * sc, z = player.pos.z + Math.cos(player.yaw) * d + Math.sin(sa) * sc; // it lands within your scatter
     return { ghost: true, pos: new THREE.Vector3(x, G.height(x, z), z), vel: new THREE.Vector3(), status: {}, mass: 1e6, r: 0.4, H: 0.4, hp: 1, maxHp: 1 }; }
   function hitT(def, s, k, o) { if (def && def.ghost) return null; const r = applyHit(player, def, s, k, o); if (r && r.landed && o && o.J > 60 && !def.practice) stopUntil = performance.now() + clamp(25 + Math.sqrt(o.J) * 0.9, 35, 130); if (r && r.landed) emit('did', 'hit:' + ((o && o.tech) || s.tech || s.id)); return r; }
   function applyHit(atk, def, s, k, o = {}) {

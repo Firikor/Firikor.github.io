@@ -59,6 +59,48 @@
   function reach(c, school) { return isOwner(c) ? Infinity : 8 + 2 * Math.max(1, (c && c.level) || 1) + (school ? mastery(c, school) / 25 : 0); }
   // rate: a soul converts its energy at a limited power; at no practice a full cast takes 1.5 s to gather, at 300 mastery 0.5 s
   function rate(c, school) { var B = budget(c, school); return isFinite(B) ? B / (1.5 / (1 + mastery(c, school) / 150)) : Infinity; }
+  /* v9: the two skills of control, trained by casting (kit.ctl, 0 to 1000 each):
+     density   the most energy your soul can hold in a kilogram of matter: 100 kJ/kg untrained
+     precision the least matter it can grip (1 kg untrained) and how far a cast lands from where you mean it (1 m in every 10 m) */
+  var CTL_MAX = 1000, AIM_R = 0.45; // AIM_R: the half-width of a body, m
+  var CONC = { heat: 1, cool: 1, react: 1, toxin: 1 };
+  function ctl(c) { var x = (c && c.kit && c.kit.ctl) || {}; return { den: clamp(+x.den || 0, 0, CTL_MAX), pre: clamp(+x.pre || 0, 0, CTL_MAX) }; }
+  function density(c) { return isOwner(c) ? Infinity : 1e5 * Math.pow(1 + ctl(c).den / 60, 1.2); }
+  function grip(c) { return isOwner(c) ? 0 : 1 / Math.pow(1 + ctl(c).pre / 20, 2); }
+  function scatter(c, d) { return isOwner(c) ? 0 : 0.1 * Math.max(0, d || 0) / (1 + ctl(c).pre / 40); }
+  function onTarget(c, r, d) { // the share of a cast's energy that lands on them; touch, spread and your own body need no aim
+    if ((M[r.mech] || {}).self || r.shape !== 'bolt') return 1;
+    var s = scatter(c, d == null ? r.distance : d); return s <= AIM_R ? 1 : Math.max(0.1, Math.pow(AIM_R / s, 2));
+  }
+  /* what your control makes of E joules: the matter it really goes into, how dense it gets, what is kept, and q, the factor on the blow */
+  function shapeOf(c, r, E) {
+    var D = density(c), g = grip(c), hit = onTarget(c, r), o = { D: D, grip: g, hit: hit, m: null, conc: 0, kept: 1, dT: null, f: 1 };
+    if (isOwner(c) || (M[r.mech] || {}).self || r.mech === 'pact' || r.mech === 'disrupt' || r.mech === 'drain') { o.q = Math.sqrt(hit); return o; }
+    if (r.mech === 'launch') o.conc = D / 5; // a stone is already one piece: nothing to grip, only how hard you can load it
+    else { o.m = CONC[r.mech] ? Math.max(g, r.mass || 0) : g; o.conc = Math.min(E / o.m, D); o.kept = Math.min(1, D * o.m / E); }
+    if (r.mech === 'heat' || r.mech === 'cool') o.dT = Math.min(r.dT, E * o.kept / (o.m * (E / (r.mass * r.dT))));
+    o.f = clamp(Math.pow(o.conc / 2e4, 0.25), 0.75, 2.2);
+    o.q = o.f * Math.sqrt(hit * o.kept);
+    return o;
+  }
+  /* a kept spell grows with the control you have now, never below what it was when you bound it */
+  function grown(c, s) {
+    if (!s || !s.recipe || !M[s.recipe.mech] || !(s.joules > 0) || isOwner(c)) return s;
+    var now = shapeOf(c, s.recipe, s.joules), was = s.q || shapeOf({}, s.recipe, s.joules).q, k = Math.max(1, now.q / was), o = Object.assign({}, s);
+    if (s.p) o.p = Math.round(s.p * k);
+    if (now.dT != null) { o.dT = now.dT; if (s.recipe.mech === 'heat' && now.dT >= 60 && (s.fx || []).indexOf('burn') < 0) o.fx = (s.fx || []).concat('burn'); if (s.recipe.mech === 'cool' && now.dT >= 20) o.fx = ['freeze']; }
+    return o;
+  }
+  /* n casts of this spell: dense casts train density, far and fine ones train precision */
+  function hone(c, s, n) {
+    if (!s || !s.recipe || !M[s.recipe.mech] || !(n > 0) || isOwner(c)) return null;
+    var r = s.recipe, x = ctl(c), o = shapeOf(c, r, s.joules || 0), far = r.shape === 'bolt' && !M[r.mech].self ? clamp((r.distance || 0) / 10, 0, 1) : 0, fine = CONC[r.mech] && r.mass <= grip(c) * 2 ? 1 : 0;
+    var d = n * (0.5 + 2.5 * (r.mech === 'launch' ? clamp((s.joules || 0) / 2e4, 0, 1) : isFinite(o.D) ? clamp(o.conc / o.D, 0, 1) : 0)), p = n * (0.5 + 2 * far + fine);
+    d /= 1 + x.den / 60; p /= 1 + x.pre / 60; // the finer your control, the longer the next step takes
+    c.kit = c.kit || {}; c.kit.ctl = { den: Math.min(CTL_MAX, Math.round((x.den + d) * 10) / 10), pre: Math.min(CTL_MAX, Math.round((x.pre + p) * 10) / 10) };
+    return { den: Math.round((c.kit.ctl.den - x.den) * 10) / 10, pre: Math.round((c.kit.ctl.pre - x.pre) * 10) / 10 };
+  }
+  function fmtKg(m) { return m >= 1 ? sig(m) + ' kg' : m >= 1e-3 ? Number((m * 1e3).toPrecision(2)) + ' g' : Number((m * 1e6).toPrecision(2)) + ' mg'; }
   function isOwner(c) { return !!c && String(c.alias || '').toLowerCase() === 'i de bez'; }
   function sys() { return root.ELY_SYS; }
   function mastery(c, school) { return (c.masteries || {})[school] || 0; }
@@ -242,22 +284,30 @@
     facts.push(m.name + ': ' + m.law + (r.mech === 'pact' ? '' : ' = ' + fmtJ(E)));
     if (r.mech !== 'pact') facts.push('Your soul converts up to ' + fmtJ(B) + ' of ' + school + ' per cast.');
     if (E > B) why.push('It needs ' + fmtJ(E) + '; your soul can convert ' + fmtJ(B) + ' per cast.');
+    var sh = shapeOf(c, r, E);
+    if (r.mech === 'launch' && r.speed * r.speed / 2 > sh.D) why.push('Your density is ' + fmtJ(sh.D) + ' a kilogram: you cannot load a stone past ' + Math.round(Math.sqrt(2 * sh.D)) + ' m/s yet.');
     // getting the energy to them
     var eff = m.self ? 1 : r.shape === 'touch' ? 1 : r.shape === 'wave' ? 0.6 / (1 + Math.pow(r.distance / 5, 2)) : 0.9 * Math.exp(-r.distance / 40);
-    var del = E * eff;
+    var del = E * eff * sh.hit * sh.kept;
     if (!m.self && r.mech !== 'pact') facts.push('Arrives with ' + fmtJ(del) + ' after ' + (r.shape === 'touch' ? 'touch' : Math.round(r.distance * 10) / 10 + ' m as a ' + r.shape) + '.');
+    if (sh.m != null && isFinite(sh.D)) {
+      if (CONC[r.mech] && r.mass < sh.grip) facts.push('Precision: the least you can grip is ' + fmtKg(sh.grip) + ', so it spreads through that instead of ' + fmtKg(r.mass) + '.');
+      if (sh.kept < 0.995) facts.push('Density: you can hold ' + fmtJ(sh.D) + ' a kilogram; the other ' + Math.round((1 - sh.kept) * 100) + '% leaks away.');
+      if (sh.dT != null && sh.dT < r.dT * 0.995) facts.push('What they really feel: ' + sig(sh.dT) + ' °C ' + (r.mech === 'heat' ? 'hotter' : 'colder') + ', not ' + sig(r.dT) + '.');
+    }
+    if (sh.hit < 0.995) facts.push('Aim: at ' + sig(r.distance) + ' m you scatter by ' + scatter(c, r.distance).toFixed(1) + ' m, so ' + Math.round(sh.hit * 100) + '% lands on them. Closer, or more precision, lands more.');
     if (why.length) return { ok: false, why: why, facts: facts, recipe: r, E: E, budget: B, school: school };
     // pricing and power
     var ratio = r.mech === 'pact' ? r.soul / 10 : (isFinite(B) ? del / B : 1), cap = cxCap(c, school), pcap = isOwner(c) ? 99999 : PCAP[cap - 1];
     var raw = Math.round(6 + 54 * Math.sqrt(clamp(ratio, 0, 4)));
-    var p = m.self && r.mech !== 'heal' && r.mech !== 'regen' ? 0 : Math.min(raw, pcap);
+    var p = m.self && r.mech !== 'heal' && r.mech !== 'regen' ? 0 : Math.round(Math.min(raw, pcap) * sh.f);
     var maxMp = sys() ? sys().stats(c).mp : 100;
     var mp = r.mech === 'pact' ? 0 : isFinite(B) ? Math.max(1, Math.round(maxMp * (0.04 + 0.45 * E / B))) : 0;
     if (raw > pcap && p) facts.push('Your ' + school + ' mastery holds the power at ' + pcap + '; more energy is wasted until you master it further.');
     var fx = [];
     switch (r.mech) {
-      case 'heat': if (r.dT >= 60) fx.push('burn'); break;
-      case 'cool': fx.push(r.dT >= 20 ? 'freeze' : 'slow'); break;
+      case 'heat': if (sh.dT >= 60) fx.push('burn'); break;
+      case 'cool': fx.push(sh.dT >= 20 ? 'freeze' : 'slow'); break;
       case 'press': if (ratio >= .3) fx.push('stun'); break;
       case 'launch': if (r.mass >= 5 && ratio >= .3) fx.push('stun'); break;
       case 'current': fx.push('shock'); break;
@@ -278,7 +328,7 @@
     if (charge) facts.push('While it gathers you are open: a hit can break it.');
     facts.push('Costs ' + (r.mech === 'pact' ? r.soul + '% of your life' : mp + ' mana') + ' · power ' + (p || '—'));
     return { ok: true, why: [], facts: facts, recipe: tidy(r), E: E, delivered: del, budget: B, school: school,
-      spell: { castMs: Math.round(Math.max(300, gather * 1000)), p: p, mp: mp, fx: fx, self: m.self ? 1 : 0, heal: r.mech === 'heal' || r.mech === 'regen' ? 1 : 0, charge: charge, phys: m.phys ? 1 : 0, mul: m.mul || 1, soul: r.mech === 'pact' ? r.soul / 100 : 0, school: school } };
+      spell: { q: sh.q, dT: sh.dT == null ? undefined : sh.dT, castMs: Math.round(Math.max(300, gather * 1000)), p: p, mp: mp, fx: fx, self: m.self ? 1 : 0, heal: r.mech === 'heal' || r.mech === 'regen' ? 1 : 0, charge: charge, phys: m.phys ? 1 : 0, mul: m.mul || 1, soul: r.mech === 'pact' ? r.soul / 100 : 0, school: school } };
   }
   /* bind a checked recipe into a spell the fight engine understands */
   function toSpell(name, text, res) {
@@ -299,5 +349,5 @@
     return { key: (h >>> 0).toString(36), statement: stmt };
   }
 
-  root.ELY_PHYS = { C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, rate: rate, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
+  root.ELY_PHYS = { C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, rate: rate, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
 })(typeof window !== 'undefined' ? window : globalThis);

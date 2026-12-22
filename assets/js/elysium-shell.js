@@ -326,6 +326,7 @@
     doingCount[ev] = (doingCount[ev] || 0) + 1;
     if (doingCount[ev] >= (info.count || 1)) { doingCount[ev] = 0; call('did', { event: ev, n: info.count || 1 }, true).then(function (r) { if (r && r.learnt) { banner('Learnt by doing: ' + (T.BY[r.learnt] || {}).name, (T.BY[r.learnt] || {}).what || '', 'win'); tutorial.did('learn:' + r.learnt); refreshBar(); } }); }
   }
+  function ctlGain(r) { return r.ctl ? ' · density +' + r.ctl.den + ' · precision +' + r.ctl.pre : ''; }
   // practice on the posts in the training yard: every few strikes there, the drill is sent and the technique grows
   var drill = {}, drillAt = 0;
   function nearPosts() { return lastHud && GEO.DUMMIES.some(function (d) { return Math.hypot(d.x - lastHud.x, d.z - lastHud.z) < 6; }); }
@@ -334,7 +335,7 @@
     var d = drill[m[2]] = drill[m[2]] || { shots: 0, hits: 0 }; if (m[1] === 'use') d.shots++; else d.hits++;
     if (d.shots >= 3 && Date.now() - drillAt > 5200) {
       drillAt = Date.now(); var sent = { tech: m[2], shots: d.shots, hits: Math.min(d.hits, d.shots) }; drill[m[2]] = { shots: 0, hits: 0 };
-      call('train', sent, true).then(function (r) { if (!r) return; var t = window.ELY_TECH && window.ELY_TECH.BY[sent.tech]; toast((t ? t.name : 'Drill') + ' · mastery ' + (r.lv || '') + (r.skillUps ? ' (+' + r.skillUps + ')' : '')); refreshBar(); tutorial.did('drill'); });
+      call('train', sent, true).then(function (r) { if (!r) return; var t = window.ELY_TECH && window.ELY_TECH.BY[sent.tech]; toast((t ? t.name : 'Drill') + ' · mastery ' + (r.lv || '') + (r.skillUps ? ' (+' + r.skillUps + ')' : '') + ctlGain(r)); refreshBar(); tutorial.did('drill'); });
     }
   }
   function worldDid(what) {
@@ -532,7 +533,7 @@
     if (!practiceOn) return; practiceOn = false;
     var p = W.stopPractice(); if (!p) return;
     var r = await call('train', { skill: p.skill, hits: p.hits, shots: p.shots });
-    if (r) { tutorial.did('train'); banner('Practice', r.skill + ' LV ' + r.lv + (r.skillUps ? ' (+' + r.skillUps + ')' : '') + ' · ' + Math.round(p.hits / p.shots * 100) + '% on target · +' + fmt(r.xp) + ' xp', 'win'); }
+    if (r) { tutorial.did('train'); banner('Practice', r.skill + ' LV ' + r.lv + (r.skillUps ? ' (+' + r.skillUps + ')' : '') + ' · ' + Math.round(p.hits / p.shots * 100) + '% on target · +' + fmt(r.xp) + ' xp' + ctlGain(r), 'win'); }
     H.prompt.hidden = true;
   }
 

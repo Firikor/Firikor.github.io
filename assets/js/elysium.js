@@ -500,6 +500,7 @@
           companion(),
           h('h3', null, 'Mastery'),
           h('ul', { class: 'masts' }, schools.map(function (s) { var v = (me.masteries || {})[s] || 0; return h('li', { style: { '--c': SCH[s].c } }, h('span', null, SCH[s].g + ' ' + s), bar(v, 1000), h('b', null, fmt(v))); })),
+          soulControl(),
           h('h3', null, 'Materials'),
           h('div', { class: 'tags' }, mats.length ? mats.map(function (m) { return chip(k.mats[m] + ' ' + m, 'mat'); }) : h('span', { class: 'note' }, 'monsters drop them'))),
         canSecond() ? h('section', { class: 'card' }, h('h3', null, 'Second magic type'), h('p', { class: 'note' }, 'A storm has passed. Your soul can take a second type, but no more.'),
@@ -549,6 +550,13 @@
           } });
         } }, 'Stand in the storm'),
         h('button', { class: 'btn ghost', onclick: async function () { if (await act('storm', { stand: false })) show('sheet'); } }, 'Shelter with Azarius')));
+  }
+  function soulControl() { // v9: density and precision, the two trained skills of the soul
+    if (!PHYS || !PHYS.ctl) return null;
+    var x = PHYS.ctl(me), D = PHYS.density(me), g = PHYS.grip(me);
+    return h('div', null, h('h3', null, 'Soul control'),
+      h('ul', { class: 'masts' }, h('li', { style: { '--c': '#ffb070' } }, h('span', null, 'Density'), bar(x.den, 1000), h('b', null, fmt(Math.floor(x.den)))), h('li', { style: { '--c': '#9fe6ff' } }, h('span', null, 'Precision'), bar(x.pre, 1000), h('b', null, fmt(Math.floor(x.pre))))),
+      h('p', { class: 'note' }, isFinite(D) ? 'You can hold ' + PHYS.fmtJ(D) + ' in a kilogram, grip as little as ' + PHYS.fmtKg(g) + ', and land within ' + PHYS.scatter(me, 10).toFixed(2) + ' m at 10 m. Casting energy packed tight trains density; casting far or fine trains precision.' : 'Nothing limits you.'));
   }
   function companion() {
     var k = SYS.kit(me); if (!k.tamed.length) return null;

@@ -93,7 +93,7 @@
   function rest(c, now) { var k = SYS.kit(c); if ((k.cd || {}).rest > now) fail('Still recovering: ' + Math.ceil((k.cd.rest - now) / 1000) + 's.'); }
   function zoneOf(id) { var z = D.region.zones.filter(function (x) { return x.id === id; })[0]; if (!z) fail('No such place.'); return z; }
   function strip(out) { return { result: out.result, events: out.events, A: { max: out.A.max, prof: out.A.prof }, B: { max: out.B.max } }; }
-  function masteryFrom(c, out) { var m = Object.assign({}, c.masteries || {}); Object.keys(out.A.schoolUse).forEach(function (s) { m[s] = Math.min(10000, (m[s] || 0) + out.A.schoolUse[s]); }); c.masteries = m; }
+  function masteryFrom(c, out) { SYS.honeUsed(c, out.A.used); var m = Object.assign({}, c.masteries || {}); Object.keys(out.A.schoolUse).forEach(function (s) { m[s] = Math.min(10000, (m[s] || 0) + out.A.schoolUse[s]); }); c.masteries = m; }
 
   /* the City's sparring monks, built at your level */
   function monkAt(m, me) {

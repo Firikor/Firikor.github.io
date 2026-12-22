@@ -176,7 +176,7 @@
     }
     if (T) out = T.skills(c);
     if (root.ELY_MOVES) out = root.ELY_MOVES.withMoves(c, out); /* v6 moves (elysium-moves.js): your own moves follow your strikes */
-    k.forged.forEach(function (f, i) { var r = k.sk['f:' + i]; out.push(Object.assign({ id: 'f:' + i, forged: true }, f, { lv: r ? r.lv : 1 })); });
+    k.forged.forEach(function (f, i) { var r = k.sk['f:' + i]; out.push(Object.assign({ id: 'f:' + i, forged: true }, root.ELY_PHYS && root.ELY_PHYS.grown ? root.ELY_PHYS.grown(c, f) : f, { lv: r ? r.lv : 1 })); });
     return out;
   }
   function skLv(c, id) { var T = root.ELY_TECH; if (/^m:/.test(id)) return root.ELY_MOVES ? root.ELY_MOVES.lvOf(c, id) : 1; /* v6 moves */ if (/^t:/.test(id)) return T ? Math.max(1, T.lvOf(c, id.slice(2))) : 1; return (kit(c).sk[id] || { lv: 1 }).lv; }
@@ -485,18 +485,21 @@
     var s = skills(c).filter(function (x) { return x.id === skillId; })[0]; if (!s) return null;
     var acc = clamp(accuracy, 0, 1), ups, lv;
     if (s.move && root.ELY_MOVES) { var MV = root.ELY_MOVES; ups = MV.gain(c, s.id, MV.worth(c, s.id, 0.55 * acc)); lv = MV.lvOf(c, s.id); } /* v6 moves */
-    else if (s.tech) { ups = T.gain(c, s.tech, T.worth(c, s.tech, 0.55 * acc)); lv = k.tech[s.tech].lv; } // a drill is worth at most what your level allows
+    else if (s.tech && !s.forged) { ups = T.gain(c, s.tech, T.worth(c, s.tech, 0.55 * acc)); lv = k.tech[s.tech].lv; } // a drill is worth at most what your level allows
     else { ups = skillXp(c, skillId, skNeed(s.lv) * 0.55 * acc); lv = k.sk[skillId].lv; }
     k.trained++; bountyTick(c, 'train');
     var gx = addXp(c, needAt(c.level) * 0.05 * acc * (1 + titleBuff(c, 'allXp')));
     if (s.school) { c.masteries = Object.assign({}, c.masteries || {}); c.masteries[s.school] = Math.min(10000, (c.masteries[s.school] || 0) + Math.round(8 + 24 * acc)); } // v8: practice counts for four times as much
-    return { skill: s.name, tech: s.tech || null, skillUps: ups, lv: lv, xp: gx.gained, capped: gx.capped };
+    var hon = s.forged && root.ELY_PHYS && root.ELY_PHYS.hone ? root.ELY_PHYS.hone(c, s, 3 * acc) : null;
+    return { skill: s.name, tech: s.tech || null, skillUps: ups, lv: lv, xp: gx.gained, capped: gx.capped, ctl: hon };
   }
+  /* v9: every kept spell cast in a fight trains the control it asks for (at most 30 casts a fight) */
+  function honeUsed(c, used) { var P = root.ELY_PHYS, f = kit(c).forged; if (P && P.hone) Object.keys(used || {}).forEach(function (id) { var m = /^f:(\d+)$/.exec(id); if (m && f[+m[1]]) P.hone(c, f[+m[1]], Math.min(30, used[id])); }); }
 
   /* after a hunt: XP, counters, materials, skill levels, mastery */
   function afterHunt(c, out, mon) {
     var k = kit(c), r = { xp: 0, mats: 0, ups: [] };
-    var A = out.A;
+    var A = out.A; honeUsed(c, A.used);
     Object.keys(A.used).forEach(function (id) { var n = skillXp(c, id, A.used[id] * skNeed(Math.min(skLv(c, id), mon.level)) / 10); if (n) r.ups.push(id); });
     var m = Object.assign({}, c.masteries || {}); Object.keys(A.schoolUse).forEach(function (s) { m[s] = Math.min(10000, (m[s] || 0) + A.schoolUse[s]); }); c.masteries = m;
     if (out.result === 'win' || out.result === 'tamed') {
@@ -589,6 +592,6 @@
   root.ELY_SYS = { isOwner: isOwner, GOD_LEVEL: GOD_LEVEL, PLAYER_CAP: PLAYER_CAP, needAt: needAt, xpFor: xpFor, levelFor: levelFor, huntXp: huntXp,
     kit: kit, schoolsOf: schoolsOf, nextGate: nextGate, addXp: addXp, gate: gate, passGate: passGate, titles: titles, sp: sp, STATS: STATS,
     statCeiling: statCeiling, pointsFree: pointsFree, spendBody: spendBody, alloc: alloc, nodeState: nodeState, buyNode: buyNode,
-    skills: skills, skNeed: skNeed, skillXp: skillXp, skLv: skLv, passives: passives, slots: slots, stats: stats, monster: monster, fighter: fighter, fight: fight,
+    honeUsed: honeUsed, skills: skills, skNeed: skNeed, skillXp: skillXp, skLv: skLv, passives: passives, slots: slots, stats: stats, monster: monster, fighter: fighter, fight: fight,
     judge: judge, validate: validate, TUNE: TUNE, bounties: bounties, bountyTick: bountyTick, claimBounty: claimBounty, explore: explore, stormBeast: stormBeast, stormSurvived: stormSurvived, spellFrom: spellFrom, EFFECTS: EFFECTS, train: train, afterHunt: afterHunt, maxComplexity: maxComplexity, tally: tally, lift: lift, titleBuff: titleBuff, dayKey: dayKey, RT: RT, expectedHit: expectedHit, petOf: petOf };
 })(typeof window !== 'undefined' ? window : globalThis);
