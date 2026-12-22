@@ -253,7 +253,7 @@
     practice: function (p) { if (!practiceOn) return; H.prompt.hidden = false; H.prompt.innerHTML = 'Practice · ' + p.hits + ' hits of ' + p.shots + ' casts' + (p.shots >= 5 ? '' : ' · cast at the dummy'); if (p.shots >= 5) finishPractice(); },
     combat: function (o) { combatOn = o.on; },
     inspect: function (e) { if (e.kind === 'remote') toast(e.name + ' · LV ' + (e.level || '?') + ' · ' + (e.species || '')); },
-    menu: function (m) { if (m === 'study') openStatus('study'); else if (m === 'controls') controlsCard(); else if (m === 'spell') spellBar(); else if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
+    menu: function (m) { if (m === 'look') lookClose(); else if (m === 'study') openStatus('study'); else if (m === 'controls') controlsCard(); else if (m === 'spell') spellBar(); else if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
     presence: function (p) { if (room) room.pos(p); },
     hurt: function () { hud.classList.remove('hit'); void hud.offsetWidth; hud.classList.add('hit'); }
   };
@@ -438,7 +438,24 @@
     if (reading) return; reading = 1; var bar = document.querySelector('.st-read[data-b="' + id + '"]'); if (bar) bar.classList.add('on');
     setTimeout(async function () { reading = 0; var r = await call('study', { what: 'book', id: id }); if (r) { tutorial.did('read'); toast('You read for a while: ' + noteName(id) + ' +' + r.gain); if (!panel.hidden && panel.dataset.v === 'status') openStatus('study'); } else if (bar) bar.classList.remove('on'); }, 4000);
   }
-  function noteName(id) { var B = window.ELY_BODY; return B.FIELDS[id] ? B.FIELDS[id].name : 'anatomy, ' + (B.FAMS[id] || id).toLowerCase(); }
+  function noteName(id) { var B = window.ELY_BODY; if (window.ELY_MATTER && window.ELY_MATTER.MAT[id]) return window.ELY_MATTER.MAT[id].name; return B.FIELDS[id] ? B.FIELDS[id].name : 'anatomy, ' + (B.FAMS[id] || id).toLowerCase(); }
+  /* look closely (U): what is within arm's reach, what you can already see in it, and what you learn by looking */
+  var lookI = 0, lookT = 0, lookAt = null, lookBusy = false;
+  async function lookClose() {
+    if (!W || !W.matter || !window.ELY_MATTER || (window.ELY_SAGA && window.ELY_SAGA.on) || (panel && !panel.hidden)) return;
+    var s = W.state, L = W.matter.look(), same = lookAt && Math.hypot(lookAt.x - s.x, lookAt.z - s.z) < 1.5 && H.look; lookI = same ? (lookI + 1) % L.length : 0; lookAt = { x: s.x, z: s.z }; var o = L[lookI];
+    drawLook(o, L.length, null); tutorial.did('matter'); if (isOwner() || lookBusy || W.encounter) return; lookBusy = true;
+    var k = SYS.kit(me()), last = (((k.study || {}).mAt) || {})[o.id], done = last && Math.hypot(last[0] - o.x, last[1] - o.z) < 5, r = done || o.know >= 40 ? null : await call('study', { what: 'matter', id: o.id, x: o.x, z: o.z }, true); lookBusy = false;
+    if (H.look && lookAt) { var o2 = W.matter.look().filter(function (q) { return q.id === o.id; })[0]; if (o2) drawLook(o2, L.length, r ? '+' + r.gain + ' ' + noteName(o.id).toLowerCase() : o.know >= 40 ? 'Looking has no more to teach you. Use it.' : done ? 'You have looked at this one. Find some more a few steps away.' : null); }
+  }
+  function drawLook(o, n, note) {
+    if (H.look) H.look.remove(); clearTimeout(lookT); var hid = o.facts.filter(function (f) { return o.know < f[0]; });
+    H.look = h('div', { class: 'h-look' }, h('small', null, window.ELY_MATTER.MAT[o.id].name + ' ' + Math.floor(o.know)), h('b', null, o.name), h('ul', null, o.facts.filter(function (f) { return o.know >= f[0]; }).map(function (f) { return h('li', null, f[1]); })),
+      hid.length ? h('p', null, hid.length + ' more to see; the next at ' + hid[0][0]) : null, note ? h('em', null, note) : null, n > 1 ? h('button', { class: 'linkish', onclick: lookClose }, phone ? 'look at something else' : 'U: something else here') : null);
+    document.getElementById('hud').append(H.look); lookT = setTimeout(function () { if (H.look) { H.look.remove(); H.look = null; } }, 14000);
+  }
+  setInterval(function () { if (!H.look || !W || !lookAt) return; var s = W.state; if (Math.hypot(lookAt.x - s.x, lookAt.z - s.z) > 4) { H.look.remove(); H.look = null; } }, 400);
+  setInterval(function () { var hud = document.getElementById('hud'); if (!phone || !hud || hud.hidden || !W || !W.matter) return; var menu = hud.querySelector('.h-menu'); if (menu && !menu.querySelector('.h-btn.look')) menu.append(h('button', { class: 'h-btn look', title: 'Look closely (U)', onclick: lookClose }, h('span', null, '◉'), h('small', null, 'Look'))); }, 1500);
   function studyView() {
     tutorial.did('notes');
     var B = window.ELY_BODY, m = me(), lib = atLibrary(), row = function (id, name, v, what, extra, book) {
@@ -447,6 +464,8 @@
     return h('div', { class: 'stack' },
       h('section', { class: 'card' }, h('h3', null, 'What you understand'), h('p', { class: 'note' }, 'A cast is as good as your understanding of what it does. Books take you to ' + B.BOOK_CAP + '; past that, only casting does.' + (lib ? '' : ' The books are in the Library, in the City.')),
         h('ul', { class: 'st-list' }, Object.keys(B.FIELDS).map(function (f) { return row(f, B.FIELDS[f].name, B.field(m, f), B.FIELDS[f].what, null, true); }))),
+      window.ELY_MATTER ? h('section', { class: 'card' }, h('h3', null, 'What the world is made of'), h('p', { class: 'note' }, 'Everything out there is matter with its own numbers, and it does what matter does whether you understand it or not. Understanding shows you those numbers, lets a weave ask something of it, and decides how much of the cast goes where you meant. Look closely (U) at different pieces of it, read, and use it.'),
+        h('ul', { class: 'st-list' }, window.ELY_MATTER.IDS.map(function (id) { var x = window.ELY_MATTER.MAT[id], v = window.ELY_MATTER.know(m, id); return row(id, x.name, v, x.what + (v < x.need ? ' · a weave can use it from ' + x.need : ''), null, true); }))) : null,
       h('section', { class: 'card' }, h('h3', null, 'Aim'), h('p', { class: 'note' }, 'Placing a blow is a skill of its own. Every blow you throw trains it, at foes or at the posts in the yard; aimed ones train it more. At first you can only swing at the body.'),
         h('ul', { class: 'st-list' }, [row('aim', 'Aim', B.aimSkill(m), 'knees at 3, the head at ' + B.aimNeed({ size: 0.42 }) + ', a heart at ' + B.aimNeed({ size: 0.3 }) + ', eyes at ' + B.aimNeed({ size: 0.2 }) + ', a brain at ' + B.aimNeed({ size: 0.17 }))])),
       h('section', { class: 'card' }, h('h3', null, 'Anatomy'), h('p', { class: 'note' }, 'Aim with V once a foe is your target. You can only aim at what you know is there. Study the fallen (E beside a body), and strike where you mean to. A weave can name an organ: it needs this knowledge, and a grip fine enough to hold it.'),
@@ -503,7 +522,8 @@
       read.append(h('div', { class: 'w-fields' }, fields.map(function (k) {
         var inp = h('input', { type: 'number', step: 'any', value: weaveR[k] != null ? weaveR[k] : '', onchange: function () { weaveR[k] = +inp.value; result(); }, onkeydown: function (e) { e.stopPropagation(); } });
         return h('label', null, h('span', null, (PHYS.FIELDS[k] || {}).label || k), inp, h('em', null, FIELD_UNIT[k] || ''));
-      }), m.self ? null : h('label', null, h('span', null, 'shape'), h('select', { onchange: function (e) { weaveR.shape = e.target.value; result(); } }, PHYS.SHAPES.map(function (x) { return h('option', { value: x, selected: weaveR.shape === x }, { bolt: 'focused', wave: 'spread', touch: 'touch' }[x] || x); })))));
+      }), m.self ? null : h('label', null, h('span', null, 'shape'), h('select', { onchange: function (e) { weaveR.shape = e.target.value; result(); } }, PHYS.SHAPES.map(function (x) { return h('option', { value: x, selected: weaveR.shape === x }, { bolt: 'focused', wave: 'spread', touch: 'touch' }[x] || x); }))),
+        window.ELY_MATTER && /^(heat|cool|current|light|press|launch)$/.test(weaveR.mech) ? h('label', null, h('span', null, 'acts on'), h('select', { onchange: function (e) { if (e.target.value) { weaveR.on = e.target.value; delete weaveR.of; } else { delete weaveR.on; delete weaveR.brk; } result(); } }, [['', 'them'], ['ground', 'the ground'], ['stone', 'a loose rock'], ['water', 'water'], ['wood', 'fallen wood'], ['grass', 'dry growth']].map(function (x) { return h('option', { value: x[0], selected: (weaveR.on || '') === x[0] }, x[1]); }))) : null));
       result();
     }
     function result() {
@@ -1001,16 +1021,17 @@
       { id: 'camp', title: 'Your own fire', text: function () { return 'Open Camp ' + key('(B)', '(⌂)') + ' in the forest and light a fire with 3 kg of wood. Rest by it, and it is where you wake if you fall. Beasts keep away from the light.'; }, to: { place: 'well-edge', label: 'The forest' }, done: function () { return !!k().camp; }, line: 'A fire is a small city. Anyone may sit at it.' },
       { id: 'corpse', title: 'What the dead can teach', text: function () { return 'Defeat a beast, then study its body ' + key('(E)', '(Use)') + '. You can only aim at what you know is there.'; }, to: { place: 'gate', label: 'The great stair' }, done: function () { return seen['corpse']; }, line: 'It is not cruelty to look. It is cruelty to waste it.' },
       { id: 'dig', title: 'Under your feet', text: function () { return 'Dig where you stand ' + key('(G)', '(open your Pack, then Dig)') + '. The ground has layers, and people have been losing things in it for a long time.'; }, to: { place: 'well-edge', label: 'The forest' }, done: function () { return seen['dig']; }, line: 'Dig. You would not believe what I have buried in this yard.' },
-      { id: 'notes', title: 'Your field notes', text: function () { return 'Open your field notes ' + key('(N)', '(✦ Status, then Study)') + ' and see what you understand, and what you do not yet.'; }, done: function () { return seen['notes']; }, line: 'Write down what you do not know. That is the useful half.' }
+      { id: 'notes', title: 'Your field notes', text: function () { return 'Open your field notes ' + key('(N)', '(✦ Status, then Study)') + ' and see what you understand, and what you do not yet.'; }, done: function () { return seen['notes']; }, line: 'Write down what you do not know. That is the useful half.' },
+      { id: 'matter', title: 'What it is made of', text: function () { return 'Look closely ' + key('(U)', '(◉ Look)') + ' at a rock, dry grass, water, or the ground itself. What you understand, your weaves can use: “I set the grass under it alight.”'; }, to: { place: 'well-edge', label: 'The forest' }, done: function () { return seen['matter']; }, line: 'You carry twenty kilojoules. The hillside carries more. Ask it.' }
     ];
     var BY = {}; ALL.forEach(function (s) { BY[s.id] = s; });
     /* the order of things depends on the first step you took on the board. Souls from before the board keep the old path. */
     var OLD = ['ilo', 'punch', 'dodge', 'block', 'soul', 'attempt', 'spar', 'guild', 'forest'];
     var ORDER = {
-      fist: ['ilo', 'punch', 'dodge', 'block', 'aim', 'spar', 'forest', 'corpse', 'soul', 'attempt', 'study', 'map', 'guild', 'stroke', 'wood', 'camp', 'dig', 'notes'],
-      word: ['ilo', 'study', 'notes', 'attempt', 'punch', 'soul', 'dodge', 'spar', 'map', 'forest', 'corpse', 'block', 'aim', 'guild', 'stroke', 'wood', 'camp', 'dig'],
-      road: ['map', 'stroke', 'wood', 'camp', 'dig', 'forest', 'corpse', 'ilo', 'punch', 'dodge', 'block', 'aim', 'soul', 'attempt', 'study', 'notes', 'spar', 'guild'],
-      hand: ['ilo', 'study', 'notes', 'guild', 'punch', 'soul', 'attempt', 'stroke', 'forest', 'corpse', 'wood', 'camp', 'dodge', 'block', 'aim', 'spar', 'map', 'dig']
+      fist: ['ilo', 'punch', 'dodge', 'block', 'aim', 'spar', 'forest', 'corpse', 'soul', 'attempt', 'study', 'map', 'guild', 'stroke', 'wood', 'camp', 'dig', 'notes', 'matter'],
+      word: ['ilo', 'study', 'notes', 'attempt', 'punch', 'soul', 'dodge', 'spar', 'map', 'forest', 'corpse', 'block', 'aim', 'guild', 'stroke', 'wood', 'camp', 'dig', 'matter'],
+      road: ['map', 'stroke', 'wood', 'camp', 'dig', 'forest', 'corpse', 'ilo', 'punch', 'dodge', 'block', 'aim', 'soul', 'attempt', 'study', 'notes', 'spar', 'guild', 'matter'],
+      hand: ['ilo', 'study', 'notes', 'guild', 'punch', 'soul', 'attempt', 'stroke', 'forest', 'corpse', 'wood', 'camp', 'dodge', 'block', 'aim', 'spar', 'map', 'dig', 'matter']
     };
     var GOD = { spar: ['You let a monk hit you, on purpose, to learn something. I picked well.'], forest: ['That one was mine, you know. I carved it. No, no, well played.'], camp: ['Look at that. A light, down in the dark, that was not there before. That is the whole game, really.'], corpse: ['Now you know what is inside. Try not to think about what is inside you.'] };
     function path() { return window.ELY_SAGA ? window.ELY_SAGA.path() : null; }

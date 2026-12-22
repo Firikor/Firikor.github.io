@@ -431,7 +431,7 @@
   // a trader, if one has set up shop, may want to know what the ground gives
   if (root.ELY_TRADE && typeof root.ELY_TRADE.register === 'function') { try { root.ELY_TRADE.register('find', FINDS); } catch (e) { /* theirs */ } }
 
-  root.ELY_DIG = { CELL: CELL, STEP: STEP, MAX_STEPS: MAX_STEPS, SIDE0: SIDE0, SIDE_GROW: SIDE_GROW, OVER: OVER, P0: P0, REFILL_MS: REFILL_MS, DAY_CAP: DAY_CAP, RARE_CAP: RARE_CAP, BULK: BULK, STASH_KG: STASH_KG,
+  root.ELY_DIG = { layers: layers, CELL: CELL, STEP: STEP, MAX_STEPS: MAX_STEPS, SIDE0: SIDE0, SIDE_GROW: SIDE_GROW, OVER: OVER, P0: P0, REFILL_MS: REFILL_MS, DAY_CAP: DAY_CAP, RARE_CAP: RARE_CAP, BULK: BULK, STASH_KG: STASH_KG,
     SOILS: SOILS, PROFILE: PROFILE, TOOLS: TOOLS, FINDS: FINDS, RELICS: RELICS, MAT_KG: MAT_KG,
     cellOf: cellOf, ground: ground, soilAt: soilAt, sideAt: sideAt, plan: plan, bestTool: bestTool, soulHelp: soulHelp, power: power, hash: hash,
     load: load, capacity: capacity, encumbrance: encumbrance, speedFactor: speedFactor, value: value, inventory: inventory, toolsOf: toolsOf, matKg: matKg, matName: matName, pits: pits };

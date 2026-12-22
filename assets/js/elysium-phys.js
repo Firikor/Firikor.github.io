@@ -23,10 +23,14 @@
     distance: { label: 'distance to the target', unit: 'm', min: 0, max: 1e7 }
   };
 
+  /* v14: matter has its own numbers (elysium-matter.js). r.on: what in the world the cast acts on, instead of them. r.of: what a thrown thing is made of. */
+  function MATTER() { return root.ELY_MATTER; }
+  function cOf(r) { var m = r.on && MATTER() && MATTER().MAT[MATTER().idOf(r.on)]; return m ? m.c : 3500; }
+  var ON = /^(ground|stone|water|wood|grass|peat|clay|sand)$/, OF = /^(water|loam|clay|sand|peat)$/, ACTS = /^(heat|cool|current|light|press|launch)$/;
   /* what a soul can do. Each mechanism names its formula; E is the energy the spell needs. */
   var M = {
-    heat: { name: 'Heat matter', schools: ['Thermal'], fields: ['mass', 'dT'], law: 'E = m · c · ΔT', E: function (r) { return r.mass * 3500 * r.dT; } },
-    cool: { name: 'Pull heat out of matter', schools: ['Thermal'], fields: ['mass', 'dT'], law: 'E = m · c · ΔT', E: function (r) { return r.mass * 3500 * r.dT; } },
+    heat: { name: 'Heat matter', schools: ['Thermal'], fields: ['mass', 'dT'], law: 'E = m · c · ΔT', E: function (r) { return r.mass * cOf(r) * r.dT; } },
+    cool: { name: 'Pull heat out of matter', schools: ['Thermal'], fields: ['mass', 'dT'], law: 'E = m · c · ΔT', E: function (r) { return r.mass * cOf(r) * r.dT; } },
     launch: { name: 'Throw matter', schools: ['Kinetic'], fields: ['mass', 'speed'], law: 'E = (γ − 1) · m · c²', phys: 1,
       E: function (r) { var b = r.speed / C; if (b < 1e-4) return 0.5 * r.mass * r.speed * r.speed; return (1 / Math.sqrt(1 - b * b) - 1) * r.mass * C * C; } },
     press: { name: 'Crush or press', schools: ['Kinetic'], fields: ['force', 'travel'], law: 'E = F · d', phys: 1, E: function (r) { return r.force * r.travel; } },
@@ -154,12 +158,12 @@
   /* reading a description: keywords pick the mechanism, numbers with units fill it in */
   var MECH_WORDS = [
     ['annihilate', /antimatter|annihil|positron|erase/], ['toxin', /poison|venom|toxin|toxic|nerve/], ['react', /acid|corrod|rust|dissolv|melt (their|its) armou?r|reaction|explo/],
-    ['cool', /ice|frost|freez|cold|chill|snow|absolute zero/], ['heat', /fire|flame|heat|burn|ember|blaze|lava|magma|plasma|scald|steam/],
+    ['cool', /ice|frost|freez|cold|chill|snow|absolute zero/], ['heat', /ignite|\bmelt\b|kindle|alight|\bboil|fire|flame|heat|burn|ember|blaze|lava|magma|plasma|scald|steam/],
     ['current', /lightning|electric|shock|spark|thunder|current|volt/], ['light', /light|laser|beam of light|flash|blind|glare|sun|invisib|unseen|vanish/],
     ['heal', /heal|mend|regrow|restor|close (my|the) wound/], ['regen', /regenerat|over time|slowly (heal|mend)/],
     ['drain', /drain|siphon|steal (their )?mana|leech/], ['disrupt', /disrupt|silence|daze|stun|scramble|confus|mind/],
-    ['ward', /shield|ward|barrier|protect|brace/], ['haste', /speed (me|myself) up|haste|quicken|make me (fast|quick)/],
-    ['press', /crush|press|squeeze|grip|slam|stomp|clamp|punch|kick|push|shove|strike/], ['launch', /throw|hurl|launch|shoot|fling|rock|stone|bullet|spear|arrow|blade|dart/],
+    ['ward', /shield|\bwards?\b|barrier|protect|brace/], ['haste', /speed (me|myself) up|haste|quicken|make me (fast|quick)/],
+    ['press', /\bcrack|\bbreak\b|\bsplit\b|shatter|collapse|dig (up|out)|loosen|crush|press|squeeze|grip|slam|stomp|clamp|punch|kick|push|shove|strike/], ['launch', /splash|pour|\broll\b|throw|hurl|launch|shoot|fling|rock|stone|bullet|spear|arrow|blade|dart/],
     ['pact', /pact|demon|blood price|my (own )?(life|blood)/]
   ];
   var U = [
@@ -214,6 +218,11 @@
     if (/touch|grip|palm|hand|fist/.test(t)) { r.shape = 'touch'; if (!M[mech].self) r.distance = 1; }
     else if (/wave|field|area|around me|everywhere|storm/.test(t)) r.shape = 'wave';
     var org = BODY() && !M[mech].self ? BODY().organIn(t) : null; if (org) r.organ = org;
+    if (MATTER() && !M[mech].self) {
+      var w = MATTER().read(t, mech); if (w.on) { r.on = w.on; if (w.brk) r.brk = 1; if (mech === 'launch') { var Ed = 0.5 * r.mass * r.speed * r.speed; if (got.mass == null) { r.mass = 200; if (got.speed == null) r.speed = Math.sqrt(2 * Math.max(Ed, 4000) / 200); } } if (mech === 'heat' && got.mass == null && /wood|grass/.test(w.on)) { var Eh = r.mass * 3500 * r.dT; if (!tp) r.dT = 400; r.mass = Eh / (cOf(r) * r.dT); if (r.mass < 0.02) r.mass = 0.02; } }
+      if (w.on && energy == null && !Object.keys(got).some(function (k) { return k !== 'distance' && k !== 'pct'; }) && !tp) { var en = M[mech].E(r, 1), want = Math.min(1e6, budget(c, M[mech].schools[0]) * (mine.indexOf(M[mech].schools[0]) < 0 ? 0.2 : 0.4)); if (en > 0 && en < want) { if (mech === 'heat') r.mass *= want / en; else scale(r, mech, want / en); } }
+      if (w.of) { r.of = w.of; if (got.mass == null) { var Ew = 0.5 * r.mass * r.speed * r.speed; if (got.speed == null) r.speed = 10; r.mass = 2 * Math.max(Ew, 1000) / (r.speed * r.speed); } else if (got.speed == null) r.speed = 8; }
+    }
     if (energy != null) { var e0 = M[mech].E(r, budget(c, M[mech].schools[0])); if (e0 > 0) scale(r, mech, energy / e0); }
     return tidy(r);
   }
@@ -262,6 +271,7 @@
     if (m) m.fields.forEach(function (k) { r[k] = recipe[k]; });
     if (m && !m.self && BODY() && BODY().ORGAN_NEED[recipe.organ] != null) r.organ = recipe.organ;
     if (!m) return { ok: false, why: ['Pick what your soul does.'], facts: facts };
+    if (MATTER() && ACTS.test(r.mech)) { if (ON.test(recipe.on || '')) { r.on = recipe.on; if (recipe.brk && r.on === 'stone') r.brk = 1; delete r.organ; } else if (r.mech === 'launch' && OF.test(recipe.of || '')) r.of = recipe.of; }
     // v7: any soul can do anything physics allows; outside its leaning it converts half as much per cast
     var mine = sys() ? sys().schoolsOf(c) : [], school = m.schools.filter(function (s) { return mine.indexOf(s) >= 0; })[0] || m.schools[0], off = !isOwner(c) && mine.indexOf(school) < 0;
     var tl = lawsOfText(text); if (tl) why.push(tl);
@@ -293,11 +303,18 @@
     if (!gr.ok) why.push('This is past your understanding: it takes ' + BODY().FIELDS[gr.f].name + ' ' + gr.need + ' to attempt, and you have ' + Math.floor(gr.S) + '. Read in the Library, or practise simpler casts of the same kind.');
     if (gr.D > 0 && BODY()) facts.push('Difficulty ' + Math.round(gr.D) + ' against your study of ' + BODY().FIELDS[gr.f].name.toLowerCase() + ' ' + Math.floor(gr.S) + (gr.eff < 0.995 ? ': it is ragged, and only ' + Math.round(gr.eff * 100) + '% of it holds together.' : ': you understand this well.'));
     if (r.mech === 'launch' && r.speed * r.speed / 2 > sh.D) why.push('Your density is ' + fmtJ(sh.D) + ' a kilogram: you cannot load a stone past ' + Math.round(Math.sqrt(2 * sh.D)) + ' m/s yet.');
+    if (r.on || r.of) { // v14: the world does what it does, but you can only ask of it what you know is there
+      var MT = MATTER(), ids = r.on === 'ground' ? ['loam', 'sand', 'clay', 'peat', 'stone'] : [r.on || r.of], id = ids.reduce(function (a, b) { return MT.know(c, b) >= MT.know(c, a) ? b : a; }), kn = MT.know(c, id), nm = MT.MAT[id].name.toLowerCase(), nk = Math.min(MT.MAT[id].need, r.on === 'ground' ? 4 : 99);
+      if (kn < nk) why.push('You do not know ' + (r.on === 'ground' ? 'the ground' : nm) + ' well enough to ask anything of it: it takes ' + nk + ', and you have ' + Math.floor(kn) + '. Look closely at some (U), or read in the Library.');
+      if (r.on) { facts.push('It acts on the ' + (r.on === 'ground' ? 'ground under them' : r.on === 'stone' ? 'nearest loose rock' : r.on + ' nearest them') + ', not on them. What follows is up to the world.'); var ek = MT.eff(c, id, E); if (r.on !== 'ground') facts.push('You know ' + nm + ' to ' + Math.floor(kn) + ': ' + Math.round(ek * 100) + '% of this goes where you mean it to.');
+        if (r.mech === 'heat' || r.mech === 'cool') { var hm = MT.holdOf(c, id), mm = Math.max(hm, r.mass); if (hm > r.mass * 1.02) facts.push('The least of it you can hold is ' + fmtKg(hm) + ', so it spreads through that instead of ' + fmtKg(r.mass) + '. Knowing it better, or more precision, narrows it.'); if (r.mech === 'heat' && MT.MAT[id].ign && kn >= 3) { var lj = MT.MAT[id].c * (MT.MAT[id].ign - 290) + 0.06 * 2.6e6; facts.push(E * ek / mm >= lj ? 'Dry, that is enough to set it alight. The rest it will do itself.' : 'That will warm it, not light it: dry, it takes ' + fmtJ(lj * mm) + ' to light ' + fmtKg(mm) + '.'); } } }
+      else facts.push('It is made of ' + nm + ', and it has to come from somewhere near you.');
+    }
     // getting the energy to them
     var eff = m.self ? 1 : r.shape === 'touch' ? 1 : r.shape === 'wave' ? 0.6 / (1 + Math.pow(r.distance / 5, 2)) : 0.9 * Math.exp(-r.distance / 40);
     var del = E * eff * sh.hit * sh.kept * gr.eff;
-    if (!m.self && r.mech !== 'pact') facts.push('Arrives with ' + fmtJ(del) + ' after ' + (r.shape === 'touch' ? 'touch' : Math.round(r.distance * 10) / 10 + ' m as a ' + r.shape) + '.');
-    if (sh.m != null && isFinite(sh.D)) {
+    if (!m.self && !r.on && r.mech !== 'pact') facts.push('Arrives with ' + fmtJ(del) + ' after ' + (r.shape === 'touch' ? 'touch' : Math.round(r.distance * 10) / 10 + ' m as a ' + r.shape) + '.');
+    if (!r.on && sh.m != null && isFinite(sh.D)) {
       if (CONC[r.mech] && r.mass < sh.grip) facts.push('Precision: the least you can grip is ' + fmtKg(sh.grip) + ', so it spreads through that instead of ' + fmtKg(r.mass) + '.');
       if (sh.kept < 0.995) facts.push('Density: you can hold ' + fmtJ(sh.D) + ' a kilogram; the other ' + Math.round((1 - sh.kept) * 100) + '% leaks away.');
       if (sh.dT != null && sh.dT < r.dT * 0.995) facts.push('What they really feel: ' + sig(sh.dT) + ' °C ' + (r.mech === 'heat' ? 'hotter' : 'colder') + ', not ' + sig(r.dT) + '.');
@@ -308,6 +325,7 @@
     var ratio = r.mech === 'pact' ? r.soul / 10 : (isFinite(B) ? del / B : 1), cap = cxCap(c, school), pcap = isOwner(c) ? 99999 : PCAP[cap - 1];
     var raw = Math.round(6 + 54 * Math.sqrt(clamp(ratio, 0, 4)));
     var p = m.self && r.mech !== 'heal' && r.mech !== 'regen' ? 0 : Math.round(Math.min(raw, pcap) * sh.f);
+    if (r.on) p = 0; // nothing touches them but what the world does
     var maxMp = sys() ? sys().stats(c).mp : 100;
     var mp = r.mech === 'pact' ? 0 : isFinite(B) ? Math.max(1, Math.round(maxMp * (0.04 + 0.45 * E / B))) : 0;
     if (raw > pcap && p) facts.push('Your ' + school + ' mastery holds the power at ' + pcap + '; more energy is wasted until you master it further.');
@@ -327,6 +345,7 @@
       case 'haste': fx.push('haste'); break;
       case 'regen': fx.push('regen'); break;
     }
+    if (r.on) fx = [];
     if (c && c.species === 'Giant' && m.self && school === 'Kinetic' && mp > 1) { mp = Math.max(1, Math.ceil(mp / 2)); facts.push('A giant’s soul is always holding its body up, so enhancing that body costs it half the mana.'); }
     var W = rate(c, school), gather = r.mech === 'pact' || !isFinite(W) ? 0 : E / W;
     if (gather > 8) return { ok: false, why: ['Your soul converts ' + fmtW(W) + '; gathering ' + fmtJ(E) + ' would take ' + gather.toFixed(1) + ' s. Practice makes it faster.'], facts: facts, recipe: r, E: E, budget: B, school: school };

@@ -143,7 +143,7 @@
     var E = 0.5 * m * (v + u) * (v + u) + 0.5 * 0.08 * (M || 70) * u * u;
     return Math.max(1, Math.min(4, E / E0));
   };
-  function checkFight(c, e, casts, dur, pet) {
+  function checkFight(c, e, casts, dur, pet, wd) {
     var sks = SYS.skills(c), byId = {}; sks.forEach(function (s) { byId[s.id] = s; });
     var st = SYS.stats(c), owner = isOwner(c), foe = e.foe, foeHp = foe.st ? foe.st.hp : SYS.stats(foe).hp;
     var gcd = SYS.RT.gcdMs(st.agi), mp = st.mp, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city', blows = {}, BD = root.ELY_BODY, aimed = 0, slack = 0;
@@ -168,14 +168,16 @@
       if (!owner && mp + 0.5 < cost * 0.95) fail('You did not have the mana for that.');
       mp -= cost;
       last = t; used[s.id] = (used[s.id] || 0) + 1; if (s.school) schoolUse[s.school] = (schoolUse[s.school] || 0) + 1;
-      if (!s.self && !s.heal && s.kind !== 'sense') { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }) * root.ELY_RUSH(s, clamp(+x.u || 0, 0, 12), 70);
+      if (!s.self && !s.heal && s.kind !== 'sense' && !(s.recipe && s.recipe.on)) { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }) * root.ELY_RUSH(s, clamp(+x.u || 0, 0, 12), 70);
         if (BD) { var aimId = x.a != null ? String(x.a) : null, am = BD.aim(c, foe, aimId, s); if (am.part) aimed++; slack = Math.max(slack, h * (am.mult - am.miss) * 0.5); h *= am.chance * am.mult + (1 - am.chance) * am.miss; } // v11: weak points, on average
         if (s.recipe) h *= clamp(x.g == null ? 0.85 : +x.g || 0.7, 0.6, 1.25); // how cleanly the cast was let go
         dmg += h; best = Math.max(best, h); if ((s.fx || []).some(function (f) { return f === 'burn' || f === 'poison'; })) dmg += foeHp * 0.1; }
     });
     var k = SYS.kit(c);
     if (pet && k.tamed.length && k.petOn) { var pp = SYS.petOf(c, k.tamed[Math.min(k.pet || 0, k.tamed.length - 1)]); if (pp) dmg += Math.floor(dur / 2000) * SYS.expectedHit(c, { p: pp.p, phys: 1, school: pp.school, fx: [] }, foe, { terrain: terrain }); }
-    return { dmg: dmg + slack, best: best, aimed: aimed, used: used, schoolUse: schoolUse, foeHp: foeHp, blows: blows };
+    // v14: what the world did to them: the same casts run through the same matter (elysium-matter.js)
+    var ws = { d: 0, mats: {} }; if (root.ELY_MATTER && wd) try { sks.forEach(function (s) { if (s.tech) byId[s.tech] = byId[s.tech] || s; }); ws = root.ELY_MATTER.judge(c, foe, wd, byId, used, dur, st, SYS.RT.mpRegen(st.mp)); dmg += ws.d * 1.1; best = Math.max(best, ws.d); } catch (err) { ws = { d: 0, mats: {} }; }
+    return { world: ws.d, mats: ws.mats, dmg: dmg + slack, best: best, aimed: aimed, used: used, schoolUse: schoolUse, foeHp: foeHp, blows: blows };
   }
   /* beasts leave something for the smithy */
   function dropFrom(c, mon, rnd, r) {
@@ -211,7 +213,7 @@
   function recipeKey(r) {
     if (!r || !PHYS.MECH[r.mech]) return '';
     var self = PHYS.MECH[r.mech].self, f = PHYS.MECH[r.mech].fields.concat(self ? [] : ['distance']), o = [r.mech, self ? '' : PHYS.SHAPES.indexOf(r.shape) >= 0 ? r.shape : 'bolt'];
-    f.forEach(function (x) { o.push(x + '=' + (+r[x]).toPrecision(3)); }); if (r.organ) o.push(r.organ);
+    f.forEach(function (x) { o.push(x + '=' + (+r[x]).toPrecision(3)); }); if (r.organ) o.push(r.organ); if (r.on) o.push('on ' + r.on + (r.brk ? '!' : '')); if (r.of) o.push('of ' + r.of);
     return o.join('|');
   }
   function boundAs(c, recipe) { var key = recipeKey(recipe), k = SYS.kit(c); for (var i = 0; i < k.forged.length; i++) if (key && recipeKey(k.forged[i].recipe) === key) return k.forged[i].name; return null; }
@@ -418,10 +420,11 @@
         if (now - e.at > ENC_MS) { k.enc = null; res = { result: 'flee', stale: true }; break; }
         var result = ['win', 'lose', 'flee', 'tamed'].indexOf(a.result) >= 0 ? a.result : 'flee';
         var casts = Array.isArray(a.casts) ? a.casts.slice(0, 800) : [], dur = clamp(+a.dur || 0, 0, now - e.at + 3000);
-        var chk = checkFight(c, e, casts, dur, !!a.pet);
+        var chk = checkFight(c, e, casts, dur, !!a.pet, a.world);
         if ((result === 'win' || result === 'tamed') && !owner && chk.dmg < chk.foeHp * (e.kind === 'spar' ? 0.45 : 0.8)) fail('That fight does not add up: your casts could not have done ' + Math.round(chk.foeHp) + ' damage.');
         k.enc = null;
         if (!owner) wearFrom(c, chk.blows);
+        if (root.ELY_BODY && !owner) Object.keys(chk.mats || {}).forEach(function (id) { root.ELY_BODY.learn(c, 'm', id, Math.min(4, 1.5 * chk.mats[id])); }); // using it teaches you what books cannot
         if (root.ELY_BODY) root.ELY_BODY.practise(c, chk.used, e.foe, chk.aimed, result === 'win' && e.kind === 'hunt');
         var out2 = { result: result, A: { used: chk.used, schoolUse: chk.schoolUse, prof: k.prof } }, r3 = { xp: 0 };
         if (result === 'tamed') { k.prof.tame = (k.prof.tame || 0) + 1; if (e.foe.monster === 'boss' || rnd() > 0.3 + k.prof.tame * 0.02 + 0.15) { out2.result = result = 'win'; res.tameFailed = true; } }

@@ -52,7 +52,7 @@
     return clamp(Math.max(own, carry), 0, MAX);
   }
   function bestAnatomy(c) { return Object.keys(FAMS).reduce(function (m, f) { return Math.max(m, anatomy(c, f)); }, 0); }
-  function store(c) { c.kit = c.kit || {}; var s = c.kit.study = c.kit.study || {}; s.f = s.f || {}; s.b = s.b || {}; s.corpse = s.corpse || {}; s.s = s.s || {}; return s; }
+  function store(c) { c.kit = c.kit || {}; var s = c.kit.study = c.kit.study || {}; s.f = s.f || {}; s.b = s.b || {}; s.corpse = s.corpse || {}; s.s = s.s || {}; s.m = s.m || {}; return s; }
   function learn(c, kind, id, amount, cap) { // each step is harder than the last
     if (isOwner(c)) return 0; var t = store(c)[kind], x = +t[id] || 0; if (cap != null && x >= cap) return 0;
     t[id] = Math.round(Math.min(cap != null ? cap : MAX, x + amount / (1 + x / 25)) * 100) / 100; return Math.round((t[id] - x) * 100) / 100;
@@ -120,8 +120,15 @@
       if (!(s.corpse[id] > 0)) tl.fail('You have learnt what this one can teach.');
       s.corpse[id]--; var g = learn(c, 'b', id, 8); return { what: 'corpse', id: id, gain: g, now: s.b[id], known: PARTS[id].filter(function (p) { return p.need <= s.b[id] && p.need > s.b[id] - g; }).map(function (p) { return p.name; }) };
     }
+    var MT = root.ELY_MATTER;
+    if (a.what === 'matter') { // look closely at something that is really there; the next look has to be somewhere else
+      if (!MT || !MT.MAT[id]) tl.fail('There is nothing to learn from that.'); var x = +a.x, z = +a.z; if (!isFinite(x + z) || Math.abs(x) > 850 || Math.abs(z) > 850) tl.fail('There is nothing there.');
+      var last = (s.mAt = s.mAt || {})[id]; if (last && Math.hypot(last[0] - x, last[1] - z) < 5) tl.fail('You have seen what this one has to show. Find some more of it, a little way off.');
+      var wd = MT.World(), there = id === 'stone' && wd.rocksNear(x, z, 4).length || MT.soilAt(x, z) === id || wd.nearest(id, x, z, 3); if (!there && !((k.camp || {}).x != null && id === 'wood')) tl.fail('It is not there any more.');
+      s.mAt[id] = [Math.round(x), Math.round(z)]; var g3 = learn(c, 'm', id, 4, 40); return { what: 'matter', id: id, gain: g3, now: s.m[id] || 0 };
+    }
     if (a.what === 'book') {
-      var kind = FIELDS[id] ? 'f' : id === 'humanoid' ? 'b' : null; if (!kind) tl.fail('The Library has no such book.');
+      var kind = FIELDS[id] ? 'f' : MT && MT.MAT[id] ? 'm' : id === 'humanoid' ? 'b' : null; if (!kind) tl.fail('The Library has no such book.');
       if (s.bookAt > tl.now) tl.fail('Let it settle first: ' + Math.ceil((s.bookAt - tl.now) / 1000) + ' s.');
       if ((+s[kind][id] || 0) >= BOOK_CAP) tl.fail('You have read all the Library has on this. The rest is practice.');
       s.bookAt = tl.now + 40e3; var g2 = learn(c, kind, id, 5, BOOK_CAP); return { what: 'book', id: id, gain: g2, now: s[kind][id] };

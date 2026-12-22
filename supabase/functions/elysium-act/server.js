@@ -20,6 +20,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ba0d212896f15b2348
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ba0d212896f15b2348da5fcd722ea018b375f058/assets/js/elysium-tech.js"; // techniques (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ba0d212896f15b2348da5fcd722ea018b375f058/assets/js/elysium-trade.js"; // Pell the trader (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ba0d212896f15b2348da5fcd722ea018b375f058/assets/js/elysium-dig.js"; // digging and the pack (v5): load before elysium-act.js
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ba0d212896f15b2348da5fcd722ea018b375f058/assets/js/elysium-matter.js"; // what the world is made of (v14)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ba0d212896f15b2348da5fcd722ea018b375f058/assets/js/elysium-party.js"; // parties and the Rootwarden (v6): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ba0d212896f15b2348da5fcd722ea018b375f058/assets/js/elysium-moves.js"; // moves of your own design (v6): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ba0d212896f15b2348da5fcd722ea018b375f058/assets/js/elysium-camp.js"; // camping, cold and food (v6): load after elysium-dig.js, before elysium-act.js
