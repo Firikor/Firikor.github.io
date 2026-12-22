@@ -141,6 +141,20 @@
   function evolve(f, lv) { var t = (f.evo || []).length; if (t >= 3) return { tier: 3, full: 1 }; return { tier: t, next: TIERS[t + 1], at: EVO_AT[t], self: EVO_SELF[t], sp: lv >= EVO_SELF[t] ? 0 : EVO_SP[t], can: lv >= EVO_AT[t], lv: lv }; }
   function evolved(s) { (s.evo || []).slice(0, 3).forEach(function (e) { var x = EVOS[e]; if (!x) return; if (x.p && s.p) s.p = Math.round(s.p * x.p); if (x.mp) s.mp = Math.max(1, Math.round(s.mp * x.mp)); if (x.castMs) s.castMs = Math.max(300, Math.round(s.castMs * x.castMs)); }); return s; }
   function earned(k) { return (k.forged || []).reduce(function (n, f, i) { return n + Math.floor((((k.sk || {})['f:' + i] || {}).lv || 1) / 5); }, 0); }
+  /* ───── the book of skills ───── every skill anyone makes is written down once, by its kind: what it is, what it was called, the words that
+     made it. Say one of those words, or its name, and the work of shaping it is already done; it is only fitted to your own soul. */
+  function hash(t) { var a = 5381, b = 52711; for (var i = 0; i < t.length; i++) { a = Math.imul(a, 33) ^ t.charCodeAt(i); b = Math.imul(b, 31) + t.charCodeAt(i); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); }
+  function bookKey(r) { return 'skill:' + hash(kind(r)); }
+  function words(t) { return String(t || '').toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' .-]+/g, ' ').replace(/\s+/g, ' ').replace(/^i (will |would |cast |use )?/, '').trim().slice(0, 140); }
+  function entry(old, c, s) { // the page for this kind, with this making added to it
+    var e = old && old.kind === kind(s.recipe) ? old : { kind: kind(s.recipe), name: String(s.name || 'Unnamed').slice(0, 40), by: String(c.alias || ''), at: Date.now(), made: [], words: [], recipe: s.recipe, share: partsOf(s.recipe).map(function (r) { return Math.round(clamp(frac(c, r), 0, 1) * 1000) / 1000; }) };
+    if (e.made.indexOf(c.alias) < 0) { e.n = (e.n || 0) + 1; e.made = e.made.concat([c.alias]).slice(-40); } [words(s.name), words(s.text)].forEach(function (w) { if (w.length > 2 && e.words.indexOf(w) < 0) e.words = e.words.concat([w]).slice(-12); }); return e;
+  }
+  function fit(c, e) { // the same skill at the strength your soul has
+    var r = JSON.parse(JSON.stringify(e.recipe)), sum = (e.share || []).reduce(function (a, b) { return a + b; }, 0), k = sum > 0.94 ? 0.94 / sum : 1; partsOf(r).forEach(function (p, i) { var f = frac(c, p), w = (e.share || [])[i]; if (f > 0 && w > 0 && p.mech !== 'pact') P.scale(p, p.mech, w * k / f); for (var q in p) if (typeof p[q] === 'number') p[q] = Number(p[q].toPrecision(3)); }); return r;
+  }
+  function find(book, text) { var w = words(text), hit = null; if (w.length < 3) return null; (book || []).forEach(function (e) { if (e && e.recipe && Array.isArray(e.words) && e.words.indexOf(w) >= 0 && (!hit || (e.n || 0) > (hit.n || 0))) hit = e; }); return hit; }
+  function inBook(book, r) { var k = kind(r); return (book || []).filter(function (e) { return e && e.kind === k; })[0] || null; }
   var EXT = root.ELY_ACT_EXT = root.ELY_ACT_EXT || {}, COOL = root.ELY_ACT_COOL = root.ELY_ACT_COOL || {}; COOL.wove = 2; COOL.evolve = 1;
   EXT.wove = function (c, k, a, x, tl) { // practice outside a fight: no more of it than there was time for
     if (tl.owner) return {}; var L = Array.isArray(a.list) ? a.list.slice(0, 6) : [], room = clamp((tl.now - (k.woveAt || tl.now - 6e4)) / 2500, 0, 40), out = []; k.woveAt = tl.now;
@@ -151,5 +165,5 @@
     var cost = tl.owner ? 0 : e.sp, S = root.ELY_SYS; if (cost > 0 && cost > S.sp(c).free) tl.fail('That takes ' + cost + ' SP now. At level ' + e.self + ' it will evolve for nothing.'); f.evo = (f.evo || []).concat([a.to]); f.sp = (+f.sp || 0) + cost; return { name: f.name, tier: TIERS[f.evo.length], to: a.to, cost: cost };
   };
   P.check = check; P.parse = parse;
-  root.ELY_WEAVE = { kind: kind, need: need, done: done, practised: practised, evolve: evolve, evolved: evolved, earned: earned, EVOS: EVOS, TIERS: TIERS, read: read, parts: partsOf, shape: shapeOf, plain: plain, tell: tell, sp: sp, frac: frac, FORMS: FORMS, FROM: FROM, PATH: PATH, DIR: DIR, LEAP: LEAP, COLS: COLS, STUFF: STUFF, MAXP: MAXP, MAXN: MAXN };
+  root.ELY_WEAVE = { bookKey: bookKey, entry: entry, fit: fit, find: find, inBook: inBook, words: words, kind: kind, need: need, done: done, practised: practised, evolve: evolve, evolved: evolved, earned: earned, EVOS: EVOS, TIERS: TIERS, read: read, parts: partsOf, shape: shapeOf, plain: plain, tell: tell, sp: sp, frac: frac, FORMS: FORMS, FROM: FROM, PATH: PATH, DIR: DIR, LEAP: LEAP, COLS: COLS, STUFF: STUFF, MAXP: MAXP, MAXN: MAXN };
 })(typeof window !== 'undefined' ? window : globalThis);

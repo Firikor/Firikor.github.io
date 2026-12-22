@@ -25,7 +25,7 @@
 
   /* ───────────── calls to the realm, from inside the world ───────────── */
   async function call(action, args, quiet) {
-    try { var r = await X.realm().act(me(), action, args || {}); X.setMe(r.me); if (W) W.setMe(X.me()); return r.res || {}; }
+    try { var r = await X.realm().act(me(), action, args || {}); X.setMe(r.me); if (W) W.setMe(X.me()); if (r.res && r.res.page) addPage(r.res.page); return r.res || {}; }
     catch (e) { if (!quiet) toast(e.message, 'bad'); return null; }
   }
 
@@ -514,6 +514,10 @@
      (from your soul's store), the time it takes to gather (your conversion rate) and how far you can steer it (control). */
   var weaveText = '', weaveR = null, weaveMeta = null, weaveEdit = -1, weaveOpen = false;
   var FIELD_UNIT = { mass: 'kg', dT: 'K', speed: 'm/s', force: 'N', travel: 'm', power: 'W', duration: 's', share: '%', soul: '%', absorb: 'J', distance: 'm' };
+  /* the book of skills: what anyone has made, so that no one has to work the same thing out twice */
+  var book = [], bookAt = 0;
+  async function openBook() { if (Date.now() - bookAt < 60000 || !X.realm().book) return; bookAt = Date.now(); try { book = await X.realm().book(); } catch (e) {} }
+  function addPage(p) { if (p && p.kind) book = book.filter(function (e) { return e.kind !== p.kind; }).concat([p]); }
   /* practice: what you weave by hand is counted, and what you have done often enough is yours */
   var wovenAt = {}, wovenOut = {}, keeping = false;
   function wove(o) { var WV = window.ELY_WEAVE; if (!WV || isOwner() || !o.recipe) return; var id = WV.kind(o.recipe); wovenAt[id] = o; if (o.fight) return; (wovenOut[id] = wovenOut[id] || { recipe: o.recipe, n: 0 }).n++; }
@@ -528,13 +532,14 @@
   }, 9000);
   function spellBar() {
     if (!W) return; var WV = window.ELY_WEAVE;
-    W.pause(true); H.spell.hidden = false; H.spell.innerHTML = '';
+    W.pause(true); H.spell.hidden = false; H.spell.innerHTML = ''; openBook().then(function () { if (!H.spell.hidden && !weaveText.trim() && !weaveR) draw(); });
     var ta = h('textarea', { class: 's-text', rows: 2, placeholder: 'Say what happens. “I leap back and send three spears of ice from the sky, then the ground erupts under it.”' });
     ta.value = weaveText;
     var read = h('div', { class: 'w-read' }), res = h('div', { class: 'w-res' }), btns = h('div', { class: 's-btns' }), ck = null, tm = 0;
-    function reread() { weaveText = ta.value; weaveMeta = weaveText.trim() ? WV.read(me(), weaveText) : null; weaveR = weaveMeta && weaveMeta.recipe; draw(); }
+    function reread() { weaveText = ta.value; weaveMeta = weaveText.trim() ? WV.read(me(), weaveText) : null; var hit = weaveMeta && WV.find(book, weaveText); if (hit && weaveMeta.none) take(hit); else if (hit && WV.kind(weaveMeta.recipe) !== hit.kind) weaveMeta.other = hit; weaveR = weaveMeta && weaveMeta.recipe; draw(); }
     ta.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(reread, 250); });
     ta.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); clearTimeout(tm); if (weaveText !== ta.value) reread(); if (ck && ck.ok && !blocked()) castIt(); } if (e.key === 'Escape') closeSpell(); });
+    function take(e) { weaveMeta = { recipe: WV.fit(me(), e), cannot: [], idle: [], none: false }; weaveR = weaveMeta.recipe; }
     function blocked() { return !!(weaveMeta && (weaveMeta.cannot.length || weaveMeta.none)); }
     function parts() { return WV.parts(weaveR); }
     function setParts(L) { if (!L.length) { weaveR = null; } else { L = L.map(function (p) { p = Object.assign({}, p); delete p.then; return p; }); weaveR = L[0]; if (L.length > 1) weaveR.then = L.slice(1); } if (weaveMeta) { weaveMeta.recipe = weaveR; weaveMeta.none = !weaveR; } draw(); }
@@ -561,7 +566,10 @@
       if (!weaveR) { read.append(h('p', { class: 's-why' }, weaveMeta && weaveMeta.cannot.length ? 'There is nothing else in it to cast.' : 'I cannot tell what your soul does here. Name something physical: fire, cold, stone, lightning, light, acid, or a push, a pull, a leap.')); if (weaveMeta && weaveMeta.idle.length) idle(); shatter(); return; }
       var L = parts(); if (L[0].then !== undefined) L = [L[0]].concat(L[0].then); L.forEach(function (p, i) { read.append(card(p, i, L)); });
       read.append(h('div', { class: 'w-more' }, h('button', { class: 'linkish', onclick: function () { weaveOpen = !weaveOpen; draw(); } }, weaveOpen ? 'hide the details' : 'shape it by hand'), L.length < WV.MAXP ? h('button', { class: 'linkish', onclick: function () { weaveOpen = true; setParts(parts().concat([Object.assign(MK('heat'), { wait: 0.45 })])); } }, 'add another part') : null));
-      if (weaveMeta && weaveMeta.idle.length) idle(); result();
+      if (weaveMeta && weaveMeta.idle.length) idle(); var pg = WV.inBook(book, weaveR), ot = weaveMeta && weaveMeta.other;
+      if (pg) read.append(h('p', { class: 'w-idle' }, 'In the book as “' + pg.name + '”, first made by ' + pg.by + (pg.n > 1 ? ', and by ' + (pg.n - 1) + ' since' : '') + '.'));
+      if (ot) read.append(h('p', { class: 'w-idle' }, 'In the book, “' + ot.name + '” by ' + ot.by + ' was made with these words, and does something else. ', h('button', { class: 'linkish', onclick: function () { take(ot); draw(); } }, 'use theirs')));
+      result();
     }
     function idle() { read.append(h('p', { class: 'w-idle' }, 'These words change nothing: ', weaveMeta.idle.slice(0, 8).map(function (w) { return h('s', null, w); }))); }
     function result() {
@@ -583,7 +591,8 @@
     function shatter() { btns.append(brk()); }
     function shatterNow() { var st = SYS.stats(me()); closeSpell(); if (window.ELY_SAGA) window.ELY_SAGA.did('attempt'); W.fizzle(Math.round(st.mp * 0.3), Math.round(st.hp * 0.08), 'It comes apart in your hands: ' + (weaveMeta && weaveMeta.cannot[0] ? weaveMeta.cannot[0].why : ck && ck.why && ck.why[0] || 'there was nothing in it your soul could do.')); }
     function shelf() { // what you have made, to look at again or change
-      var f = SYS.kit(me()).forged || []; if (!f.length) return; read.append(h('div', { class: 'w-shelf' }, h('small', null, 'your skills'), f.map(function (s, i) { return h('button', { class: 'chip', onclick: function () { weaveEdit = i; weaveText = s.text || ''; ta.value = weaveText; weaveR = JSON.parse(JSON.stringify(s.recipe)); weaveMeta = { recipe: weaveR, cannot: [], idle: [], none: false }; draw(); grow(i); } }, s.name, h('small', null, ' ' + WV.TIERS[(s.evo || []).length] + ' ' + ((SYS.kit(me()).sk['f:' + i] || {}).lv || 1))); }))); }
+      var f = SYS.kit(me()).forged || [], mine = f.filter(function (s) { return s.recipe; }).map(function (s) { return WV.kind(s.recipe); }), L = book.filter(function (e) { return e && e.recipe && mine.indexOf(e.kind) < 0; }).sort(function (a, b) { return (b.n || 0) - (a.n || 0) || (b.at || 0) - (a.at || 0); }).slice(0, 14);
+      if (L.length) read.append(h('div', { class: 'w-shelf' }, h('small', null, 'made by others'), L.map(function (e) { return h('button', { class: 'chip', title: WV.parts(e.recipe).map(WV.tell).join(' '), onclick: function () { weaveEdit = -1; weaveText = e.name; ta.value = e.name; take(e); draw(); } }, e.name, h('small', null, ' ' + e.by)); }))); if (!f.length) return; read.prepend(h('div', { class: 'w-shelf' }, h('small', null, 'your skills'), f.map(function (s, i) { return h('button', { class: 'chip', onclick: function () { weaveEdit = i; weaveText = s.text || ''; ta.value = weaveText; weaveR = JSON.parse(JSON.stringify(s.recipe)); weaveMeta = { recipe: weaveR, cannot: [], idle: [], none: false }; draw(); grow(i); } }, s.name, h('small', null, ' ' + WV.TIERS[(s.evo || []).length] + ' ' + ((SYS.kit(me()).sk['f:' + i] || {}).lv || 1))); }))); }
     function grow(i) { // how a skill of yours may evolve
       var f = (SYS.kit(me()).forged || [])[i]; if (!f) return; var lv = (SYS.kit(me()).sk['f:' + i] || {}).lv || 1, e = WV.evolve(f, lv), free = isOwner() ? Infinity : SYS.sp(me()).free, box = h('div', { class: 'w-grow' }, h('b', null, f.name), h('small', null, ' ' + WV.TIERS[e.tier] + ' · level ' + lv + ((f.evo || []).length ? ' · ' + f.evo.map(function (x) { return WV.EVOS[x].name.toLowerCase(); }).join(', ') : ''))); read.prepend(box); if (e.full) { box.append(h('p', { class: 'note' }, 'It is as far as it goes.')); return; }
       if (!e.can) { box.append(h('p', { class: 'note' }, 'It can become ' + e.next + ' at level ' + e.at + ' with ' + e.sp + ' SP, or at level ' + e.self + ' by itself. Use it.')); return; }

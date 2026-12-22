@@ -185,7 +185,10 @@ export async function handle(req, sb) {
       ctx.rows = {};
       if (ids.length) { const r = await sb.from("characters").select("*").in("id", ids); (r.data || []).forEach((c) => { ctx.rows[c.id] = ACT.guard(c); }); }
     }
-    if ((action === "judge" || action === "attempt" || action === "bind") && !args.recipe && Deno.env.get("LLM_API_KEY") && (await aiAllowed(sb, user.id))) {
+    if ((action === "judge" || action === "attempt" || action === "bind") && !args.recipe && args.text) { // someone has made this before: no need to read it again
+      try { const WV = globalThis.ELY_WEAVE, w = WV.words(args.text), hit = w.length > 2 ? await sb.from("world").select("value").like("key", "skill:%").contains("value", { words: [w] }).limit(5) : null, e = WV.find((hit?.data || []).map((x) => x.value), args.text); if (e) ctx.judged = WV.fit(me, e); } catch (_) { /* read it afresh */ }
+    }
+    if (!ctx.judged && (action === "judge" || action === "attempt" || action === "bind") && !args.recipe && Deno.env.get("LLM_API_KEY") && (await aiAllowed(sb, user.id))) {
       try { ctx.judged = await readSpell(me, args.text || ""); } catch (_) { ctx.judged = null; }
     }
 
@@ -200,6 +203,9 @@ export async function handle(req, sb) {
     const saved = await up.select().maybeSingle();
     if (saved.error) throw new Error(saved.error.message);
     if (!saved.data) return json({ error: "Something else changed your character a moment ago. Try again." }, 409, h);
+    if ((action === "bind" || action === "attempt") && out.res?.spell?.recipe) { // the book of skills (v18): one row of the world table for each kind of skill
+      try { const WV = globalThis.ELY_WEAVE, key = WV.bookKey(out.res.spell.recipe), p = await sb.from("world").select("value").eq("key", key).maybeSingle(); const page = WV.entry(p.data?.value, saved.data, out.res.spell), wr = await sb.from("world").upsert({ key, value: page }); if (wr.error) throw wr.error; out.res.page = page; } catch (e) { console.error("book", e); /* the skill is made either way */ }
+    }
     if (TRADE_TALK[action] && out.res?.talk && Deno.env.get("LLM_API_KEY")) { // his line, if a model is free to write it; else the scripted one stands
       try { if (await aiAllowed(sb, user.id)) { const line = await traderLine(out.res.talk); if (line) out.res.line = line; } } catch (_) { /* scripted */ }
     }

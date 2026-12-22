@@ -65,6 +65,7 @@
       return self.create(r.data.user.id, alias, pick);
     };
     this.world = async function () { var q = await sb.from('world').select('value').eq('key', 'storms').maybeSingle(); return (q.data && q.data.value) || { count: 0 }; };
+    this.book = async function () { var q = await sb.from('world').select('value').like('key', 'skill:%').limit(500); return q.error ? [] : q.data.map(function (x) { return x.value; }); };
     this.setWorld = async function (v) { var q = await sb.from('world').upsert({ key: 'storms', value: v }); err(q.error); };
     this.create = async function (id, alias, pick) {
       if (!pick.look) pick = Object.assign({}, pick, { look: LOOK.auto(alias, pick.species) });
@@ -143,6 +144,7 @@
     this.session = async function () { var id = load('session', null); return chars().find(function (c) { return c.id === id; }) || null; };
     this.world = async function () { return load('world', { count: 0 }); };
     this.setWorld = async function (v) { store('world', v); };
+    this.book = async function () { return load('book', []); };
     this.signUp = async function (alias, pw, pick) {
       var cs = chars();
       if (cs.some(function (c) { return c.alias.toLowerCase() === alias.toLowerCase(); })) throw new Error('That alias is taken.');
@@ -167,6 +169,7 @@
       if (rowsFn) { rows = {}; rowsFn(c, args || {}).forEach(function (id) { var o = cs.filter(function (x) { return String(x.id) === String(id); })[0]; if (o) rows[o.id] = ACT.guard(JSON.parse(JSON.stringify(o))); }); }
       var r = ACT.run(c, action, args, { now: Date.now(), world: load('world', { count: 0 }), roster: ACT.ACTIONS_WITH_ROSTER[action] ? cs : null, foe: foe, rows: rows });
       if (!r.nosave) { cs[i] = r.me; store('chars', cs); }
+      if ((action === 'bind' || action === 'attempt') && r.res && r.res.spell && r.res.spell.recipe && window.ELY_WEAVE) { var bk = load('book', []), old = window.ELY_WEAVE.inBook(bk, r.res.spell.recipe), pg = window.ELY_WEAVE.entry(old, r.me, r.res.spell); store('book', bk.filter(function (e) { return e.kind !== pg.kind; }).concat([pg])); r.res.page = pg; }
       return { me: r.me, res: r.res };
     };
     var posts = function () { return load('posts', []); };
