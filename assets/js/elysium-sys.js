@@ -135,7 +135,7 @@
   function sp(c) {
     var k = kit(c), titleSP = (k.titles || []).reduce(function (s, t) { return s + (t.sp || 0); }, 0);
     var eden = k.gifts.eden ? Math.floor(c.level / 5) : 0;
-    var total = 3 + 2 * (c.level - 1) + titleSP + eden;
+    var total = 3 + 2 * (c.level - 1) + titleSP + eden + (root.ELY_WEAVE ? root.ELY_WEAVE.earned(k) : 0); // every fifth level of a skill of your own gives one
     var spent = k.bodySP + Object.keys(k.nodes).reduce(function (s, t) { var n = k.nodes[t]; for (var i = 0; i < n; i++) s += D.nodeRules[i].sp; return s; }, 0) + (k.forged || []).reduce(function (s, f) { return s + (+f.sp || 0); }, 0); // skills you made hold the points they cost; unmake one and they come back
     return { total: total, spent: spent, free: total - spent };
   }
@@ -176,7 +176,7 @@
     }
     if (T) out = T.skills(c);
     if (root.ELY_MOVES) out = root.ELY_MOVES.withMoves(c, out); /* v6 moves (elysium-moves.js): your own moves follow your strikes */
-    k.forged.forEach(function (f, i) { var r = k.sk['f:' + i]; out.push(Object.assign({ id: 'f:' + i, forged: true }, root.ELY_PHYS && root.ELY_PHYS.grown ? root.ELY_PHYS.grown(c, f) : f, { lv: r ? r.lv : 1 })); });
+    k.forged.forEach(function (f, i) { var r = k.sk['f:' + i]; var s = Object.assign({ id: 'f:' + i, forged: true }, root.ELY_PHYS && root.ELY_PHYS.grown ? root.ELY_PHYS.grown(c, f) : f, { lv: r ? r.lv : 1 }); out.push(root.ELY_WEAVE ? root.ELY_WEAVE.evolved(s) : s); });
     return out;
   }
   function skLv(c, id) { var T = root.ELY_TECH; if (/^m:/.test(id)) return root.ELY_MOVES ? root.ELY_MOVES.lvOf(c, id) : 1; /* v6 moves */ if (/^t:/.test(id)) return T ? Math.max(1, T.lvOf(c, id.slice(2))) : 1; return (kit(c).sk[id] || { lv: 1 }).lv; }

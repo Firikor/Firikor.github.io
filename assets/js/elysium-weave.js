@@ -127,7 +127,29 @@
     if (f === 'wall') return when + 'a ' + sz + 'wall of ' + col + of + ' stands between you for ' + (r.last || 4) + ' s. ' + (/launch|cool/.test(r.mech) ? 'Nothing walks through it.' : 'Whatever crosses it pays.'); if (f === 'ring') return when + 'a ' + sz + 'ring of ' + col + of + ' runs outward from you.'; if (f === 'cone') return when + 'you breathe ' + col + of + ' in front of you.'; if (f === 'burst') return when + col + of + ' bursts where they stand and catches what is near.';
     return when + (n > 1 ? n + ' ' + sz + MANY[f] : FORMS[f].replace(/^a /, sz ? 'a ' + sz : 'a ')) + ' of ' + col + of + (f === 'beam' && !r.from ? ' from your hand to them' : ' ' + (n > 1 ? 'come' : 'comes') + ' ' + FROM[r.from || 'hand']) + (r.path && r.path !== 'straight' ? ', ' + PATH[r.path] : '') + (r.pace > 1 ? ', fast' : r.pace < 1 ? ', slowly' : '') + (r.boom ? ', and ' + (n > 1 ? 'burst' : 'bursts') + ' where ' + (n > 1 ? 'they land' : 'it lands') : '') + (r.organ ? ', aimed at the ' + r.organ : '') + '. ' + J + (n > 1 ? ' between them.' : '.');
   }
-  function sp(r) { return partsOf(r).length; } // what it costs to make it a skill: one SP for each thing it does
+  /* ───── skill points ───── they bridge what you imagine and what you can already do. Nothing needs them.
+     Weave the same kind of thing often enough and it is a skill, for nothing; a point buys the practice you have not done.
+     A skill used enough evolves by itself; points let it evolve sooner. Every fifth level of a skill gives a point back. */
+  var TIERS = ['Common', 'Rare', 'Epic', 'Legendary'], EVO_AT = [5, 12, 25], EVO_SELF = [8, 20, 40], EVO_SP = [1, 2, 4];
+  var EVOS = { force: { name: 'Heavier', what: 'a sixth more power', p: 7 / 6 }, thrift: { name: 'Leaner', what: 'a fifth less mana', mp: 0.8 }, swift: { name: 'Quicker', what: 'a quarter less time to gather', castMs: 0.75 } };
+  function kind(r) { return partsOf(r).map(function (q) { var s = shapeOf(q); return [q.mech, s.form || '', s.from || '', s.path || '', s.dir || '', s.leap || '', q.on || '', q.of || '', s.n > 1 ? 'n' : ''].join('.'); }).join('+'); } // the numbers may change: it is the same thing you are practising
+  function need(r) { return 6 + 6 * partsOf(r).length; }
+  function done(c, r) { var w = ((c && c.kit) || {}).wove || {}; return Math.min(need(r), (w[kind(r)] || {}).n || 0); }
+  function sp(r, c) { var n = partsOf(r).length; return c ? Math.ceil(n * (1 - done(c, r) / need(r)) - 1e-9) : n; }
+  function practised(c, r, n) { var k = c.kit = c.kit || {}, w = k.wove = k.wove || {}, id = kind(r); if (!id || id.length > 220) return; var x = w[id] = w[id] || { n: 0 }; x.n = Math.min(99, Math.round((x.n + n) * 10) / 10); x.at = (k.woveN = (k.woveN || 0) + 1); var ids = Object.keys(w); if (ids.length > 24) { ids.sort(function (a, b) { return (w[a].at || 0) - (w[b].at || 0); }); delete w[ids[0]]; } }
+  /* a kept skill: { tier, evo: ['force', …] } */
+  function evolve(f, lv) { var t = (f.evo || []).length; if (t >= 3) return { tier: 3, full: 1 }; return { tier: t, next: TIERS[t + 1], at: EVO_AT[t], self: EVO_SELF[t], sp: lv >= EVO_SELF[t] ? 0 : EVO_SP[t], can: lv >= EVO_AT[t], lv: lv }; }
+  function evolved(s) { (s.evo || []).slice(0, 3).forEach(function (e) { var x = EVOS[e]; if (!x) return; if (x.p && s.p) s.p = Math.round(s.p * x.p); if (x.mp) s.mp = Math.max(1, Math.round(s.mp * x.mp)); if (x.castMs) s.castMs = Math.max(300, Math.round(s.castMs * x.castMs)); }); return s; }
+  function earned(k) { return (k.forged || []).reduce(function (n, f, i) { return n + Math.floor((((k.sk || {})['f:' + i] || {}).lv || 1) / 5); }, 0); }
+  var EXT = root.ELY_ACT_EXT = root.ELY_ACT_EXT || {}, COOL = root.ELY_ACT_COOL = root.ELY_ACT_COOL || {}; COOL.wove = 2; COOL.evolve = 1;
+  EXT.wove = function (c, k, a, x, tl) { // practice outside a fight: no more of it than there was time for
+    if (tl.owner) return {}; var L = Array.isArray(a.list) ? a.list.slice(0, 6) : [], room = clamp((tl.now - (k.woveAt || tl.now - 6e4)) / 2500, 0, 40), out = []; k.woveAt = tl.now;
+    L.forEach(function (q) { if (!q || !q.recipe || !(q.n > 0)) return; var ck = check(c, q.recipe, ''); if (!ck.ok) return; var n = Math.min(Math.floor(+q.n), Math.floor(room)); room -= n; if (n > 0) practised(c, ck.recipe, n); out.push({ kind: kind(ck.recipe), n: done(c, ck.recipe), need: need(ck.recipe) }); }); return { list: out };
+  };
+  EXT.evolve = function (c, k, a, x, tl) {
+    var f = k.forged[a.i | 0]; if (!f || !f.recipe) tl.fail('There is no such skill.'); if (!EVOS[a.to]) tl.fail('It does not grow that way.'); var lv = ((k.sk || {})['f:' + (a.i | 0)] || { lv: 1 }).lv, e = evolve(f, lv); if (e.full) tl.fail('It is as far as it goes.'); if (!e.can && !tl.owner) tl.fail('It evolves from level ' + e.at + '. Use it more.');
+    var cost = tl.owner ? 0 : e.sp, S = root.ELY_SYS; if (cost > 0 && cost > S.sp(c).free) tl.fail('That takes ' + cost + ' SP now. At level ' + e.self + ' it will evolve for nothing.'); f.evo = (f.evo || []).concat([a.to]); f.sp = (+f.sp || 0) + cost; return { name: f.name, tier: TIERS[f.evo.length], to: a.to, cost: cost };
+  };
   P.check = check; P.parse = parse;
-  root.ELY_WEAVE = { read: read, parts: partsOf, shape: shapeOf, plain: plain, tell: tell, sp: sp, frac: frac, FORMS: FORMS, FROM: FROM, PATH: PATH, DIR: DIR, LEAP: LEAP, COLS: COLS, STUFF: STUFF, MAXP: MAXP, MAXN: MAXN };
+  root.ELY_WEAVE = { kind: kind, need: need, done: done, practised: practised, evolve: evolve, evolved: evolved, earned: earned, EVOS: EVOS, TIERS: TIERS, read: read, parts: partsOf, shape: shapeOf, plain: plain, tell: tell, sp: sp, frac: frac, FORMS: FORMS, FROM: FROM, PATH: PATH, DIR: DIR, LEAP: LEAP, COLS: COLS, STUFF: STUFF, MAXP: MAXP, MAXN: MAXN };
 })(typeof window !== 'undefined' ? window : globalThis);

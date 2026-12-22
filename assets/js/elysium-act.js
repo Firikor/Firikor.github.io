@@ -239,8 +239,8 @@
     var old = a.replace != null ? k.forged[a.replace | 0] : null, back = old ? +old.sp || 0 : 0; // reshaping one you have gives its points back first
     var was = boundAs(c, recipe); if (was && !(old && old.name === was)) fail('You already bound that: ' + was + '. Cast it from your hand.');
     var ck = PHYS.check(c, recipe, text), rq = T.required(c, recipe);
-    var match = rq.ok && rq.tech && !T.knows(c, rq.tech) && rq.learn ? rq.tech : null, slot = owner || !!old || k.forged.length < SYS.slots(c), cost = owner || !root.ELY_WEAVE ? 0 : root.ELY_WEAVE.sp(recipe);
-    if (ck.ok && slot && cost > SYS.sp(c).free + back) fail('Making that a skill takes ' + cost + ' SP, one for each part; you have ' + (SYS.sp(c).free + back) + '. You can still weave it by hand as often as you like.');
+    var match = rq.ok && rq.tech && !T.knows(c, rq.tech) && rq.learn ? rq.tech : null, slot = owner || !!old || k.forged.length < SYS.slots(c), cost = owner || !root.ELY_WEAVE ? 0 : root.ELY_WEAVE.sp(recipe, c); if (old && root.ELY_WEAVE && old.recipe && root.ELY_WEAVE.kind(old.recipe) === root.ELY_WEAVE.kind(recipe)) cost = 0; // the same thing with other numbers costs nothing
+    if (ck.ok && slot && cost > 0 && cost > SYS.sp(c).free + back) fail('To have that as a skill at once takes ' + cost + ' SP, and you have ' + (SYS.sp(c).free + back) + '. Or weave it ' + Math.ceil(root.ELY_WEAVE.need(recipe) - root.ELY_WEAVE.done(c, recipe)) + ' more times and it is yours for nothing.');
     if (ck.ok && !slot && !match) fail('No free slot to bind it: unbind a spell first, or master a tree to its fourth node.');
     cool(c, 'forge', now);
     var left = T.attempts(c, now);
@@ -255,7 +255,7 @@
       var spell = PHYS.toSpell(String(a.name || '').trim() || 'Unnamed', text, ck);
       spell.at = { L: c.level, m: Math.floor((c.masteries || {})[ck.school] || 0) }; // the soul that bound it, for the Lean proof
       if (rq.tech) spell.tech = rq.tech;
-      if (cost) spell.sp = cost; if (old) k.forged[a.replace | 0] = spell; else k.forged.push(spell); out.spell = spell;
+      if (cost) spell.sp = cost; if (old && root.ELY_WEAVE && old.recipe && old.recipe.mech === spell.recipe.mech) { if (old.evo) { spell.evo = old.evo; } if (cost === 0 || old.evo) spell.sp = Math.max(+spell.sp || 0, back); } if (old) k.forged[a.replace | 0] = spell; else k.forged.push(spell); out.spell = spell;
     } else out.unbound = 'No free slot: it was not bound.';
     if (match) { T.learn(c, match); out.learnt = match; out.name = T.BY[match].name; }
     else if (rq.tech && rq.ok && !owner) T.gain(c, rq.tech, T.worth(c, rq.tech, 0.25));
@@ -431,7 +431,7 @@
         if ((result === 'win' || result === 'tamed') && !owner && chk.dmg < chk.foeHp * (e.kind === 'spar' ? 0.45 : 0.8)) fail('That fight does not add up: your casts could not have done ' + Math.round(chk.foeHp) + ' damage.');
         k.enc = null;
         if (!owner) wearFrom(c, chk.blows);
-        if (!owner) Object.keys(chk.hand).forEach(function (id) { var hw = chk.hand[id], f = root.ELY_BODY && root.ELY_BODY.FIELD_OF[hw.s.recipe.mech]; if (PHYS.hone) PHYS.hone(c, hw.s, Math.min(20, hw.n)); if (f) root.ELY_BODY.learn(c, 'f', f, Math.min(4, 0.6 * hw.n)); }); // weaving by hand teaches as much as a kept skill
+        if (!owner) Object.keys(chk.hand).forEach(function (id) { var hw = chk.hand[id], f = root.ELY_BODY && root.ELY_BODY.FIELD_OF[hw.s.recipe.mech]; if (PHYS.hone) PHYS.hone(c, hw.s, Math.min(20, hw.n)); if (root.ELY_WEAVE) root.ELY_WEAVE.practised(c, hw.s.recipe, Math.min(12, hw.n * 2)); /* a real fight counts double */ if (f) root.ELY_BODY.learn(c, 'f', f, Math.min(4, 0.6 * hw.n)); }); // weaving by hand teaches as much as a kept skill
         if (root.ELY_BODY && !owner) Object.keys(chk.mats || {}).forEach(function (id) { root.ELY_BODY.learn(c, 'm', id, Math.min(4, 1.5 * chk.mats[id])); }); // using it teaches you what books cannot
         if (root.ELY_BODY) root.ELY_BODY.practise(c, chk.used, e.foe, chk.aimed, result === 'win' && e.kind === 'hunt');
         var out2 = { result: result, A: { used: chk.used, schoolUse: chk.schoolUse, prof: k.prof } }, r3 = { xp: 0 };

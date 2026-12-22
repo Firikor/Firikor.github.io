@@ -238,6 +238,7 @@
       setTimeout(function () { if (W) W.respawn(); }, 3500);
     },
     impact: function (o) { if (o.dmg > 0) toast('Impact at ' + o.v.toFixed(1) + ' m/s: ' + fmtJ(o.J) + ' of kinetic energy, ' + o.dmg + ' of it in your bones.'); },
+    wove: function (o) { wove(o); },
     did: function (what) { worldDid(what); },
     discover: async function (p) {
       var r = await call('discover', { id: p.id }, p.kind === 'well' && !p.manual);
@@ -513,6 +514,18 @@
      (from your soul's store), the time it takes to gather (your conversion rate) and how far you can steer it (control). */
   var weaveText = '', weaveR = null, weaveMeta = null, weaveEdit = -1, weaveOpen = false;
   var FIELD_UNIT = { mass: 'kg', dT: 'K', speed: 'm/s', force: 'N', travel: 'm', power: 'W', duration: 's', share: '%', soul: '%', absorb: 'J', distance: 'm' };
+  /* practice: what you weave by hand is counted, and what you have done often enough is yours */
+  var wovenAt = {}, wovenOut = {}, keeping = false;
+  function wove(o) { var WV = window.ELY_WEAVE; if (!WV || isOwner() || !o.recipe) return; var id = WV.kind(o.recipe); wovenAt[id] = o; if (o.fight) return; (wovenOut[id] = wovenOut[id] || { recipe: o.recipe, n: 0 }).n++; }
+  function evolveNews() { var WV = window.ELY_WEAVE, k = SYS.kit(me()); (k.forged || []).forEach(function (f, i) { if (!f.recipe) return; var lv = (k.sk['f:' + i] || {}).lv || 1, e = WV.evolve(f, lv), key = 'ely.evo.' + me().id + '.' + f.name + '.' + e.tier; if (!e.can || e.full) return; try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (x) {} toast('“' + f.name + '” is ready to become ' + e.next + '. Press F and pick it.'); }); }
+  setInterval(async function () {
+    var WV = window.ELY_WEAVE; if (!W || !me() || isOwner() || !WV || keeping || W.encounter) return; keeping = true;
+    try {
+      var L = Object.keys(wovenOut).map(function (x) { return wovenOut[x]; }); if (L.length) { wovenOut = {}; await call('wove', { list: L.slice(0, 6) }, true); }
+      for (var id in wovenAt) { var o = wovenAt[id], f = SYS.kit(me()).forged || []; if (f.some(function (x) { return x.recipe && WV.kind(x.recipe) === id; })) { delete wovenAt[id]; continue; } if (WV.done(me(), o.recipe) < WV.need(o.recipe)) continue; delete wovenAt[id]; var r = await call('bind', { name: o.name, text: o.text, recipe: o.recipe }, true); if (r && r.spell) { refreshBar(); banner('It is yours', o.name + ' · practised until it became a skill', 'win'); } }
+      evolveNews();
+    } finally { keeping = false; }
+  }, 9000);
   function spellBar() {
     if (!W) return; var WV = window.ELY_WEAVE;
     W.pause(true); H.spell.hidden = false; H.spell.innerHTML = '';
@@ -556,11 +569,12 @@
       var sl = h('input', { type: 'range', min: 2, max: 100, value: Math.round(Math.min(1, f) * 100), 'aria-label': 'How hard', oninput: function () { var k = +sl.value / 100 / Math.max(1e-6, f); parts().forEach(function (p) { if (p.mech !== 'pact') PHYS.scale(p, p.mech, k); for (var q in p) if (typeof p[q] === 'number' && PHYS.FIELDS[q]) p[q] = Number(p[q].toPrecision(3)); }); f = f * k; info(); redraw(); } });
       var box = h('div'), acts = h('div', { class: 's-btns' }); res.append(h('label', { class: 'w-hard' }, h('span', null, 'how hard'), sl), box); btns.append(acts);
       function info() {
-        ck = x = PHYS.check(me(), weaveR, weaveText); box.innerHTML = ''; acts.innerHTML = ''; var n = WV.sp(weaveR), free = isOwner() ? Infinity : SYS.sp(me()).free, forged = SYS.kit(me()).forged || [], old = weaveEdit >= 0 && forged[weaveEdit], back = old ? +old.sp || 0 : 0;
+        ck = x = PHYS.check(me(), weaveR, weaveText); box.innerHTML = ''; acts.innerHTML = ''; var n = WV.sp(weaveR, me()), free = isOwner() ? Infinity : SYS.sp(me()).free, forged = SYS.kit(me()).forged || [], old = weaveEdit >= 0 && forged[weaveEdit], back = old ? +old.sp || 0 : 0, dn = WV.done(me(), weaveR), nd = WV.need(weaveR); if (old && WV.kind(old.recipe) === WV.kind(weaveR)) n = 0; if (isOwner()) n = 0;
         box.append(h('div', { class: 'w-meter' + (f > 1.0001 ? ' over' : '') }, h('i', { style: 'width:' + Math.min(100, f * 100) + '%' }), h('span', null, fmtJ(x.E || 0) + ' · ' + Math.round(f * 100) + '% of what your soul can give at once')));
         var wasted = x.facts.filter(function (q) { return /holds the power at/.test(q); })[0]; if (x.ok && wasted) box.append(h('p', { class: 'note' }, wasted.replace(/^Part \d+ · /, ''))); if (!x.ok) box.append(h('p', { class: 's-why' }, x.why.join(' '))); else box.append(h('p', { class: 'w-cost' }, x.spell.mp + ' mana · ' + (x.spell.castMs / 1000).toFixed(1) + ' s to gather' + (x.spell.p ? ' · power ' + x.spell.p : '')));
         box.append(h('details', { class: 'w-det' }, h('summary', null, 'the sums'), h('ul', { class: 'w-facts' }, x.facts.map(function (q) { return h('li', null, q); }))));
-        if (x.ok && !blocked()) { acts.append(h('button', { class: 'btn big', onclick: castIt }, 'Cast it'), h('button', { class: 'btn', disabled: n > free + back, title: 'A skill sits on your hotbar and grows with use', onclick: keepIt }, old ? 'Reshape “' + old.name + '” · ' + n + ' SP' : 'Make it a skill · ' + n + ' SP'), h('small', { class: 'note' }, isOwner() ? '' : 'you have ' + (free + back) + ' SP')); }
+        if (x.ok && !blocked()) { acts.append(h('button', { class: 'btn big', onclick: castIt }, 'Cast it'), h('button', { class: 'btn', disabled: n > 0 && n > free + back, title: 'A skill sits on your hotbar, grows with use and evolves', onclick: keepIt }, old ? 'Reshape “' + old.name + '”' + (n ? ' · ' + n + ' SP' : '') : n ? 'Have it as a skill now · ' + n + ' SP' : 'Keep it as a skill'));
+          if (!old && !isOwner() && n) acts.append(h('div', { class: 'w-prac' }, h('div', { class: 'st-bar' }, h('i', { style: { width: dn / nd * 100 + '%' } }), h('span', null, Math.floor(dn) + ' of ' + nd)), h('small', { class: 'note' }, 'Weave it ' + Math.ceil(nd - dn) + ' more times (a fight counts double) and it is yours for nothing. SP, of which you have ' + (free + back) + ', only saves you the practice.'))); }
         else if (x.ok) acts.append(h('button', { class: 'btn big', onclick: function () { weaveMeta.cannot = []; draw(); } }, 'Leave that out'), brk()); else acts.append(brk());
       }
       info();
@@ -569,7 +583,11 @@
     function shatter() { btns.append(brk()); }
     function shatterNow() { var st = SYS.stats(me()); closeSpell(); if (window.ELY_SAGA) window.ELY_SAGA.did('attempt'); W.fizzle(Math.round(st.mp * 0.3), Math.round(st.hp * 0.08), 'It comes apart in your hands: ' + (weaveMeta && weaveMeta.cannot[0] ? weaveMeta.cannot[0].why : ck && ck.why && ck.why[0] || 'there was nothing in it your soul could do.')); }
     function shelf() { // what you have made, to look at again or change
-      var f = SYS.kit(me()).forged || []; if (!f.length) return; read.append(h('div', { class: 'w-shelf' }, h('small', null, 'your skills'), f.map(function (s, i) { return h('button', { class: 'chip', onclick: function () { weaveEdit = i; weaveText = s.text || ''; ta.value = weaveText; weaveR = JSON.parse(JSON.stringify(s.recipe)); weaveMeta = { recipe: weaveR, cannot: [], idle: [], none: false }; draw(); } }, s.name); }))); }
+      var f = SYS.kit(me()).forged || []; if (!f.length) return; read.append(h('div', { class: 'w-shelf' }, h('small', null, 'your skills'), f.map(function (s, i) { return h('button', { class: 'chip', onclick: function () { weaveEdit = i; weaveText = s.text || ''; ta.value = weaveText; weaveR = JSON.parse(JSON.stringify(s.recipe)); weaveMeta = { recipe: weaveR, cannot: [], idle: [], none: false }; draw(); grow(i); } }, s.name, h('small', null, ' ' + WV.TIERS[(s.evo || []).length] + ' ' + ((SYS.kit(me()).sk['f:' + i] || {}).lv || 1))); }))); }
+    function grow(i) { // how a skill of yours may evolve
+      var f = (SYS.kit(me()).forged || [])[i]; if (!f) return; var lv = (SYS.kit(me()).sk['f:' + i] || {}).lv || 1, e = WV.evolve(f, lv), free = isOwner() ? Infinity : SYS.sp(me()).free, box = h('div', { class: 'w-grow' }, h('b', null, f.name), h('small', null, ' ' + WV.TIERS[e.tier] + ' · level ' + lv + ((f.evo || []).length ? ' · ' + f.evo.map(function (x) { return WV.EVOS[x].name.toLowerCase(); }).join(', ') : ''))); read.prepend(box); if (e.full) { box.append(h('p', { class: 'note' }, 'It is as far as it goes.')); return; }
+      if (!e.can) { box.append(h('p', { class: 'note' }, 'It can become ' + e.next + ' at level ' + e.at + ' with ' + e.sp + ' SP, or at level ' + e.self + ' by itself. Use it.')); return; }
+      box.append(h('p', { class: 'note' }, 'Ready to become ' + e.next + '. ' + (e.sp ? 'Now, for ' + e.sp + ' SP (you have ' + free + '), or for nothing at level ' + e.self + '.' : 'You have used it enough: it costs nothing.')), h('div', { class: 's-btns' }, Object.keys(WV.EVOS).map(function (k) { return h('button', { class: 'btn', disabled: e.sp > 0 && e.sp > free, onclick: async function () { var r = await call('evolve', { i: i, to: k }); if (r) { refreshBar(); banner(r.tier, r.name + ' · ' + WV.EVOS[k].what, 'win'); closeSpell(); } } }, WV.EVOS[k].name, h('small', null, ' ' + WV.EVOS[k].what)); }))); }
     function nameOf() { var t = weaveText.trim().replace(/\s+/g, ' ').replace(/^i (will |would )?/i, ''); t = t.charAt(0).toUpperCase() + t.slice(1); return (t.length > 26 ? t.slice(0, 25) + '…' : t) || 'Weave'; }
     function keepIt() {
       var old = weaveEdit >= 0 && (SYS.kit(me()).forged || [])[weaveEdit], inp = h('input', { class: 's-name', maxlength: 40, value: old ? old.name : nameOf(), onkeydown: function (e) { e.stopPropagation(); if (e.key === 'Enter') go(); } });
