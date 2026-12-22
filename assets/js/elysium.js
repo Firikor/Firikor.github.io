@@ -112,9 +112,10 @@
       ch.on('presence', { event: 'sync' }, function () { var st = ch.presenceState(), list = []; for (var k in st) if (st[k].length) list.push(st[k][st[k].length - 1]); cb.onSync(list); });
       ch.on('broadcast', { event: 'pos' }, function (m) { cb.onPos(m.payload); });
       ch.on('broadcast', { event: 'say' }, function (m) { cb.onSay(m.payload); });
+      ch.on('broadcast', { event: 'pvp' }, function (m) { if (cb.onPvp) cb.onPvp(m.payload); }); // people fighting people (v22)
       ch.on('broadcast', { event: 'party' }, function (m) { if (cb.onParty) cb.onParty(m.payload); }); // parties (elysium-party-ui.js): display only
       ch.subscribe(function (status) { if (status === 'SUBSCRIBED') ch.track(ident); });
-      return { pos: function (p) { ch.send({ type: 'broadcast', event: 'pos', payload: Object.assign({ id: me.id, alias: me.alias, species: me.species, level: me.level, look: ident.look }, p) }); },
+      return { pvp: function (m) { ch.send({ type: 'broadcast', event: 'pvp', payload: Object.assign({}, m, { id: me.id }) }); }, pos: function (p) { ch.send({ type: 'broadcast', event: 'pos', payload: Object.assign({ id: me.id, alias: me.alias, species: me.species, level: me.level, look: ident.look }, p) }); },
         party: function (m) { ch.send({ type: 'broadcast', event: 'party', payload: Object.assign({ id: me.id, alias: me.alias }, m) }); },
         say: function (t) { var m = { id: me.id, alias: me.alias, text: t }; ch.send({ type: 'broadcast', event: 'say', payload: m }); cb.onSay(m); }, leave: function () { sb.removeChannel(ch); } };
     };
@@ -195,9 +196,9 @@
     };
     this.worldRoom = function (me, cb) { // offline: other tabs of this browser walk the same world
       var bc = 'BroadcastChannel' in window ? new BroadcastChannel('ely-world') : null, ident = { id: me.id, alias: me.alias, species: me.species, level: me.level, look: lookOf(me) };
-      if (bc) bc.onmessage = function (e) { var d = e.data || {}; if (d.t === 'pos') cb.onPos(d.p); else if (d.t === 'say') cb.onSay(d.m); else if (d.t === 'party' && cb.onParty) cb.onParty(d.m); };
+      if (bc) bc.onmessage = function (e) { var d = e.data || {}; if (d.t === 'pos') cb.onPos(d.p); else if (d.t === 'say') cb.onSay(d.m); else if (d.t === 'party' && cb.onParty) cb.onParty(d.m); else if (d.t === 'pvp' && cb.onPvp) cb.onPvp(d.m); };
       cb.onSync([ident]);
-      return { pos: function (p) { if (bc) bc.postMessage({ t: 'pos', p: Object.assign({}, ident, p) }); },
+      return { pvp: function (m) { if (bc) bc.postMessage({ t: 'pvp', m: Object.assign({}, m, { id: me.id }) }); }, pos: function (p) { if (bc) bc.postMessage({ t: 'pos', p: Object.assign({}, ident, p) }); },
         party: function (m) { if (bc) bc.postMessage({ t: 'party', m: Object.assign({ id: me.id, alias: me.alias }, m) }); },
         say: function (t) { var m = { id: me.id, alias: me.alias, text: t }; cb.onSay(m); if (bc) bc.postMessage({ t: 'say', m: m }); }, leave: function () { if (bc) bc.close(); } };
     };

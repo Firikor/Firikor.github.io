@@ -52,8 +52,8 @@
     var k = SYS.kit(me());
     W = mod.createWorld({ container: worldEl, me: me(), mode: 'play', quality: localStorage.getItem('ely.q') || (phone ? 'low' : 'high'), spawnAt: k.tut >= 1 ? 'well' : 'arrival', hooks: hooks });
     buildHud();
-    if (X.realm().worldRoom) room = X.realm().worldRoom(me(), { onSync: function (l) { present = l; if (panel && panel.dataset.v === 'guild') guildHub(panel.dataset.t || 'room'); }, onPos: function (p) { if (W) W.setRemote(p); }, onSay: onSay });
-    if (window.ELY_SAGA && window.ELY_SAGA.should()) window.ELY_SAGA.begin(W); else tutorial.show();
+    if (X.realm().worldRoom) room = X.realm().worldRoom(me(), { onSync: function (l) { present = l; if (panel && panel.dataset.v === 'guild') guildHub(panel.dataset.t || 'room'); }, onPos: function (p) { if (W) W.setRemote(p); }, onPvp: function (m) { if (W) W.pvp(m); }, onSay: onSay });
+    if (window.ELY_SAGA && window.ELY_SAGA.should()) window.ELY_SAGA.begin(W); else if (window.ELY_STORYUI && window.ELY_STORYUI.pending()) window.ELY_STORYUI.resume(W); else tutorial.show();
     if (!first && W.arrive && !calm) W.arrive(3600);
     await curtainUp(); if (!first && window.ELY_SOUND) window.ELY_SOUND.play('chime', { n: 1 });
     setTimeout(function () { document.documentElement.classList.remove('entering'); }, first || calm ? 900 : 2700); // the numbers come last
@@ -221,6 +221,7 @@
       combatOn = false;
       var r = await call('resolve', log);
       if (!r) return null;
+      if (r.kind === 'story' && window.ELY_STORYUI) { window.ELY_STORYUI.fought(r); return { me: me() }; }
       var rr = r.r || {}, lines = [];
       if (r.result === 'win' || r.result === 'tamed') {
         if (r.result === 'tamed') lines.push('It follows you now.');
@@ -234,8 +235,8 @@
       return { me: me(), tameFailed: r.tameFailed };
     },
     died: function () {
-      banner('You fell', 'the well will wake you', 'lose');
-      setTimeout(function () { if (W) W.respawn(); }, 3500);
+      var back = window.ELY_STORYUI && window.ELY_STORYUI.fell(); banner('You fell', back ? 'get up; it is not finished' : 'the well will wake you', 'lose');
+      setTimeout(function () { if (W) W.respawn(back || undefined); }, 3500);
     },
     impact: function (o) { if (o.dmg > 0) toast('Impact at ' + o.v.toFixed(1) + ' m/s: ' + fmtJ(o.J) + ' of kinetic energy, ' + o.dmg + ' of it in your bones.'); },
     wove: function (o) { wove(o); },
@@ -258,7 +259,10 @@
     enter: function (p) { if (p.kind === 'guild') { tutorial.did('guild'); openGuild('room'); } else if (p.kind === 'library') talkPlain('library'); else if (p.kind === 'tailor') openStatus('look', true); else if (p.kind === 'dojo') talk('dojo'); else if (p.kind === 'smithy') talk('smith'); },
     talk: function (who) { talk(who); },
     lift: function (s) { liftGame(s); },
-    art: function (a) { artShown(a); },
+    story: function (o) { if (window.ELY_STORYUI) window.ELY_STORYUI.event(o); },
+    pvp: function (m) { if (room && room.pvp) room.pvp(m); }, attacked: function () { closeDialog(); if (panel && !panel.hidden) closePanel(); },
+    dragon: function (o) { dragonAt = Date.now(); if (window.ELY_STORYUI) window.ELY_STORYUI.dragon(o); },
+    art: function (a) { artShown(a); if (window.ELY_STORYUI) window.ELY_STORYUI.art(a); },
     drill: async function (d) { var r = await call('drill', d, true); if (r && r.ups) toast(window.ELY_ARTS.STYLES[d.style].name + ' · level ' + r.lv); },
     'practice-start': function () { startPractice(); },
     practice: function (p) { if (!practiceOn) return; H.prompt.hidden = false; H.prompt.innerHTML = 'Practice · ' + p.hits + ' hits of ' + p.shots + ' casts' + (p.shots >= 5 ? '' : ' · cast at the dummy'); if (p.shots >= 5) finishPractice(); },
@@ -388,6 +392,7 @@
     talkPlain(who);
   }
   function talkPlain(who) {
+    if (/^st:/.test(who)) return window.ELY_STORYUI && window.ELY_STORYUI.talk(who.slice(3)); if (who === 'azarius' && window.ELY_STORYUI && window.ELY_STORYUI.azarius()) return;
     var k = SYS.kit(me()), owner = isOwner();
     if (who === 'guide') {
       tutorial.did('guide');
@@ -409,7 +414,7 @@
     }
     else if (who === 'tailor') openStatus('look', true);
     else if (who === 'trader') { // Pell the Haggler's stall (elysium-trader-ui.js; the rules are elysium-trade.js)
-      if (!window.ELY_TRADER || !window.ELY_TRADE) return showDialog('Pell the Haggler', ['The stall is shuttered. A sign says: BACK SOON. FAMILY EMERGENCY. (THE FAMILY IS HUNGRY.)']);
+      if (!window.ELY_TRADER || !window.ELY_TRADE) return showDialog('Pell', ['The stall is shut. Back soon.']);
       window.ELY_TRADER.open({ h: h, call: call, me: me, toast: toast, banner: banner, openPanel: openPanel, closePanel: closePanel, phone: phone });
     }
     else if (who === 'azarius') {
@@ -440,7 +445,8 @@
     if (!ok) { W.stormLevel(0); return; }
     var t = setInterval(function () { if (!W.encounter) { clearInterval(t); W.stormLevel(0); } }, 500);
   }
-  async function duel(foe) { closePanel(); if (!await W.engageFoe(W.spawnFoe(foe, 'duel', { kind: 'duel', foe: foe.id }))) toast('They do not answer.'); }
+  var dragonAt = 0;
+  async function duel(foe) { closePanel(); if (!await W.engageFoe(W.spawnFoe(foe, 'duel', { kind: 'duel', foe: foe.id })) && Date.now() - dragonAt > 4000) toast('They do not answer.'); }
 
   /* ───────────── field notes: what you understand of bodies and of energy (elysium-body.js) ───────────── */
   var reading = 0;
@@ -745,7 +751,7 @@
   function openHelp() {
     var keys = phone ? [['Left thumb', 'walk (push far to run)'], ['Anywhere else', 'drag to look, tap to target'], ['Jump · Roll · Use', 'the round buttons'], ['✧ Weave', 'describe what your soul does'], ['Hotbar', 'cast your skills'], ['✦ Status', 'your body, skills, magic, style, look'], ['◈ Map', 'what you have seen']]
       : [['W A S D', 'walk'], ['Shift', 'run (stamina)'], ['Space', 'jump'], ['V', 'aim: the body, or a part of it you know (anatomy)'], ['N', 'field notes: what you have studied'], ['Z', 'go quietly: what does not see you will not hear you'], ['a slot, then the same key again', 'let a woven cast go cleanly, just as it fills'], ['B', 'camp'], ['P', 'party'], ['Drag the mouse', 'look around (arrow keys turn; L captures the mouse)'], ['Scroll', 'zoom'], ['R, or click a foe in reach', 'strike. Moving forward, back, sideways, running, in the air or out of a dodge each make a different movement'], ['Y', 'arms: take a weapon or a shield, and see its movements'], ['Hold H, let go', 'throw what you hold; walk to it to take it back'], ['Hold X', 'guard. Raised just as a blow lands, it turns it aside and leaves them open'], ['Q or a quick right click', 'dodge (a sidestep until you learn Dodge)'], ['1–8', 'use a technique; hold it for held ones'], ['F', 'try something in your own words'], ['Tab', 'choose a target'], ['R', 'strike with the weapon in your hand'], ['T', 'tame a weakened beast'], ['E', 'talk, lift, read, gather, enter'], ['C', 'status sheet'], ['I', 'your pack: what you carry, and what it weighs'], ['G', 'dig where you stand'], ['M', 'map'], ['Enter', 'talk to everyone']];
-    openPanel('help', 'How to move through Elysium', null, null, h('section', { class: 'card' }, h('div', { class: 'kv keys' }, keys.map(function (k) { return [h('span', null, k[0]), h('b', null, k[1])]; }))));
+    openPanel('help', 'How to move through Elysium', null, null, h('section', { class: 'card' }, window.ELY_STORYUI && !window.ELY_STORYUI.active ? h('p', null, h('button', { class: 'btn ghost', onclick: function () { window.ELY_STORYUI.again(W); } }, 'Walk the story of Lastlight again')) : null, h('div', { class: 'kv keys' }, keys.map(function (k) { return [h('span', null, k[0]), h('b', null, k[1])]; }))));
   }
   /* ───────────── arms (v21): take one off the rack, and what your body can do with it ───────────── */
   var artT = 0;
@@ -1124,10 +1130,12 @@
     };
     var GOD = { spar: ['You let a monk hit you, on purpose, to learn something. I picked well.'], forest: ['That one was mine, you know. I carved it. No, no, well played.'], camp: ['Look at that. A light, down in the dark, that was not there before. That is the whole game, really.'], corpse: ['Now you know what is inside. Try not to think about what is inside you.'] };
     function path() { return window.ELY_SAGA ? window.ELY_SAGA.path() : null; }
-    var memo = {}; function steps() { var p = ORDER[path()] ? path() : 'old'; return memo[p] || (memo[p] = (ORDER[p] || OLD).map(function (id) { return BY[id]; })); }
+    /* whoever came by way of Lastlight has already fought, dodged and walked the forest: the City does not teach it again */
+    var memo = {}, KNOWN = { punch: 1, dodge: 1, block: 1, forest: 1 };
+    function steps() { var p = ORDER[path()] ? path() : 'old', f = !!(k().story && k().story.fresh); if (f) p = p === 'road' ? 'fist' : p; var key2 = p + f; return memo[key2] || (memo[key2] = (ORDER[p] || OLD).filter(function (id) { return !(f && KNOWN[id]); }).map(function (id) { return BY[id]; })); }
     var val = function (x) { return typeof x === 'function' ? x() : x; };
     function cur() { return Math.min(steps().length, k().tut || 0); }
-    function active() { return W && !isOwner() && !(window.ELY_SAGA && window.ELY_SAGA.on && window.ELY_SAGA.should()) && !k().tutSkip && cur() < steps().length; }
+    function active() { return W && !(window.ELY_STORYUI && (window.ELY_STORYUI.active || window.ELY_STORYUI.pending())) && !isOwner() && !(window.ELY_SAGA && window.ELY_SAGA.on && window.ELY_SAGA.should()) && !k().tutSkip && cur() < steps().length; }
     function show() {
       if (!H.tut) return;
       if (!active()) { H.tut.hidden = true; W && W.setObjective(null); return; }
@@ -1147,7 +1155,7 @@
     function check() { if (!active()) return; var s = steps()[cur()]; if (s.done()) advance(); else if (Date.now() - lastShow > 700) { lastShow = Date.now(); show(); } }
     async function skip() { await call('prefs', { tut: 99 }, true); show(); }
     return { show: show, did: did, skip: skip, step: cur, tick: function () { if (active() && Date.now() - lastShow > 1000) check(); },
-      line: function (i) { var s = steps()[Math.min(i, steps().length - 1)]; return (s && s.line) || 'Walk well.'; }, done: function () { return cur() >= steps().length; },
+      line: function (i) { var s = steps()[Math.min(i, steps().length - 1)]; if (s && s.id === 'ilo' && k().story && k().story.fresh) return 'Azarius told me. You want to stand in a storm. Good. You are nowhere near it, and that is a fine place to start.'; return (s && s.line) || 'Walk well.'; }, done: function () { return cur() >= steps().length; },
       restart: async function () { toast('The path is walked once. Its lessons stay in Help.'); } };
   })();
 
@@ -1162,5 +1170,5 @@
     else if (e.code === 'KeyM' && panel.dataset.v === 'map') closePanel();
   });
   X.world3d = { flyover: flyover, start: start, openStatus: openStatus, openSmith: openSmith, openMap: openMap, openGuild: openGuild, get W() { return W; }, tutorial: tutorial, did: function (x) { tutorial.did(x); }, stop: function () { if (room) room.leave(); room = null; if (W) { W.dispose(); W = null; } if (hud) hud.hidden = true; document.documentElement.classList.remove('in-world', 'flying'); } };
-  X.world3d.ui = { openPanel: openPanel, closePanel: closePanel, banner: banner, call: call, showDialog: showDialog, closeDialog: closeDialog }; // for elysium-inventory-ui.js (the pack)
+  X.world3d.ui = { openPanel: openPanel, closePanel: closePanel, banner: banner, call: call, showDialog: showDialog, closeDialog: closeDialog, toast: toast, openArms: openArms, get H() { return H; } }; // for elysium-inventory-ui.js (the pack)
 })();

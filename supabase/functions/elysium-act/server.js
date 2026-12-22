@@ -26,6 +26,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@8a3bf7b5c711bc33a5
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@8a3bf7b5c711bc33a52107c3ef7dd8b4d9e96c6a/assets/js/elysium-party.js"; // parties and the Rootwarden (v6): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@8a3bf7b5c711bc33a52107c3ef7dd8b4d9e96c6a/assets/js/elysium-moves.js"; // moves of your own design (v6): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@8a3bf7b5c711bc33a52107c3ef7dd8b4d9e96c6a/assets/js/elysium-camp.js"; // camping, cold and food (v6): load after elysium-dig.js, before elysium-act.js
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@8a3bf7b5c711bc33a52107c3ef7dd8b4d9e96c6a/assets/js/elysium-story.js"; // Lastlight: how everyone begins (v22)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@8a3bf7b5c711bc33a52107c3ef7dd8b4d9e96c6a/assets/js/elysium-act.js";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
@@ -101,7 +102,7 @@ Answer the traveller in one or two short sentences, in character. You cannot giv
   return { line: String(out?.line || "Azarius is silent.").slice(0, 300) };
 }
 /* ───── Pell the trader's voice: the game decided the numbers; the model only says them in character ───── */
-const TRADE_ACTS = { haggle: 1, deal: 1, buy: 1, sell: 1, walkAway: 1 }, TRADE_TALK = { haggle: 1, deal: 1 }; // TALK: worth a model call
+const TRADE_ACTS = { haggle: 1, deal: 1, buy: 1, sell: 1, walkAway: 1, chat: 1 }, TRADE_TALK = { haggle: 1, deal: 1, chat: 1 }; // TALK: worth a model call
 let tradeSaltV = null;
 async function tradeSalt() { // his secret limits are derived from this, so they never sit on the row the browser can read
   if (tradeSaltV != null) return tradeSaltV;

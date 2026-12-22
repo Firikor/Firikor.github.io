@@ -9,7 +9,7 @@
   var PATHS = {
     fist: { name: 'The Fist', short: 'your body first', text: 'The Fist. Your body is the one piece nobody can take from you. You will learn to strike, to not be there, and to put a blow exactly where it hurts.', gift: 'your aim starts at 3' },
     word: { name: 'The Word', short: 'magic first', text: 'The Word. You will read before you fight, and then you will say what the world should do. It will argue. You will get better at arguing.', gift: 'you begin having read a little of everything' },
-    road: { name: 'The Road', short: 'the wild first', text: 'The Road. No city, no teacher, not yet. Bread, wood, a firesteel and the dark between the trees. Some things out there would rather be friends.', gift: 'bread, wood and a firesteel; you land in the forest' },
+    road: { name: 'The Road', short: 'the wild first', text: 'The Road. No city, no teacher, not yet. Bread, wood, a firesteel and the dark between the trees. Some things out there would rather be friends.', gift: 'bread, wood and a firesteel' },
     hand: { name: 'The Hand', short: 'others first', text: 'The Hand. You will learn how bodies come apart, so that you can hold them together. Everyone wants you in their party. Nobody thanks you. I will.', gift: 'you begin knowing something of anatomy and of life' }
   };
   var FAIL = {
@@ -64,17 +64,17 @@
       goal(''); if (!replay) { try { localStorage.setItem('ely.path.' + me().id, id); } catch (e) {} await X.world3d.ui.call('saga', { path: id }, true); }
       await say([P.text]); if (!replay) X.world3d.ui.banner(P.name, P.gift, 'win');
       await say(['One last lesson, and it is the most important rule of any game.', 'You have to start.']);
-      box.classList.add('fall'); var place = id === 'road' ? { x: -252, z: 40 } : null; W.board.gesture(); await W.board.drop(place); land(id);
+      box.classList.add('fall'); W.board.gesture(); await W.board.drop({ x: -214, z: 98 }); land(id);
     }, 300);
   }
   function land(id) {
     if (!replay) try { localStorage.setItem('ely.saw.' + me().id, '1'); } catch (e) {}
     on = false; document.documentElement.classList.remove('on-board'); box.remove(); box = null; W.player.wounds.legs = 0; W.setView(W.player.yaw + Math.PI, 0.3);
-    X.world3d.ui.banner(id === 'road' ? 'The Forest Edge' : 'The City of Monks', 'your move', ''); X.world3d.tutorial.show();
+    if (window.ELY_STORYUI && !replay) { X.world3d.ui.banner('Lastlight', 'someone has left a lamp on', ''); W.setView(Math.PI, 0.25); W.player.yaw = 0; setTimeout(function () { window.ELY_STORYUI.begin(W); }, 2600); } else { X.world3d.ui.banner('Your move', '', ''); X.world3d.tutorial.show(); }
   }
   function skip() { // straight to the choice; asked twice, straight to the ground
     if (!on) return; if (next) { next(); if (next) next(); }
-    var was = box.dataset.skip; box.dataset.skip = '1'; if (was) { on = false; W.board.drop(null).then(function () { land('fist'); }); return; }
+    var was = box.dataset.skip; box.dataset.skip = '1'; if (was) { on = false; W.board.drop({ x: -214, z: 98 }).then(function () { land('fist'); }); return; }
     box.querySelector('.sg-skip').textContent = 'just let me fall'; lineEl.parentNode.classList.remove('on'); on = false; setTimeout(function () { on = true; choose(); }, 60);
   }
   addEventListener('keydown', function (e) { if (!on || !next || e.code !== 'Enter') return; e.preventDefault(); e.stopImmediatePropagation(); next(); }, true);

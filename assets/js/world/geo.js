@@ -60,7 +60,7 @@ function zoneHeight(zone, x, z) {
   return 0;
 }
 const HCACHE = new Map();
-G.height = function (x, z) {
+function rawHeight(x, z) {
   // the world wall
   const e = Math.max(Math.abs(x), Math.abs(z));
   let h = 0;
@@ -91,6 +91,14 @@ G.height = function (x, z) {
   // the world-tree's mound
   // mountains at the world's edge
   h += Math.pow(sst(G.EDGE - 80, G.EDGE + 60, e), 2) * 140 * (0.7 + 0.3 * fbm(x * 0.01, z * 0.01, 3));
+  return h;
+}
+/* levelled ground (v22): the hamlet of Lastlight, where the story begins, and the old ent's glade by the Sapling shrine */
+G.LASTLIGHT = { x: -212, z: 128, r: 24 }; G.GLADE = { x: -276, z: -124, r: 17 };
+const FLAT = [G.LASTLIGHT, G.GLADE];
+G.height = function (x, z) {
+  let h = rawHeight(x, z);
+  for (const f of FLAT) { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r + 12) { if (f.y == null) f.y = Math.max(3, rawHeight(f.x, f.z)); h = lerp(h, f.y + fbm(x * 0.09, z * 0.09, 2) * 0.12, 1 - sst(f.r, f.r + 12, d)); } }
   return h;
 };
 G.normal = function (x, z) {
@@ -142,12 +150,13 @@ G.route = function (from, to) { // shortest path through the graph, as a list of
 G.PATHS = [
   [[G.RAMP.x1 + 4, G.RAMP.z], [-240, 40], [-150, 80], [-40, 110], [30, 120]],
   [[-240, 40], [-200, -60], [-90, -170], [-10, -224]],
+  [[-240, 40], [-228, 84], [-214, 112]], [[-200, -60], [-244, -92], [-268, -116]],
   [[30, 120], [160, 80], [292, 48]],
   [[292, 48], [280, -30]],
   [[292, 48], [420, 60], [516, 70], [600, 20]]
 ];
 G.pathDist = function (x, z) {
-  let best = 1e9;
+  let best = Math.max(0, Math.min(Math.hypot(x - G.LASTLIGHT.x, z - G.LASTLIGHT.z) - 15, Math.hypot(x - G.GLADE.x, z - G.GLADE.z) - 6)); // feet have worn the hamlet bare
   for (const pl of G.PATHS) for (let i = 0; i < pl.length - 1; i++) {
     const [ax, az] = pl[i], [bx, bz] = pl[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
@@ -157,6 +166,8 @@ G.pathDist = function (x, z) {
 };
 /* out in the forest: wells (where you wake after falling), shrines (one spirit each), tablets (lore), caches (materials), the guild outpost */
 G.WORLD_PLACES = [
+  { id: 'lastlight', kind: 'hamlet', zone: 'edge', name: 'Lastlight', x: G.LASTLIGHT.x, z: G.LASTLIGHT.z, clear: 27 },
+  { id: 'glade', kind: 'glade', zone: 'edge', name: 'The old ent’s glade', x: G.GLADE.x, z: G.GLADE.z, clear: 17 },
   { id: 'well-edge', kind: 'well', zone: 'edge', name: 'Edge well', x: -240, z: 46 },
   { id: 'well-hollows', kind: 'well', zone: 'hollows', name: 'Hollow well', x: -10, z: -230 },
   { id: 'well-jungle', kind: 'well', zone: 'jungle', name: 'Mire well', x: 30, z: 120 },

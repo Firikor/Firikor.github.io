@@ -21,6 +21,7 @@
   var ALIAS_RE = /^[A-Za-z0-9][A-Za-z0-9 _.\-]{1,23}$/;
 
   /* seconds you must wait between actions of a kind (the browser's own waits are a little longer) */
+  var DRAGON_GAP = 20; // levels: Azarius lets people fight whom they please, until it is no longer a fight
   var COOL = { hunt: 9, train: 5, lift: 4, explore: 6, spar: 5, duel: 5, storm: 3, forge: 3, smith: 1.5, judge: 2, engage: 1.5, scout: 2, discover: 0.8, learn: 2, did: 0.5 };
   var COOL_EXT = root.ELY_ACT_COOL = root.ELY_ACT_COOL || {}; // cooldowns (s) for extension actions, set by their files
   var SCOUT_MS = 15 * 60e3, ENC_MS = 10 * 60e3;
@@ -418,10 +419,12 @@
           var zz = D.region.zones.filter(function (z) { return z.id === k.scout.zone; })[0], mdef = zz.monsters.filter(function (m) { return m.name === spn.n; })[0];
           foe = SYS.monster(mdef, spn.L, spn.t, world.count); spn.used = true; ez = k.scout.zone;
         } else if (kind === 'spar') { var mk = D.monks[a.monk | 0]; if (!mk) fail('No such monk.'); foe = monkAt(mk, c); ez = 'city'; }
-        else if (kind === 'duel') { var fr = ctx.foe; if (!fr || String(fr.id) === String(c.id)) fail('No one to duel.'); foe = { id: fr.id, alias: fr.alias, level: fr.level, species: fr.species, affinity: fr.affinity, school2: fr.school2, stats: fr.stats, skills: fr.skills, masteries: fr.masteries, kit: { look: fr.kit.look, habits: fr.kit.habits, nodes: fr.kit.nodes, sk: fr.kit.sk, alloc: fr.kit.alloc, bodySP: fr.kit.bodySP, forged: fr.kit.forged, titles: fr.kit.titles, spirit: fr.kit.spirit, tamed: [], prof: {}, tech: fr.kit.tech, items: fr.kit.items, eq: fr.kit.eq } }; ez = 'city'; }
+        else if (kind === 'story') { foe = root.ELY_STORY.foe(c, k, String(a.who || ''), fail); ez = 'edge'; }
+        else if (kind === 'duel') { var fr = ctx.foe; if (!fr || String(fr.id) === String(c.id)) fail('No one to duel.'); if (Math.abs((fr.level || 1) - (c.level || 1)) >= DRAGON_GAP) { res = { dragon: { foe: fr.id, weaker: (fr.level || 1) < (c.level || 1) ? fr.id : c.id } }; break; } // the king does not allow it
+          foe = { id: fr.id, alias: fr.alias, level: fr.level, species: fr.species, affinity: fr.affinity, school2: fr.school2, stats: fr.stats, skills: fr.skills, masteries: fr.masteries, kit: { look: fr.kit.look, habits: fr.kit.habits, nodes: fr.kit.nodes, sk: fr.kit.sk, alloc: fr.kit.alloc, bodySP: fr.kit.bodySP, forged: fr.kit.forged, titles: fr.kit.titles, spirit: fr.kit.spirit, tamed: [], prof: {}, tech: fr.kit.tech, items: fr.kit.items, eq: fr.kit.eq } }; ez = 'city'; }
         else if (kind === 'storm') { if (owner) fail('Storms bend around you.'); if (k.stormSeen != null && k.stormSeen >= world.count) fail('No storm is raging.'); foe = SYS.stormBeast(c, world.count); ez = 'city'; }
         else fail('Engage what?');
-        k.enc = { id: now.toString(36) + Math.floor(rnd() * 1e6).toString(36), kind: kind, at: now, foe: foe, zone: ez };
+        k.enc = { id: now.toString(36) + Math.floor(rnd() * 1e6).toString(36), kind: kind, at: now, foe: foe, zone: ez }; if (kind === 'duel' && a.live) k.enc.live = 1;
         res = { enc: k.enc.id, foe: foe }; break;
       }
       case 'resolve': {
@@ -430,7 +433,7 @@
         var result = ['win', 'lose', 'flee', 'tamed'].indexOf(a.result) >= 0 ? a.result : 'flee';
         var casts = Array.isArray(a.casts) ? a.casts.slice(0, 800) : [], dur = clamp(+a.dur || 0, 0, now - e.at + 3000);
         var chk = checkFight(c, e, casts, dur, !!a.pet, a.world, a.woven && typeof a.woven === 'object' ? a.woven : null);
-        if ((result === 'win' || result === 'tamed') && !owner && chk.dmg < chk.foeHp * (e.kind === 'spar' ? 0.45 : 0.8)) fail('That fight does not add up: your casts could not have done ' + Math.round(chk.foeHp) + ' damage.');
+        if ((result === 'win' || result === 'tamed') && !owner && chk.dmg < chk.foeHp * (e.kind === 'spar' ? 0.45 : e.kind === 'story' ? root.ELY_STORY.need(e.foe) : e.live ? 0.3 : 0.8)) fail('That fight does not add up: your casts could not have done ' + Math.round(chk.foeHp) + ' damage.');
         k.enc = null;
         if (!owner) wearFrom(c, chk.blows);
         if (!owner && root.ELY_ARTS) { res.arts = {}; Object.keys(chk.arts).forEach(function (st) { var up = root.ELY_ARTS.gain(c, st, Math.min(60, chk.arts[st])); res.arts[st] = { lv: root.ELY_ARTS.level(c, st), ups: up }; }); }
@@ -449,6 +452,7 @@
           if (result === 'win' || result === 'lose' && dur > 5000) k.sparBouts = (k.sparBouts || 0) + 1; // walking away does not count
           res.bouts = k.sparBouts || 0;
           if (!owner) { masteryFrom(c, out2); Object.keys(chk.used).forEach(function (id) { SYS.skillXp(c, id, chk.used[id] * SYS.skNeed(SYS.skLv(c, id)) / 14); }); if (result === 'win') { r3 = SYS.addXp(c, SYS.needAt(c.level) * .04); r3.xp = r3.gained; k.sparWins = (k.sparWins || 0) + 1; } }
+        } else if (e.kind === 'story') { r3 = root.ELY_STORY.after(c, k, e, result, chk, now, owner); if (!owner) fightXp(c, chk.used, 14);
         } else if (e.kind === 'duel') {
           var gn = result === 'win' ? 30 + Math.min(e.foe.level, 998) * 5 : 8; if (!owner) { SYS.addXp(c, gn); masteryFrom(c, out2); fightXp(c, chk.used, 14); } r3 = { xp: gn };
           c.wins = (c.wins || 0) + (result === 'win' ? 1 : 0); c.losses = (c.losses || 0) + (result === 'win' ? 0 : 1);

@@ -10,7 +10,7 @@
   /* k: harm against a plain blow · c: its own time · g: the rest after it · go: metres the body travels · lv: when it opens */
   var ON = {
     n1: { k: 1, c: 1, g: 0.8, lv: 1, how: 'strike' }, n2: { k: 0.9, c: 0.8, g: 0.62, lv: 1, how: 'strike again' }, n3: { k: 1.4, c: 1.05, g: 1, lv: 2, how: 'and a third time', fx: 'stun', push: 1.8 },
-    fwd: { k: 1.2, c: 1.1, g: 0.95, lv: 2, how: 'strike while moving at it', go: 3.2 }, back: { k: 0.85, c: 0.85, g: 0.75, lv: 3, how: 'strike while moving away', go: -2.8 }, side: { k: 1, c: 0.95, g: 0.8, lv: 4, how: 'strike while stepping sideways', go: 0, fx: 'slow' },
+    fwd: { k: 1.2, c: 1.1, g: 0.95, lv: 1, how: 'strike while moving at it', go: 3.2 }, back: { k: 0.85, c: 0.85, g: 0.75, lv: 1, how: 'strike while moving away', go: -2.8 }, side: { k: 1, c: 0.95, g: 0.8, lv: 3, how: 'strike while stepping sideways', go: 0, fx: 'slow' },
     run: { k: 1.4, c: 1.05, g: 1.1, lv: 5, how: 'strike at a run', go: 4.2, push: 2.4 }, air: { k: 1.55, c: 0.9, g: 1.1, lv: 6, how: 'strike in the air', fx: 'stun', push: 1.6 }, roll: { k: 1.4, c: 0.8, g: 0.85, lv: 8, how: 'strike as you come out of a dodge', go: 1.6 }, answer: { k: 1.9, c: 0.7, g: 0.9, lv: 3, how: 'strike just after you parry', fx: 'stun', push: 2 },
     throw: { k: 1, c: 1, g: 1, lv: 1, how: 'hold, then let go' }
   };
