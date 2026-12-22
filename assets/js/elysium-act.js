@@ -148,7 +148,8 @@
     // v16: spells woven by hand in the fight: each description is checked again here, against your soul as it is
     Object.keys(woven || {}).slice(0, 16).forEach(function (id) { if (!/^r:[a-z0-9]{1,12}$/.test(id) || !woven[id] || typeof woven[id] !== 'object') return; var ck = PHYS.check(c, woven[id], ''); if (ck.ok) byId[id] = Object.assign({ id: id, woven: 1, lv: 1 }, PHYS.toSpell('Woven', '', ck)); });
     var st = SYS.stats(c), owner = isOwner(c), foe = e.foe, foeHp = foe.st ? foe.st.hp : SYS.stats(foe).hp;
-    var gcd = SYS.RT.gcdMs(st.agi), mp = st.mp, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city', blows = {}, BD = root.ELY_BODY, aimed = 0, slack = 0;
+    var gkLast = 1, gcd = SYS.RT.gcdMs(st.agi), mp = st.mp, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city', blows = {}, BD = root.ELY_BODY, aimed = 0, slack = 0;
+    var ART = root.ELY_ARTS, seq = { n: 0 }, arts = {};
     casts.forEach(function (x) {
       if (!x || typeof x !== 'object') fail('A cast in that fight is not one of your skills.');
       var s = null, holdMp = 0, tid = x.k != null ? String(x.k) : typeof x.s === 'string' && /^t:/.test(x.s) ? x.s.slice(2) : null;
@@ -160,15 +161,16 @@
       // a blow with a forged weapon: its power and swing time are recomputed here from the weapon's recipe and your body
       if (!s && x.w != null) { s = ITEMS() && ITEMS().strike(c, String(x.w)); if (!s) fail('A blow in that fight came from a weapon you do not have.'); blows[s.item] = (blows[s.item] || 0) + 1; }
       if (!s) fail('A cast in that fight is not one of your skills.');
+      if (ART && (s.weapon || tid === 'punch')) { var ast = s.weapon ? ART.styleOf(s.form) : 'fist', as = ART.judge(c, s, ast, x, seq, +x.t || 0); if (!as) fail('Your ' + (s.name || 'weapon').toLowerCase() + ' had not come back to your hand.'); s = as; arts[ast] = (arts[ast] || 0) + 1; }
       var t = +x.t; if (!(t >= 0) || t > dur + 1000) fail('That fight’s timings do not add up.');
       if (last !== null) {
-        if (t - last < (gcd + SYS.RT.castMs(s)) * 0.82) fail('You cannot cast that fast.');
+        if (t - last < (gcd * gkLast + SYS.RT.castMs(s)) * 0.82) fail('You cannot cast that fast.');
         mp = Math.min(st.mp, mp + (t - last) / 1000 * SYS.RT.mpRegen(st.mp));
       }
       var cost = s.soul ? 0 : (s.mp || 0) + holdMp;
       if (!owner && mp + 0.5 < cost * 0.95) fail('You did not have the mana for that.');
       mp -= cost;
-      last = t; used[s.id] = (used[s.id] || 0) + 1; if (s.school) schoolUse[s.school] = (schoolUse[s.school] || 0) + 1;
+      gkLast = s.gk || 1; last = t; used[s.id] = (used[s.id] || 0) + 1; if (s.school) schoolUse[s.school] = (schoolUse[s.school] || 0) + 1;
       if (!s.self && !s.heal && s.kind !== 'sense' && !(s.recipe && s.recipe.on)) { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }) * root.ELY_RUSH(s, clamp(+x.u || 0, 0, 12), 70);
         if (BD) { var aimId = x.a != null ? String(x.a) : null, am = BD.aim(c, foe, aimId, s); if (am.part) aimed++; slack = Math.max(slack, h * (am.mult - am.miss) * 0.5); h *= am.chance * am.mult + (1 - am.chance) * am.miss; } // v11: weak points, on average
         if (s.recipe) h *= clamp(x.g == null ? 0.85 : +x.g || 0.7, 0.6, 1.25); // how cleanly the cast was let go
@@ -179,7 +181,7 @@
     // v14: what the world did to them: the same casts run through the same matter (elysium-matter.js)
     var ws = { d: 0, mats: {} }; if (root.ELY_MATTER && wd) try { sks.forEach(function (s) { if (s.tech) byId[s.tech] = byId[s.tech] || s; }); ws = root.ELY_MATTER.judge(c, foe, wd, byId, used, dur, st, SYS.RT.mpRegen(st.mp), e.at); dmg += ws.d * 1.1; best = Math.max(best, ws.d); } catch (err) { ws = { d: 0, mats: {} }; }
     var hand = {}; Object.keys(used).forEach(function (id) { if (/^r:/.test(id)) { hand[id] = { n: used[id], s: byId[id] }; delete used[id]; } });
-    return { hand: hand, world: ws.d, mats: ws.mats, dmg: dmg + slack, best: best, aimed: aimed, used: used, schoolUse: schoolUse, foeHp: foeHp, blows: blows };
+    return { arts: arts, hand: hand, world: ws.d, mats: ws.mats, dmg: dmg + slack, best: best, aimed: aimed, used: used, schoolUse: schoolUse, foeHp: foeHp, blows: blows };
   }
   /* beasts leave something for the smithy */
   function dropFrom(c, mon, rnd, r) {
@@ -431,6 +433,7 @@
         if ((result === 'win' || result === 'tamed') && !owner && chk.dmg < chk.foeHp * (e.kind === 'spar' ? 0.45 : 0.8)) fail('That fight does not add up: your casts could not have done ' + Math.round(chk.foeHp) + ' damage.');
         k.enc = null;
         if (!owner) wearFrom(c, chk.blows);
+        if (!owner && root.ELY_ARTS) { res.arts = {}; Object.keys(chk.arts).forEach(function (st) { var up = root.ELY_ARTS.gain(c, st, Math.min(60, chk.arts[st])); res.arts[st] = { lv: root.ELY_ARTS.level(c, st), ups: up }; }); }
         if (!owner) Object.keys(chk.hand).forEach(function (id) { var hw = chk.hand[id], f = root.ELY_BODY && root.ELY_BODY.FIELD_OF[hw.s.recipe.mech]; if (PHYS.hone) PHYS.hone(c, hw.s, Math.min(20, hw.n)); if (root.ELY_WEAVE) root.ELY_WEAVE.practised(c, hw.s.recipe, Math.min(12, hw.n * 2)); /* a real fight counts double */ if (f) root.ELY_BODY.learn(c, 'f', f, Math.min(4, 0.6 * hw.n)); }); // weaving by hand teaches as much as a kept skill
         if (root.ELY_BODY && !owner) Object.keys(chk.mats || {}).forEach(function (id) { root.ELY_BODY.learn(c, 'm', id, Math.min(4, 1.5 * chk.mats[id])); }); // using it teaches you what books cannot
         if (root.ELY_BODY) root.ELY_BODY.practise(c, chk.used, e.foe, chk.aimed, result === 'win' && e.kind === 'hunt');
@@ -546,7 +549,7 @@
       case 'unequip': k.eq[a.slot === 'off' ? 'off' : 'main'] = null; break;
       case 'scrap': {
         var IS = smith(), is = IS.item(c, String(a.id || '')); if (!is) fail('You do not have that.');
-        var back = {}, sc0 = IS.cost(is);
+        var back = {}, sc0 = is.lent ? { mats: {} } : IS.cost(is); // the yard's own iron goes back on the rack
         Object.keys(sc0.mats).forEach(function (m) { var n = Math.ceil(sc0.mats[m] / 2); if (n > 0) { back[m] = n; k.mats[m] = (k.mats[m] || 0) + n; } });
         k.items = k.items.filter(function (x) { return x.id !== is.id; });
         if (k.eq.main === is.id) k.eq.main = null; if (k.eq.off === is.id) k.eq.off = null;

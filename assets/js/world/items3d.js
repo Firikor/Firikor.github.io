@@ -51,6 +51,13 @@ export function weaponModel(rec) {
         g.add(mesh(new THREE.BoxGeometry(len * 0.8, W * 0.08, T * 1.02), matFor(rec.mat), p.x0 + len * 0.4)); // the fuller's ridge
         break;
       }
+      case 'stave': { // two limbs that bend back from the hand; the string runs from tip to tip (attach() keeps it moving)
+        const n = 12; let pv = null; for (let i = 0; i <= n; i++) { const u2 = i / n * 2 - 1, q = new THREE.Vector3(u2 * rec.L / 2 * 0.97, 0.17 * rec.L * u2 * u2 * 0.8, 0); if (pv) { const d = q.clone().sub(pv), r = T * (1 - 0.5 * Math.abs(u2)), s = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length() * 1.05, 6), pm); s.position.copy(pv).add(q).multiplyScalar(0.5); s.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); s.castShadow = true; g.add(s); } pv = q; }
+        g.add(mesh(along(new THREE.CylinderGeometry(T * 1.25, T * 1.25, 0.12, 8)), matFor('bone')));
+        const tip = rec.L / 2 * 0.97, by = 0.136 * rec.L, sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-tip, by, 0), new THREE.Vector3(0, by, 0), new THREE.Vector3(tip, by, 0)]), line = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: '#e8e2d0' })); line.frustumCulled = false; g.add(line);
+        const ar = mesh(along(new THREE.CylinderGeometry(0.006, 0.006, 0.74, 5)).rotateZ(-Math.PI / 2), matFor('oak')); ar.visible = false; g.add(ar);
+        g.userData.string = (k, on) => { const y = by + 0.5 * k; sg.attributes.position.setY(1, y); sg.attributes.position.needsUpdate = true; ar.visible = !!on; ar.position.set(0, y - 0.37, 0); }; break;
+      }
       case 'socket': g.add(mesh(along(new THREE.CylinderGeometry(0.019, 0.019, len, 8)), pm, cx)); break;
       case 'head': {
         if (rec.form === 'spear') {
@@ -83,18 +90,28 @@ export function attach(model, main, off, o = {}) {
   if (main) {
     const hand = new THREE.Group(); hand.position.set(0, -H * 0.16, 0); hand.rotation.set(REST[0], REST[1], REST[2]);
     hand.add(weaponModel(main)); u.arms[0].el.add(hand);
-    held.hand = hand; held.thrust = I().FORMS[main.form].mode === 'thrust'; held.two = I().two(main);
+    held.model = hand.children[0]; held.rec = main; held.tip = main.form === 'spear' || main.form === 'staff' ? main.L * 0.62 : main.L + 0.08; held.string = held.model.userData.string; held.hand = hand; held.thrust = I().FORMS[main.form].mode === 'thrust'; held.two = I().two(main);
   }
   if (off && off.form === 'shield') {
     const sh = weaponModel(off); sh.rotation.z = -Math.PI / 2; sh.position.set(0.05 * H, -H * 0.09, 0.02); u.arms[1].el.add(sh); held.shield = sh;
   }
   u.held = held;
 }
+/* set the weapon in the hand by where it should point in front of the body, whatever the arm is doing: height, round, and the edge's roll, in degrees */
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _e = new THREE.Euler(), RAD = Math.PI / 180;
+export function point(u, held, we, wy, wr, w = 1) {
+  const A = u.arms[0]; _qa.setFromEuler(A.sh.rotation).multiply(_qb.setFromEuler(A.el.rotation)).invert();
+  _qc.setFromEuler(_e.set(0, wy * RAD, 0)).multiply(_qb.setFromEuler(_e.set(-we * RAD, 0, 0))).multiply(_qb.setFromEuler(_e.set(0, -Math.PI / 2, 0))).multiply(_qb.setFromEuler(_e.set((wr || 0) * RAD, 0, 0))); _qa.multiply(_qc);
+  if (w >= 1) held.hand.quaternion.copy(_qa); else held.hand.quaternion.slerp(_qa, w);
+}
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
 const ease = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 /* after the body's own animation: the arm that holds the weapon. st.swing runs 0 → 1 over the wind-up and the blow; st.follow counts down after it lands. */
 export function pose(model, st) {
-  const u = model.userData, held = u && u.held; if (!held || !held.hand || st.dead || st.roll > 0) return;
+  const u = model.userData, held = u && u.held; if (!held || st.dead || st.roll > 0 || st.art) return; const g = st.guard || 0;
+  if (held.shield) { const A = u.arms[1], k = g > 0.02 ? g : 0; A.sh.rotation.x = lerp(A.sh.rotation.x * 0.4 - 0.45, -1.4, k); A.sh.rotation.z = lerp(0.12, -0.12, k); A.el.rotation.x = lerp(-1.0, -1.05, k); }
+  if (!held.hand) return; if (held.string) held.string(0, false);
+  if (g > 0.02 && !held.work) { const A = u.arms[0], s = held.shield; A.sh.rotation.x = lerp(A.sh.rotation.x, s ? -0.45 : -1.25, g); A.sh.rotation.z = -0.1; A.el.rotation.x = lerp(A.el.rotation.x, s ? -1.5 : -0.9, g); point(u, held, s ? 12 : 52, s ? 8 : 62, 0, 1); if (held.two && !s) { u.arms[1].sh.rotation.x = -1.2; u.arms[1].el.rotation.x = -0.7; } return; } // the weapon across the body, or level beside the shield
   const R = u.arms[0], L = u.arms[1], hand = held.hand;
   let p = st.swing;
   if (held.work) { const c = (u.t % 2.4) / 1.2; p = c < 1 ? c : null; }
@@ -105,9 +122,10 @@ export function pose(model, st) {
     else { sh = lerp(-3.0, -0.55, ease((p - 0.62) / 0.38)); hx = lerp(-0.1, 1.05, (p - 0.62) / 0.38); el = -0.1; }
   } else if (st.follow > 0) { const f = st.follow / 0.35; sh = held.thrust ? -1.45 * f - 0.2 * (1 - f) : -0.55 * f - 0.3 * (1 - f); hx = held.thrust ? lerp(REST[0], -(sh - 0.05) + 0.05, f) : lerp(REST[0], 1.05, f); el = held.thrust ? -0.05 : -0.1; }
   else { sh = R.sh.rotation.x * 0.35 - 0.25; hx = REST[0]; el = -0.55; }
-  R.sh.rotation.x = sh; R.el.rotation.x = el; hand.rotation.x = hx;
+  R.sh.rotation.x = sh; R.el.rotation.x = el; hand.rotation.set(hx, REST[1], REST[2]); if (held.rec.form === 'bow') point(u, held, 78, 10, 0, 1);
   const casting = p == null && !(st.follow > 0) && (st.cast > 0 || st.charge);
-  if (held.two && !casting) { L.sh.rotation.x = sh; L.el.rotation.x = el; L.sh.rotation.z = 0.45; R.sh.rotation.z = -0.3; }
+  if (held.shield) R.sh.rotation.z = -0.12;
+  else if (held.two && !casting && held.rec.form !== 'bow') { L.sh.rotation.x = sh; L.el.rotation.x = el; L.sh.rotation.z = 0.45; R.sh.rotation.z = -0.3; }
   else { L.sh.rotation.z = 0.12; R.sh.rotation.z = -0.12; }
 }
 

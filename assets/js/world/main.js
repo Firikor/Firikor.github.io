@@ -12,6 +12,7 @@ import { createMatter } from './matter3d.js'; // v13: the God of Games' board
 import { createForms } from './forms3d.js';
 import { createGesture } from './gesture3d.js';
 import { createAttacks } from './attacks3d.js';
+import { createArts } from './arts3d.js'; // v21: weapon arts, and what is thrown
 import { createStudio } from './studio3d.js';
 import { createWeave } from './weave3d.js'; // v11: how a gathering cast looks
 import { createLife } from './life.js'; // v10: grass, lanterns, harmless creatures
@@ -452,6 +453,7 @@ export function createWorld(opt) {
     if (!down) { // letting go of a held technique
       if (/^Digit[1-8]$/.test(k)) { const i = +k.slice(5) - 1; if (holding && holding.byKey && holding.slot === i) holdEnd(); }
       else if (k === 'KeyX') guardKey(false);
+      else if (k === 'KeyH') throwKey(false);
       return;
     }
     if (k === 'Space') { e.preventDefault(); jump(); }
@@ -472,6 +474,8 @@ export function createWorld(opt) {
       else cast(i);
     }
     else if (k === 'KeyX') { if (!e.repeat) guardKey(true); }
+    else if (k === 'KeyH') { if (!e.repeat) throwKey(true); }
+    else if (k === 'KeyY') emit('menu', 'arms');
     else if (k === 'KeyT') tame();
     else if (k === 'KeyR') strikeKey();
     else if (k === 'KeyC') emit('menu', 'status');
@@ -696,8 +700,9 @@ export function createWorld(opt) {
   /* forged arms: what you hold is drawn in your hands, and its strike is a skill like any other (elysium-items.js) */
   function armsOf() {
     const IT = window.ELY_ITEMS; if (!IT) return null;
-    I3.attach(player.model, IT.equipped(me, 'main'), IT.equipped(me, 'off'));
-    return IT.strike(me);
+    let main = IT.equipped(me, 'main'); if (main && ART3 && ART3.out(main.id)) main = null; // it is out there, not in your hand
+    I3.attach(player.model, main, IT.equipped(me, 'off'));
+    return main ? IT.strike(me) : null;
   }
   // everyone can punch; until the engine lists it, this is the same physics (elysium-tech.js: fist 0.6 kg at a speed set by Might)
   function punchDesc() {
@@ -714,21 +719,60 @@ export function createWorld(opt) {
     e.slide = Math.max(e.slide || 0, clamp(dv / 6, 0.12, 0.9));
   }
   function blow(cs) {
-    const s = cs.s, t = cs.tgt; player.st.follow = 0.35;
-    if (enc && t === enc.foe) enc.casts.push({ t: Math.round(performance.now() - enc.t0), w: s.item });
+    const s = cs.s, t = cs.tgt; player.st.follow = 0.35; if (s.art) ART3.hit();
+    if (s.throw || s.ranged) return loose(s, t);
+    emit('sound', { k: 'whoosh' });
+    if (enc && t === enc.foe) logBlow(s);
     if (practice && t && t.practice) { practice.shots++; practice.skill = s.id; emit('practice', practice); }
     emit('did', 'use:arms');
     if (!t || t.dead || flatDist(t, player) - (t.r || 0.5) > s.reach + 0.6) { emit('float', { text: 'missed', pos: player.pos.clone().setY(player.pos.y + 2), col: '#999' }); return; }
     const E = s.joules || blowJ(s), dir = dirTo(player, t, new THREE.Vector3());
     MF.punch(t, dir, E, s.hit === 'blunt' && E > 600);
-    knock(t, dir, Math.sqrt(2 * 1.5 * E) / (t.mass || 70));
+    drillAt(t, s); knock(t, dir, Math.sqrt(2 * 1.5 * E) / (t.mass || 70) * (s.push || 1));
     shake = Math.max(shake, s.hit === 'blunt' ? 0.18 : 0.08);
     hitT(t, s, 1, { J: E, tech: 'arms' });
   }
   function strikeKey() { const i = skills.findIndex((x) => x.weapon); if (i >= 0) return cast(i); const pd = punchDesc(), j = skills.indexOf(pd); if (j >= 0) { selSlot = j; emit('slot', j); } fire(pd, false); }
+  /* ───── the arts (elysium-arts.js, world/arts3d.js): one button; how you are moving when you press it decides the movement ───── */
+  const ARTS = window.ELY_ARTS; let ART3 = null, flow = 0, linkAt = -1e9, link = 0, answerT = 0, guardEnd = -1e9, aimT = 0, drills = { n: 0, st: null, at: 0 };
+  function artOf(s) {
+    const now = gms, st = s.weapon ? ARTS.styleOf(s.form) : 'fist', md = moveDir(), mv = md.lengthSq() > 0.05; let want = 'n';
+    if (now < answerT) want = 'answer'; else if (player.rollT <= 0 && performance.now() - (player.rolledAt || -1e9) < 950 && player.rolledAt) want = 'roll'; else if (!player.onGround && !player.swim && (player.airT || 0) > 0.1) want = 'air';
+    else if (mv) { const T = locked && !locked.dead && flatDist(locked, player) < 12 ? dirTo(player, locked, new THREE.Vector3()) : new THREE.Vector3(-Math.sin(yawCam), 0, -Math.cos(yawCam)), f = md.x * T.x + md.z * T.z; want = f > 0.5 ? (player.st.speed > 5.4 ? 'run' : 'fwd') : f < -0.5 ? 'back' : 'side'; }
+    if (now - linkAt > ARTS.LINK_MS - 700) { flow = 0; link = 0; } let on = ARTS.choose(me, st, want, link % 3); if (want === 'answer') answerT = 0;
+    link = on === 'n1' ? 1 : on === 'n2' ? 2 : on === 'n3' ? 0 : link; const r = ARTS.apply(me, s, st, on, flow); linkAt = now + r.castMs; if (r.E) r.E *= ARTS.ON[on].k; if (r.joules) r.joules *= ARTS.ON[on].k; return r;
+  }
+  function artStep(s, tgt) { // the feet: into it, away from it, or the half pace that was missing
+    if (!player.onGround) return; const T = s.castMs / 1000, reach = s.weapon ? s.reach : touchR(s), gap = tgt ? flatDist(tgt, player) - (tgt.r || 0.5) - reach * 0.8 : null; if (s.ranged) return;
+    const L = s.go < 0 ? s.go : s.go > 0 ? (gap == null ? s.go * 0.55 : clamp(gap, 0, s.go)) : gap != null ? clamp(gap, 0, 1.7) : 0; if (Math.abs(L) < 0.08) return;
+    const d = tgt ? dirTo(player, tgt, _q) : _q.set(Math.sin(player.yaw), 0, Math.cos(player.yaw)), v = clamp(L / T * 1.15, -9, 11); player.vel.x = d.x * v; player.vel.z = d.z * v; player.slide = Math.max(player.slide || 0, T);
+  }
+  function logBlow(s, th) { if (!enc) return; enc.casts.push(Object.assign({ t: Math.round(performance.now() - enc.t0), w: s.item }, th ? { th: 1 } : s.art ? { v: s.art, f: s.flow } : {})); if (!th) flowUp(s); }
+  function flowUp(s) { if (!s.art) return; flow = Math.min(ARTS.FLOW_MAX, flow + 1); emit('art', { name: s.label, flow, on: s.art }); }
+  function drillAt(t, s) { if (!s.art) return; if (!enc) flowUp(s); if (t && (t.post || t.practice || t.studio)) { if (drills.st && drills.st !== s.style) flushDrill(); drills.st = s.style; drills.n++; drills.at = gms; } }
+  function flushDrill() { const d = drills; drills = { n: 0, st: null, at: 0 }; if (d.n) emit('drill', { style: d.st, n: d.n }); }
+  /* throwing: hold to draw the arm back, let go to let go. It flies as far as your arm sends it, stays where it lands, and is yours again when you reach it */
+  function throwKey(down) {
+    const IT = window.ELY_ITEMS; if (!ARTS || !IT || player.dead || paused) return; const it = IT.equipped(me, 'main');
+    if (!down) { if (!aimT) return; aimT = 0; const base = it && !ART3.out(it.id) && IT.strike(me); if (!base) return ART3.cancel(); if (!fire(ARTS.thrown(me, it, base), false, -1)) ART3.cancel(); return; }
+    if (!it) { emit('toast', 'Your hands are empty. Press Y for the rack.'); return; } if (ART3.out(it.id)) { emit('toast', 'It is still out there. Walk to it to take it back.'); return; } if (!ARTS.FLY[it.form]) { emit('toast', 'A bow is for shooting. R looses an arrow.'); return; }
+    if (castState) return; if (holding && !holding.sense) holdEnd(); aimT = gms; ART3.aim(ARTS.thrown(me, it, IT.strike(me)).shape); if (!locked || locked.dead) cycleTarget();
+  }
+  function loose(s, t) { // it leaves the hand; what it does depends on what it meets
+    const IT = window.ELY_ITEMS, it = IT.item(me, s.item), ph = IT.physics(me, it, it.wear), far = t && flatDist(t, player) > s.reach * 1.25; if (!s.throw) s.vel = ph.vTip; if (enc && t === enc.foe) { logBlow(s, s.throw); s._logged = 1; }
+    if (practice && t && t.practice) { practice.shots++; practice.skill = s.id; emit('practice', practice); } emit('sound', { k: 'whoosh' }); emit('did', 'use:arms'); emit('did', s.throw ? 'throw' : 'shoot');
+    const a = ART3.launch(s, far ? null : t, t ? player.yaw : yawCam + Math.PI, clamp(0.1 - (t ? 0 : (pitch - 0.25) * 0.7), -0.5, 0.75), it); a.extra = posts || []; if (s.throw) { emit('art', { name: s.label, flow, on: 'throw' }); refreshSkills(); }
+  }
+  function flown(e, a, dir) { // a thrown thing arrives
+    const s = a.s, E = 0.5 * (s.mass || 0.04) * a.vel.lengthSq(); if (!s._logged && enc && e === enc.foe) logBlow(s, s.throw);
+    MF.punch(e, dir, E, /hammer|staff/.test(s.form) && !!s.throw); knock(e, dir, (s.mass || 0.04) * a.vel.length() / (e.mass || 70) * 2); shake = Math.max(shake, s.throw ? 0.14 : 0.05); drillAt(e, s); hitT(e, s, 1, { J: E, tech: 'arms' }); if (e.kind === 'monster' && !e.engaged) engage(e);
+  }
+  function parried(atk) { answerT = gms + 1400; emit('float', { text: 'parried', pos: player.pos.clone().setY(player.pos.y + player.H + 0.3), col: '#ffe9b0' }); emit('sound', { k: 'glint', pos: player.pos }); emit('did', 'parry'); MF.sparks && MF.sparks(player.pos.x + Math.sin(player.yaw) * 0.6, player.pos.y + 1.2, player.pos.z + Math.cos(player.yaw) * 0.6); stopUntil = performance.now() + 120; shake = Math.max(shake, 0.12);
+    if (flatDist(atk, player) < 5) { atk.status.stun = Math.max(atk.status.stun || 0, 1.1); MF.stagger(atk, 1); if (atk.windup) atk.windup = null; atk.recPlus = (atk.recPlus || 0) + 0.6; knock(atk, dirTo(player, atk, _q), 1.6); } }
+  const G_SHIELD = { id: 'arms-guard', armsguard: 1, name: 'Shield', guard: 0.86, hold: true, mp: 0 }, G_BLADE = { id: 'arms-guard', armsguard: 1, name: 'Guard', guard: 0.55, hold: true, mp: 0 };
   function guardKey(down) {
-    const d = techs.get('brace') || techs.get('block');
     if (!down) { if (holding && holding.key) holdEnd(); return; }
+    const IT = window.ELY_ITEMS, sh = IT && IT.guardOf(me) > 0, wp = IT && armsOf(); let d = techs.get('brace') || techs.get('block'); if (sh || (wp && !d)) d = sh ? G_SHIELD : G_BLADE; if (aimT) { aimT = 0; ART3.cancel(); }
     if (!d) { emit('toast', legacy() ? 'Blocking is learnt from Brother Ilo.' : 'You have not learnt to block yet: Brother Ilo teaches it once your punch is at 2.'); return; }
     if (!holding || holding.s !== d) { holdStart(d, skills.indexOf(d)); if (holding) holding.key = true; }
   }
@@ -774,6 +818,7 @@ export function createWorld(opt) {
     if (castState && castState.weave && !auto) { letGo(); return true; }
     const now = gms; if (now < gcdUntil || castState) { if (!auto) queued = { s, slot, at: now }; return false; }
     if (player.status.stun > 0 || player.status.freeze > 0) { emit('toast', player.status.freeze > 0 ? 'Frozen.' : 'Stunned.'); return false; }
+    if (ART3 && !s.art && (s.weapon || s.tech === 'punch') && !player.model.userData.beast) s = artOf(s);
     const owner = SYS().isOwner(me), n = norm(s);
     if (n.tech === 'dodge') { roll(); return true; }
     const selfish = s.weapon ? false : n.tier === 'self' || !!s.self || n.kind === 'move' || (n.kind === 'heal' && !(s.ally && locked && locked.kind === 'remote')) || n.tier === 'field';
@@ -782,7 +827,7 @@ export function createWorld(opt) {
     if (!s.weapon && !selfish && n.tier === 'touch' && (!tgt || flatDist(tgt, player) - (tgt.r || 0.5) > touchR(s) + 0.3)) { const q = postNear(touchR(s) + 0.4); if (q) tgt = q; }
     if (s.weapon && (!tgt || flatDist(tgt, player) - (tgt.r || 0.5) > s.reach)) { const q = postNear(s.reach + 0.3); if (q) tgt = q; }
     if (!selfish && !tgt && n.kind !== 'strike' && !s.weapon && !s.recipe) { emit('toast', 'No target. Press Tab, or tap one.'); return false; }
-    if (s.weapon) { if (!tgt) { emit('toast', 'No target. Press Tab, or tap one.'); return false; } if (flatDist(tgt, player) - (tgt.r || 0.5) > s.reach) { if (!auto) emit('toast', 'Too far for a blow: it reaches ' + s.reach.toFixed(1) + ' m.'); return false; } }
+    if (s.weapon) { const d = tgt ? flatDist(tgt, player) - (tgt.r || 0.5) : 1e9; if (auto && d > s.reach) return false; if (d > (s.throw || s.ranged ? 90 : s.reach + Math.max(1.7, s.go || 0) + 0.4)) tgt = null; } // out of reach, the movement is still yours to make
     else if (tgt && tgt !== player && n.tier === 'touch') {
       const d = flatDist(tgt, player) - (tgt.r || 0.5);
       if (d > touchR(s) + 0.3) { if ((n.kind === 'strike' && !auto) || n.mech === 'light') tgt = null; else { if (!auto) emit('toast', 'Too far to touch: ' + d.toFixed(1) + ' m. Close in.'); return false; } } // a punch at nothing is still a punch
@@ -791,7 +836,7 @@ export function createWorld(opt) {
       if (flatDist(tgt, player) > R && s.recipe && s.recipe.on) tgt = null; else if (flatDist(tgt, player) > R) { if (!auto) emit('toast', 'Beyond your reach (' + Math.round(R) + ' m).'); return false; }
     }
     // a strike steps into its reach: a pace or two short, you close the gap as the blow is thrown
-    if (!auto && locked && !locked.dead && locked !== player && (n.kind === 'strike') && player.onGround && player.rollT <= 0) { const gap = flatDist(locked, player) - (locked.r || 0.5) - touchR(s) + 0.15;
+    if (!auto && !s.art && locked && !locked.dead && locked !== player && (n.kind === 'strike') && player.onGround && player.rollT <= 0) { const gap = flatDist(locked, player) - (locked.r || 0.5) - touchR(s) + 0.15;
       if (gap > 0 && gap < 2.4) { tgt = locked; const T = Math.max(0.16, SYS().RT.castMs(s) / 1000); knock(player, dirTo(player, locked, _q), Math.min(7.5, gap / T * 1.15)); } }
     const lacks = MATT && s.recipe && (window.ELY_WEAVE ? window.ELY_WEAVE.parts(s.recipe) : [s.recipe]).find((r) => (r.on || r.of) && !MATT.find({ recipe: r }, tgt));
     if (lacks) { const q = lacks.on || lacks.of; emit('toast', { stone: 'There is no loose rock within your reach.', water: 'There is no water near enough.', wood: 'There is no fallen wood there.', tree: 'There is no tree within your reach.', grass: 'Nothing dry grows there.' }[q] || 'There is no ' + q + ' near enough.'); return false; }
@@ -800,14 +845,15 @@ export function createWorld(opt) {
     if (!owner && s.soul && player.hp <= player.maxHp * (s.soul + 0.02)) { emit('toast', 'Your life is too thin to pay for that.'); return false; }
     if (!auto) lastManual = now;
     if (tgt && tgt !== player) player.yaw = Math.atan2(tgt.pos.x - player.pos.x, tgt.pos.z - player.pos.z); // square up to what you strike
-    if (holding && !holding.sense) holdEnd(); // striking drops the guard and breaks the light held at the skin
+    if (holding && !holding.sense && !(holding.s === G_SHIELD && s.weapon && !s.throw)) holdEnd(); // (a shield stays up while the other hand works) striking drops the guard and breaks the light held at the skin
     const weave = !!s.recipe && !s.self && !s.weapon && !s.soul, castMs = Math.max(weave ? 750 : 0, SYS().RT.castMs(s)) * (player.wounds.arms > 0 && (n.kind === 'strike' || s.weapon) ? 1.35 : 1);
     // v6 moves: your own move costs breath, plays its recorded keyframes, lands at the end of its strike keyframe (hitMs); castMs is the whole move
     if (s.move) { if (!owner && player.stamina < s.stamina) { emit('toast', 'Too winded for ' + s.name + ': it takes ' + s.stamina + ' breath.'); return false; } if (!owner) player.stamina -= s.stamina; player.st.pose = MV3.driver(s, () => gms, me.species); }
+    if (s.art) { if (!tgt && !locked) { const f = moveDir(); player.yaw = f.lengthSq() > 0.05 && s.art !== 'back' && s.art !== 'side' ? Math.atan2(f.x, f.z) : s.throw || s.ranged ? yawCam + Math.PI : player.yaw; } if (!s.throw) artStep(s, tgt && tgt !== player ? tgt : null); ART3.begin(s); }
     castState = { weave, s, n, tgt, until: now + (s.move ? s.hitMs : castMs), start: now, slot };
     player.st.charge = !!s.charge && !s.recipe; if (GEST && s.recipe) GEST.begin(s, s.move ? s.hitMs : castMs); // the body has its own way with each weave
     if (n.kind === 'strike' && !s.weapon) { punchSide ^= 1; player.st.pside = player.model.userData.held ? 1 : punchSide; }
-    gcdUntil = now + castMs + SYS().RT.gcdMs(meSys().agi);
+    gcdUntil = now + castMs + SYS().RT.gcdMs(meSys().agi) * (s.gk || 1);
     if (!owner) player.mp -= cost;
     if (s.soul && !owner) player.hp -= player.maxHp * s.soul;
     emit('cast', { slot, ms: castMs, gcd: SYS().RT.gcdMs(meSys().agi) });
@@ -831,10 +877,10 @@ export function createWorld(opt) {
     player.st.charge = false;
     if (s.move && s.stagger > 0 && !SYS().isOwner(me)) { player.status.stun = Math.max(player.status.stun || 0, s.stagger); MF.stagger(player, s.stagger); emit('float', { text: s.balance, pos: player.pos.clone().setY(player.pos.y + player.H + 0.2), col: '#c99' }); } // v6 moves: off balance
     if (GEST && s.recipe) GEST.go(0);
-    if (n.kind === 'strike') player.st.recoil = 0.3; else { player.st.cast = 0.35; player.st.castCol = SCHOOL_COL[s.school] || '#ffd98a'; if (s.school === 'Kinetic' || n.kind === 'move' || !s.school) player.st.cast = 0; } // matter moved by the body shows no light in the hand
+    if (s.art) ART3.hit(); else if (n.kind === 'strike') player.st.recoil = 0.3; else { player.st.cast = 0.35; player.st.castCol = SCHOOL_COL[s.school] || '#ffd98a'; if (s.school === 'Kinetic' || n.kind === 'move' || !s.school) player.st.cast = 0; } // matter moved by the body shows no light in the hand
     if (s.improv && s.recipe && !STUDIO.on) emit('wove', { name: s.name, text: s.text, recipe: s.recipe, fight: !!enc });
     if (enc && s.improv && s.recipe && (!t || t === enc.foe || t === player)) { enc.woven = enc.woven || {}; const js = JSON.stringify(s.recipe); let h = 5381; for (let i = 0; i < js.length; i++) h = Math.imul(h, 33) ^ js.charCodeAt(i); s.id = 'r:' + (h >>> 0).toString(36); if (Object.keys(enc.woven).length < 16) enc.woven[s.id] = s.recipe; enc.casts.push({ t: Math.round(performance.now() - enc.t0), s: s.id }); }
-    if (enc && !s.improv && (!t || t === enc.foe || t === player)) enc.casts.push(Object.assign(s.tech && !s.forged ? { t: Math.round(performance.now() - enc.t0), k: s.tech } : { t: Math.round(performance.now() - enc.t0), s: s.id }, uC > 0.3 ? { u: Math.round(uC * 10) / 10 } : {}));
+    if (enc && !s.improv && (!t || t === enc.foe || t === player)) enc.casts.push(Object.assign(s.tech && !s.forged ? { t: Math.round(performance.now() - enc.t0), k: s.tech } : { t: Math.round(performance.now() - enc.t0), s: s.id }, uC > 0.3 ? { u: Math.round(uC * 10) / 10 } : {}, s.art ? { v: s.art, f: s.flow } : {})); if (s.art && enc && t === enc.foe) flowUp(s);
     if (s.improv) emit('did', 'improv');
     emit('did', 'use:' + tech);
     if (FORMS3 && FORMS3.wants(s) && !(practice && t && t.practice && s.recipe.on)) { if (practice && t && t.practice) { practice.shots++; practice.skill = s.id; emit('practice', practice); } return FORMS3.perform(s, t); }
@@ -849,7 +895,7 @@ export function createWorld(opt) {
         if (!reachT(t)) { if (n.mech === 'press') { MF.hand(player, _q); MF.ring(_q.x, _q.y, _q.z, dir.x, 0, dir.z, 0.3 + 0.2 * Math.cbrt(E / 100), 0.2, 0.4); } emit('float', { text: 'missed', pos: player.pos.clone().setY(player.pos.y + 2), col: '#999' }); return; }
         const mf = s.m || 0.6;
         MF.punch(t, dir, E, n.mech === 'press' || n.mech === 'pact');
-        knock(t, dir, Math.sqrt(2 * mf * E) / (t.mass || 70) * tr().knock); // p = √(2mE)
+        if (s.art) drillAt(t, s); knock(t, dir, Math.sqrt(2 * mf * E) / (t.mass || 70) * tr().knock * (s.push || 1)); // p = √(2mE)
         shake = Math.max(shake, clamp(E / 6000, 0.04, 0.35));
         if (rush > 1.05) emit('float', { text: 'rush ×' + rush.toFixed(1), pos: player.pos.clone().setY(player.pos.y + player.H + 0.5), col: '#ffb070' });
         return hitT(t, s, rush, { J: E, tech });
@@ -948,7 +994,7 @@ export function createWorld(opt) {
     if (castState) return;
     if (!owner && (s.mp || 0) > player.mp) { emit('toast', 'Not enough mana.'); return; }
     if (!owner) player.mp -= s.mp || 0;
-    holding = { s, n, slot, t0: gms, w0: performance.now(), pose: s.guard != null || s.tech === 'block' || s.tech === 'brace', shield: s.jpm > 0 || s.tech === 'mana-shield', invis: s.tech === 'invisibility', sense: s.sense || (n.kind === 'sense' ? 'mana' : null) };
+    holding = { s, n, slot, t0: gms, keen: gms - guardEnd > 380, w0: performance.now(), pose: s.guard != null || s.tech === 'block' || s.tech === 'brace', shield: s.jpm > 0 || s.tech === 'mana-shield', invis: s.tech === 'invisibility', sense: s.sense || (n.kind === 'sense' ? 'mana' : null) };
     if (holding.invis) { MF.invisible(player, true); player.invis = true; }
     if (holding.sense === 'mana') { MF.senseOn = true; senseT = 0; }
     if (holding.sense === 'light' || holding.sense === 'spectrum') MF.senseLight = 1;
@@ -956,7 +1002,7 @@ export function createWorld(opt) {
     emit('did', 'use:' + (s.tech || s.id));
   }
   function holdEnd() {
-    const h = holding; if (!h) return; holding = null;
+    const h = holding; if (!h) return; holding = null; if (h.pose) guardEnd = gms; if (h.s.armsguard) return;
     const ms = Math.round(gms - h.t0), now = performance.now();
     if (enc && ms > 0) { const t = Math.max(0, Math.round(h.w0 - enc.t0)); enc.casts.push({ t, k: h.s.tech || h.s.id, hold: Math.min(ms, Math.round(now - enc.t0 - t) || ms) }); }
     if (h.invis) { MF.invisible(player, false); player.invis = false; }
@@ -1016,6 +1062,8 @@ export function createWorld(opt) {
     if (def === player && atk !== player && window.ELY_ITEMS) { const gd = window.ELY_ITEMS.guardOf(me); if (gd > 0 && front(atk, player)) { dmg *= 1 - gd; blocked = gd; tag = 'blocked'; } } // a shield takes part of a blow from the front
     if (def === player && holding && atk !== player) {
       const h = holding, hs = h.s;
+      if (h.pose && h.keen && gms - h.t0 < 260 && front(atk, player)) { parried(atk); return { landed: false, dmg: 0 }; } // raised at the last moment: turned aside altogether
+      if (h.pose && hs.armsguard && front(atk, player) && !SYS().isOwner(me)) { player.stamina -= 13; if (player.stamina <= 0) { player.stamina = 0; holdEnd(); player.status.stun = Math.max(player.status.stun || 0, 0.7); emit('float', { text: 'guard broken', pos: player.pos.clone().setY(player.pos.y + player.H + 0.4), col: '#ff9a7a' }); } }
       if (h.pose && front(atk, player)) { // the guard: the arms take the blow over a longer stopping distance
         const sh = Math.min(0.92, (hs.guard != null ? hs.guard : 0.5) + tr().guard); dmg *= 1 - sh; blocked = Math.max(blocked, sh); tag = 'blocked ' + Math.round(sh * 100) + '%'; emit('did', 'blocked');
         MF.punch(player, _q.set(player.pos.x - atk.pos.x, 0, player.pos.z - atk.pos.z).normalize(), (o.J || blowJ(s)) * 0.3, false);
@@ -1039,6 +1087,7 @@ export function createWorld(opt) {
     def.hp -= dmg; def.hurt = 0.25; def.hitDir = dirTo(atk, def, new THREE.Vector3());
     if (def !== player && def.windup && !def.windup.heavy && dmg > def.maxHp * tr().stagger) { def.windup = null; def.atk = Math.max(def.atk || 0, 0.5); emit('float', { text: 'staggered', pos: def.pos.clone().setY(def.pos.y + (def.H || 1.6) + 0.5), col: '#ffd98a' }); }
     MF.wound(def, dmg / Math.max(1, def.maxHp));
+    if (def === player && dmg > 0 && !tag) { flow = 0; link = 0; }
     if (def === player && enc) enc.taken += dmg;
     if (def === player) emit('hurt', dmg);
     emit('float', { text: (tag ? tag + ' · ' : '') + String(dmg) + J, pos: def.pos.clone().setY(def.pos.y + (def.H || 1.6)), col: def === player ? '#ff6b6b' : '#fff2c8' });
@@ -1108,7 +1157,7 @@ export function createWorld(opt) {
     e.model.userData.ent = e; e.model.traverse((m) => { m.userData.ent = e; });
     monsters.set(sp.id, e);
   }
-  function clearMonsters(keep) { for (const [id, e] of monsters) { if (keep && keep(e)) continue; freeModel(e.model); entities.splice(entities.indexOf(e), 1); monsters.delete(id); } }
+  function clearMonsters(keep) { for (const [id, e] of monsters) { if (keep && keep(e)) continue; if (locked === e) setTarget(null); freeModel(e.model); entities.splice(entities.indexOf(e), 1); monsters.delete(id); } }
   function freeModel(o) { if (!o) return; scene.remove(o); o.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
   /* foes that are not wild beasts: sparring monks, duel opponents, storm beasts */
   function endBout(f) { if (!f || f.gone) return; f.gone = true; if (locked === f) setTarget(null); const i = entities.indexOf(f); if (i >= 0) { entities.splice(i, 1); freeModel(f.model); } if (f.stands) { f.stands.hidden = false; f.stands.model.visible = true; } }
@@ -1273,6 +1322,7 @@ export function createWorld(opt) {
     const out = [];
     for (const n of npcs) out.push({ kind: 'npc', ent: n, x: n.pos.x, z: n.pos.z, r: 3.2, label: 'Talk to ' + n.name, act: () => emit('talk', n.talk) });
     for (const s of stones) out.push({ kind: 'stone', x: s.x, z: s.z, r: 2.2 + s.obj.userData.r, label: 'Lift the ' + fmtKg(s.kg) + ' stone', act: () => emit('lift', s) });
+    if (window.ELY_ARTS) out.push({ kind: 'rack', x: G.place('training').x - 7, z: G.place('training').z + 9, r: 3, label: 'Take arms from the rack', act: () => emit('menu', 'arms') });
     out.push({ kind: 'training', x: G.place('training').x, z: G.place('training').z + 6, r: 9, label: 'Practise on the dummies', act: () => emit('practice-start', null) });
     for (const p of G.CITY_PLACES) if (p.door) out.push({ kind: 'door', place: p, x: p.door[0], z: p.door[1], r: 3.5, label: 'Enter ' + p.name, act: () => emit('enter', p) });
     for (const p of G.WORLD_PLACES) {
@@ -1286,6 +1336,12 @@ export function createWorld(opt) {
     return out;
   }
   const INTER = interactables();
+  if (window.ELY_ARTS) { // the yard's rack: one of each, standing
+    const t = G.place('training'), rk = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: '#5a4028', roughness: 0.95, flatShading: true }), bar = (w, h2, d, x, y, z) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h2, d), wood); q.position.set(x, y, z); q.castShadow = true; rk.add(q); };
+    bar(3.4, 0.08, 0.1, 0, 1.15, 0); bar(3.4, 0.08, 0.34, 0, 0.12, 0.08); bar(0.1, 1.3, 0.1, -1.7, 0.6, 0); bar(0.1, 1.3, 0.1, 1.7, 0.6, 0);
+    Object.keys(ELY_ARTS.KIT).forEach((k, i) => { const q = I3.weaponModel(ELY_ARTS.KIT[k]), r = ELY_ARTS.KIT[k], up = /axe|hammer/.test(k) ? 0.75 : /spear|staff/.test(k) ? 0.95 : k === 'bow' ? 0.85 : 0.95; if (k === 'shield') { q.rotation.x = Math.PI / 2 - 0.15; q.position.set(-1.45 + i * 0.41, 0.52, 0.2); } else { q.rotation.z = /sword|dagger/.test(k) ? -Math.PI / 2 : Math.PI / 2; q.position.set(-1.45 + i * 0.41, /sword|dagger/.test(k) ? 1.22 : up, 0.12); } rk.add(q); });
+    rk.position.set(t.x - 7, G.height(t.x - 7, t.z + 9), t.z + 9); rk.rotation.y = Math.PI * 0.75; scene.add(rk);
+  }
   const corpseEntry = { kind: 'corpse', x: 0, z: 0, r: 3, label: null, act: () => { const e = corpseEntry.of; if (!e || e.studied) return; e.studied = true; e.deadT = 0; player.st.crouch = 1; setTimeout(() => { player.st.crouch = 0; }, 1600); emit('study-body', { fam: e.fam, name: e.name }); } }; INTER.push(corpseEntry);
   const DIG = createDig({ scene, G, player, me, terrain, inter: INTER, emit, lights: { sun, hemi } }); // digging (dig.js): pits, heaps, the pose, finds
   // v6-camp: camps and the body's heat (camp.js)
@@ -1304,6 +1360,7 @@ export function createWorld(opt) {
     e.hp -= d; MF.wound(e, d / Math.max(1, e.maxHp)); emit('did', 'world:' + h.k);
     if (e.engageArgs && e.engageArgs.kind === 'spar' && e.hp <= e.maxHp * 0.4) { e.hp = Math.max(1, e.hp); e.windup = null; finish('win'); } else if (e.hp <= 0) kill(e);
   }
+  ART3 = ARTS ? createArts({ scene, player, ground: groundAt, solidAt, entities, emit, me, land: flown, lost: (a, far) => { refreshSkills(); emit('sound', { k: 'land', pos: player.pos }); if (far) emit('toast', 'Someone brings your ' + a.rec.form + ' back to you.'); } }) : null;
   const GEST = window.ELY_WEAVE ? createGesture({ player, me }) : null;
   const FORMS3 = window.ELY_WEAVE ? createForms({ gesture: GEST, scene, player, me, HQ, ground: groundAt, MF, emit, MATT, hit: hitT, strike: applyHit, knock, aimAt, solidAt, falloff, entities }) : null;
   const BODY = () => window.ELY_BODY, WEAVE = createWeave({ scene, ground: groundAt, HQ });
@@ -1479,9 +1536,10 @@ export function createWorld(opt) {
     if (queued && now - queued.at > 480) queued = null; else if (queued && !castState && now >= gcdUntil) { const q = queued; queued = null; fire(q.s, false, q.slot); }
     // casting
     if (castState && now >= castState.until) { const cs = castState; castState = null; release(cs); }
-    player.st.punch = castState && !castState.s.weapon && castState.n && castState.n.kind === 'strike' ? clamp((now - castState.start) / Math.max(1, castState.until - castState.start), 0, 1) : null;
+    player.st.punch = castState && !castState.s.art && !castState.s.weapon && castState.n && castState.n.kind === 'strike' ? clamp((now - castState.start) / Math.max(1, castState.until - castState.start), 0, 1) : null;
     if (player.st.recoil > 0) player.st.recoil -= dt;
-    player.st.swing = castState && castState.s.weapon ? clamp((now - castState.start) / (castState.until - castState.start), 0, 1) : null; if (player.st.follow > 0) player.st.follow -= dt;
+    if (drills.n && (drills.n >= 20 || now - drills.at > 3500)) flushDrill(); if (aimT && locked && !locked.dead) player.yaw = lerpAngle(player.yaw, Math.atan2(locked.pos.x - player.pos.x, locked.pos.z - player.pos.z), 0.25);
+    player.st.swing = castState && castState.s.weapon && !castState.s.art ? clamp((now - castState.start) / (castState.until - castState.start), 0, 1) : null; if (player.st.follow > 0) player.st.follow -= dt;
     // habits take over when you stop acting, once a strategist has taught you
     if (enc && me.kit && (me.kit.style || (me.kit.habits || []).some((x) => x.a === 'skill' && x.on !== false)) && habitsOn() && !castState && !holding && now >= gcdUntil && now - lastManual > 2500 && locked && !player.dead) autoHabit();
     if (enc) combatT += dt;
@@ -1517,7 +1575,7 @@ export function createWorld(opt) {
     DIG.tick(dt); // digging, and the weight of the pack on your breath
     if (!boarded()) CAMP.tick(dt); // v6-camp: heat, food, fires
     if (MATT && !boarded() && !(BOARD && BOARD.falling)) MATT.tick(dt);
-    STUDIO.tick(dt); if (FORMS3) FORMS3.tick(dt);
+    STUDIO.tick(dt); if (ART3) ART3.tick(dt); if (FORMS3) FORMS3.tick(dt);
     if (!boarded() && !(BOARD && BOARD.falling)) LIFE.tick(dt); tellTick(); ATTK.show(enc && enc.foe, dt, camera); reticleTick();
     if (enc && entities.indexOf(enc.foe) < 0) finish('flee'); // never fight something that is not there
     { let c = null, cd = 3; for (const e of entities) if (e.kind === 'monster' && e.dead && !e.studied && e.deadT > 1.2 && !e.hidden) { const d = flatDist(e, player); if (d < cd) { cd = d; c = e; } } corpseEntry.of = c; if (c) { corpseEntry.x = c.pos.x; corpseEntry.z = c.pos.z; corpseEntry.label = 'Study the fallen ' + c.name.toLowerCase(); } else corpseEntry.label = null; }
@@ -1634,7 +1692,7 @@ export function createWorld(opt) {
     setControls(o) { Object.assign(CTL, o || {}); try { localStorage.setItem('ely.ctl', JSON.stringify(CTL)); } catch (e) {} if (CTL.cam !== 'mouse' && document.pointerLockElement) document.exitPointerLock(); if (CTL.move !== 'click') { moveTo = null; moveMark.visible = false; } },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
     jump, roll, interact, cast, cycleTarget, tame, strike: strikeKey, get hotbar() { return skills; },
-    get _scene() { return scene; },
+    get _scene() { return scene; }, get bodies() { return entities; },
     stats() { const i = renderer.info; return { lvl, viewFar: Math.round(viewFar), fps: Math.round(fps), tickMs: +perf.tick.toFixed(2), renderMs: +perf.render.toFixed(2), frameMs: +perf.frame.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs ? i.programs.length : 0, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }; },
     fizzle(mpLost, hpLost, why) { // a cast your soul could not hold: the mana is spent and part of it comes back as heat in you
       player.mp = Math.max(0, player.mp - mpLost); player.hp = Math.max(1, player.hp - hpLost);
@@ -1645,7 +1703,7 @@ export function createWorld(opt) {
     castSpell(spell) { const J = JSON.stringify(spell.recipe), own = spell.recipe && allSk.find((x) => x.forged && JSON.stringify(x.recipe) === J); if (own) return cast(-1, false, own); // one you have kept counts like any other
       cast(-1, false, Object.assign({ id: 'imp', improv: true, lv: 1 }, spell)); }, // a successful attempt's one demonstration: not logged
     /* techniques (v5): fire or hold any descriptor; R/X/Q as functions; the held technique; a frozen, steppable clock for tests and screenshots */
-    use(desc) { cast(-1, false, desc); }, punch: strikeKey, guard: guardKey,
+    use(desc) { cast(-1, false, desc); }, punch: strikeKey, guard: guardKey, throwArm: throwKey, get arts() { return ART3; }, get flow() { return flow; }, get casting() { return castState && castState.s; },
     hold(desc, on) { if (on) { if (!holding || holding.s !== desc) holdStart(desc, skills.indexOf(desc)); } else if (holding && (!desc || holding.s === desc)) holdEnd(); },
     get holding() { return holding ? { name: holding.s.name, tech: holding.s.tech || null, ms: Math.round(gms - holding.t0) } : null; },
     get techniques() { return allSk.filter((x) => x.tech); },

@@ -45,14 +45,16 @@
               note: 'A double edge on a grip. Long blades need both hands.' },
     dagger: { name: 'Dagger', mode: 'thrust', hit: 'point', p: { L: [0.15, 0.4, 0.25, 'blade length'], w: [0.018, 0.04, 0.028, 'blade width'], t: [0.003, 0.008, 0.005, 'blade thickness'] },
               note: 'Short and quick. It goes in point first.' },
-    spear:  { name: 'Spear', mode: 'thrust', hit: 'point', two: true, p: { L: [1.5, 3.0, 2.2, 'overall length'], w: [0.025, 0.06, 0.04, 'head width'], t: [0.004, 0.012, 0.008, 'head thickness'] },
-              note: 'A leaf head on an oak haft. Reach is everything.' },
+    spear:  { name: 'Spear', mode: 'thrust', hit: 'point', p: { L: [1.5, 3.0, 2.2, 'overall length'], w: [0.025, 0.06, 0.04, 'head width'], t: [0.004, 0.012, 0.008, 'head thickness'] },
+              note: 'A leaf head on an oak haft. Reach is everything. Up to 1.9 m it leaves a hand for a shield.' },
     axe:    { name: 'Axe', mode: 'swing', hit: 'edge', p: { L: [0.4, 1.1, 0.7, 'haft length'], w: [0.08, 0.22, 0.13, 'blade depth'], t: [0.01, 0.035, 0.02, 'head thickness'] },
               note: 'A wedge at the end of an oak haft: the mass sits where the blow lands.' },
     hammer: { name: 'Hammer', mode: 'swing', hit: 'blunt', p: { L: [0.35, 1.1, 0.6, 'haft length'], w: [0.035, 0.12, 0.045, 'face width'], t: [0.08, 0.25, 0.12, 'head length'] },
               note: 'A block on an oak haft. No edge to dull; it breaks what it meets.' },
     staff:  { name: 'Staff', mode: 'swing', hit: 'blunt', two: true, p: { L: [1.2, 2.2, 1.8, 'length'], t: [0.012, 0.03, 0.018, 'radius'] },
               note: 'One piece of one material, swung with both hands.' },
+    bow:    { name: 'Bow', mode: 'draw', hit: 'point', two: true, p: { L: [1.0, 2.0, 1.5, 'length'], t: [0.009, 0.022, 0.014, 'limb radius'] },
+              note: 'A stave and a string. It stores the work of your arm and gives it to forty grams of arrow.' },
     shield: { name: 'Shield', mode: 'none', off: true, p: { L: [0.2, 0.45, 0.3, 'radius'], t: [0.003, 0.03, 0.015, 'thickness'] },
               note: 'A round shield for the other hand. It takes part of each blow from the front.' }
   };
@@ -64,7 +66,7 @@
   var STOP = { edge: 0.02, point: 0.02, blunt: 0.01 }; // m: how far the weapon travels into the target while it stops
   var LOSS = 1.25;                // forging loses a quarter of the stock to scale, flash and grinding
 
-  function two(r) { var f = FORMS[r.form]; return !!(f.two || (r.form === 'sword' && r.L > 1.0) || ((r.form === 'axe' || r.form === 'hammer') && r.L >= 0.8)); }
+  function two(r) { var f = FORMS[r.form]; return !!(f.two || (r.form === 'spear' && r.L > 1.9) || (r.form === 'sword' && r.L > 1.0) || ((r.form === 'axe' || r.form === 'hammer') && r.L >= 0.8)); }
 
   /* ───── geometry: each part is a run of slices along the weapon's axis. x = 0 is the hand that holds it, +x towards the tip. ───── */
   function parts(r) {
@@ -101,6 +103,7 @@
         break;
       }
       case 'staff': part('staff', M, -0.25 * L, 0.75 * L, R2(t)); break;
+      case 'bow': part('stave', M, -0.5 * L, 0.5 * L, function (u) { return R2(t * (1 - 0.55 * Math.abs(2 * u - 1))); }); break;
       case 'shield': part('board', M, -0.0005, 0.0005, 0); break;
     }
     return P;
@@ -179,6 +182,9 @@
       if (!owner && out.hold > 0.6 * B.tau) why.push('Too heavy to hold up: ' + kg(mp.m) + ' on your forearm needs ' + Math.round(out.hold) + ' N·m; your arm holds ' + Math.round(0.6 * B.tau) + '.');
       out.ok = !why.length; out.why = why; return out;
     }
+    if (f.mode === 'draw') { // a spring between your hands: the force you can hold at full draw, over the length of it, and most of that into the arrow
+      var stiff = Math.pow(r.t / 0.013, 4) * 1.6 / Math.pow(r.L, 3) * clamp(mt.yield / 50, 0.6, 3), pull = Math.min(B.F * 1.25, 330 * stiff), d = Math.min(0.72, r.L * 0.48), ar = 0.04; out.draw = pull; out.stroke = d; out.mMove = ar; out.KE = 0.5 * pull * d; out.E = 0.8 * out.KE; out.vTip = out.vHit = Math.sqrt(2 * out.E / ar); out.tSwing = 0.32 + pull / (B.F * 4); out.reach = Math.round(12 + out.vTip * 0.3); out.xs = 0; out.hold = mp.m * G * B.a;
+      out.stress = mt.yield * 1e6 * clamp(d / (r.L * 0.5), 0.2, 1) * 0.6; out.SF = mt.yield * 1e6 / out.stress; out.F = out.E / 0.02; out.P = out.F / (Math.PI * 0.0008 * 0.0008); out.sharp = sharpness('iron'); out.blows = 9999; out.wear = wear || 0; out.worn = false; out.k = 1.5 + out.sharp; out.Eeff = out.E * out.k; out.p = Math.min(60, Math.round(6 + 54 * Math.sqrt(out.Eeff / E0))); out.ms = Math.round(clamp(2.2 * out.tSwing * 1000, 200, 5000)); out.fx = []; if (!owner && pull < 60) why.push('It is too weak to throw an arrow.'); out.ok = !why.length; out.why = why; return out; }
     var hands = out.two ? 1.6 : 1, tau = B.tau * hands;
     // can you hold it out at all? gravity's torque about the shoulder against what the arm holds still
     out.hold = mp.m * G * Math.max(0, B.a + mp.xc);
@@ -252,7 +258,7 @@
     var ph = physics(c, it, it.wear);
     var k = c.kit || {}, lv = ((k.sk || {}).arms || { lv: 1 }).lv;
     return { id: 'arms', name: it.name, p: ph.p, mp: 0, phys: 1, fx: ph.fx, castMs: ph.ms, weapon: true, item: it.id, form: it.form, mat: it.mat,
-      reach: Math.round(ph.reach * 100) / 100, lv: lv, hit: ph.hit, joules: ph.E, worn: ph.worn };
+      reach: Math.round(ph.reach * 100) / 100, lv: lv, hit: ph.hit, joules: ph.E, worn: ph.worn, ranged: it.form === 'bow' ? 1 : 0 };
   }
   function guardOf(c) { var it = equipped(c, 'off'); if (!it || it.form !== 'shield') return 0; var ph = physics(c, it); return ph.ok ? ph.guard : 0; }
 
