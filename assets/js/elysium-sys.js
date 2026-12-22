@@ -404,7 +404,8 @@
 
   /* ───── real time: the same numbers the turn-based fight uses, as expected values (no dice), so the server can check a fight ───── */
   // a weapon's strike carries its own swing time in castMs
-  var RT = { castMs: function (s) { return s && s.castMs > 0 ? s.castMs : s && s.charge ? 1200 : 300; }, gcdMs: function (agi) { return Math.max(450, 20000 / Math.max(1, agi)); },
+  var RT = { castMs: function (s) { return s && s.castMs > 0 ? s.castMs : s && s.charge ? 1200 : 300; }, gcdMs: function (agi) { return Math.max(380, 14000 / Math.max(1, agi)); }, // v10: blows follow each other faster
+   
     mpRegen: function (maxMp) { return maxMp * 0.015; }, hpRegen: function (maxHp) { return maxHp * 0.02; }, foeGcdMs: function (agi) { return Math.max(700, 26000 / Math.max(1, agi)); } };
   function expectedHit(Asrc, s, Bsrc, o) {
     o = o || {};

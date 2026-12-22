@@ -117,11 +117,13 @@
     var bear = function (x, z) { return ((Math.atan2(x - s.x, -(z - s.z)) * 180 / Math.PI) + 360) % 360; };
     var lm = [['City', bear(GEO.CITY.x, GEO.CITY.z), 'gold'], ['Tree', bear(GEO.TREE.x, GEO.TREE.z), 'jade']];
     var html = '';
-    marks.concat(lm).forEach(function (mk) { var d = ((mk[1] - hd + 540) % 360) - 180; if (Math.abs(d) < 75) html += '<span class="cm ' + (mk[2] || '') + '" style="left:' + (50 + d / 75 * 50) + '%">' + mk[0] + '</span>'; });
+    var o0 = s.objective ? ((bear(s.objective.x, s.objective.z) - hd + 540) % 360) - 180 : 0, side0 = Math.abs(o0) >= 70 ? Math.sign(o0) : 0;
+    marks.concat(lm).forEach(function (mk) { var d = ((mk[1] - hd + 540) % 360) - 180; if (Math.abs(d) < 75 && !(side0 && d * side0 > -6)) html += '<span class="cm ' + (mk[2] || '') + '" style="left:' + (50 + d / 75 * 50) + '%">' + mk[0] + '</span>'; });
     // where you are meant to go next: on the compass, or an arrow at its edge saying which way to turn
     if (s.objective) { var od = ((bear(s.objective.x, s.objective.z) - hd + 540) % 360) - 180, lab = esc(s.objective.label) + ' · ' + Math.round(s.objective.d) + ' m';
       html += Math.abs(od) < 70 ? '<span class="cm obj" style="left:' + (50 + od / 75 * 50) + '%">◆ ' + lab + '</span>' : '<span class="cm obj edge" style="' + (od < 0 ? 'left:4%' : 'right:4%') + '">' + (od < 0 ? '‹ ' + lab : lab + ' ›') + '</span>'; }
     H.compass.innerHTML = html + '<i class="cm-mid"></i>';
+    miniMap(s);
     var zn = s.zone && zoneName(s.zone);
     if (zn !== last.zone) { H.zone.textContent = zn || ''; last.zone = zn; }
     // the body, in numbers
@@ -798,51 +800,92 @@
       seen: function (i, j) { if (!grid) load(); return !!grid[j * N + i]; }
     };
   })();
-  var MAPIMG = null;
-  function mapImage() {
-    if (MAPIMG) return MAPIMG;
-    var R = 256, c = document.createElement('canvas'); c.width = c.height = R; var x = c.getContext('2d'), img = x.createImageData(R, R);
-    var ZC = { city: [130, 120, 140], edge: [62, 96, 66], hollows: [110, 100, 112], jungle: [44, 96, 82], grove: [64, 92, 56], heart: [60, 100, 92] };
-    for (var j = 0; j < R; j++) for (var i = 0; i < R; i++) {
-      var wx = -GEO.SIZE / 2 + (i + 0.5) / R * GEO.SIZE, wz = -GEO.SIZE / 2 + (j + 0.5) / R * GEO.SIZE, y = GEO.height(wx, wz), o = (j * R + i) * 4;
-      var col = y < 0 ? [26, 40, 72] : ZC[GEO.zoneAt(wx, wz)], sh = 0.55 + Math.min(0.6, y / 140) + (GEO.height(wx - 6, wz - 6) - y) * -0.03;
-      img.data[o] = col[0] * sh; img.data[o + 1] = col[1] * sh; img.data[o + 2] = col[2] * sh; img.data[o + 3] = 255;
+  /* the drawn map: relief lit from the north-west, contours every 12 m, water by depth; painted a few rows at a time so nothing stalls */
+  var MAPIMG = null, MAPN = 640, mapRow = 0, mapPrev = null, mapDone = [];
+  function mapImage() { if (!MAPIMG) { MAPIMG = document.createElement('canvas'); MAPIMG.width = MAPIMG.height = MAPN; paintMap(); } return MAPIMG; }
+  function paintMap() {
+    var R = MAPN, x = MAPIMG.getContext('2d'), ZC = { city: [150, 136, 158], edge: [86, 128, 82], hollows: [136, 122, 136], jungle: [52, 118, 98], grove: [98, 132, 70], heart: [66, 126, 120] }, t0 = performance.now(), px = GEO.SIZE / R;
+    while (mapRow < R && performance.now() - t0 < 9) {
+      var img = x.createImageData(R, 1), row = new Float32Array(R), wz = -GEO.SIZE / 2 + (mapRow + 0.5) * px;
+      for (var i = 0; i < R; i++) {
+        var wx = -GEO.SIZE / 2 + (i + 0.5) * px, y = row[i] = GEO.height(wx, wz), o = i * 4, up = mapPrev ? mapPrev[i] : y, lf = i ? row[i - 1] : y, c, sh;
+        if (y < 0) { var dp = Math.min(1, -y / 5); c = [44 - 18 * dp, 92 - 38 * dp, 128 - 34 * dp]; sh = 1; if (up >= 0 || lf >= 0) sh = 1.45; }
+        else { c = ZC[GEO.zoneAt(wx, wz)]; sh = Math.max(0.45, Math.min(1.5, 0.82 + ((y - up) + (y - lf)) * 0.075 + Math.min(0.25, y / 420))); if (Math.floor(y / 12) !== Math.floor(up / 12) || Math.floor(y / 12) !== Math.floor(lf / 12)) sh *= 0.8; sh *= 0.95 + 0.1 * GEO.hash2(i, mapRow); }
+        img.data[o] = c[0] * sh; img.data[o + 1] = c[1] * sh; img.data[o + 2] = c[2] * sh; img.data[o + 3] = 255;
+      }
+      x.putImageData(img, 0, mapRow); mapPrev = row; mapRow++;
     }
-    x.putImageData(img, 0, 0); MAPIMG = c; return c;
+    if (mapRow < R) return void setTimeout(paintMap, 12);
+    var toP = function (p) { return [(p[0] + GEO.SIZE / 2) / px, (p[1] + GEO.SIZE / 2) / px]; };
+    [['rgba(40,26,16,.55)', 4.2, []], ['#d9b98a', 1.8, [5, 3]]].forEach(function (st) { x.strokeStyle = st[0]; x.lineWidth = st[1]; x.setLineDash(st[2]); x.lineJoin = x.lineCap = 'round'; GEO.PATHS.forEach(function (pl) { x.beginPath(); pl.forEach(function (p, k) { var q = toP(p); if (k) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); }); x.stroke(); }); });
+    x.setLineDash([]); GEO.CITY_PLACES.forEach(function (p) { if (!p.w) return; var q = toP([p.x - p.w / 2, p.z - p.d / 2]); x.fillStyle = p.col || '#e9b65c'; x.fillRect(q[0], q[1], p.w / px, p.d / px); x.strokeStyle = '#1a1420'; x.lineWidth = 1; x.strokeRect(q[0], q[1], p.w / px, p.d / px); });
+    mapDone.forEach(function (f) { f(); }); mapDone = [];
+  }
+  var veil = null, veilAt = 0;
+  function veilImage() { // what you have not seen is darkness, soft at its edge
+    var N = fog.N; if (veil && Date.now() - veilAt < 1500) return veil; veil = veil || document.createElement('canvas'); veil.width = veil.height = N; veilAt = Date.now();
+    var x = veil.getContext('2d'), img = x.createImageData(N, N); for (var j = 0; j < N; j++) for (var i = 0; i < N; i++) { var o = (j * N + i) * 4; img.data[o] = 9; img.data[o + 1] = 8; img.data[o + 2] = 18; img.data[o + 3] = fog.seen(i, j) ? 0 : 255; } x.putImageData(img, 0, 0); return veil;
+  }
+  var ICON = { well: ['◉', '#7dffd6'], guild: ['⚑', '#ffd98a'], shrine: ['✦', '#c9f7ff'], tablet: ['▤', '#e8dcc8'], dojo: ['⚔', '#ff9a8a'], library: ['❖', '#9dbcff'], smithy: ['⚒', '#f0a060'], tailor: ['✂', '#dba6f2'], pagoda: ['▲', '#ffd98a'], training: ['✊', '#ffb4a0'], stones: ['●', '#d8d0dc'], gate: ['≡', '#e9dcc0'] };
+  function seenPlaces() {
+    var known = (W ? W.known() : []).concat(SYS.kit(me()).found || []), cs = GEO.SIZE / fog.N;
+    return GEO.allPlaces().filter(function (p) { return p.kind !== 'cache' && p.kind && (p.zone ? known.indexOf(p.id) >= 0 : fog.seen(Math.floor((p.x + GEO.SIZE / 2) / cs), Math.floor((p.z + GEO.SIZE / 2) / cs))); });
+  }
+  /* draw the world round (cx, cz) at k pixels a metre; used by the big map and the small one */
+  function drawMap(ctx, w, hh, cx, cz, k, o) {
+    var X = function (x) { return w / 2 + (x - cx) * k; }, Y = function (z) { return hh / 2 + (z - cz) * k; }, S = GEO.SIZE * k, ox = X(-GEO.SIZE / 2), oy = Y(-GEO.SIZE / 2);
+    ctx.fillStyle = '#090812'; ctx.fillRect(0, 0, w, hh); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(mapImage(), ox, oy, S, S); ctx.drawImage(veilImage(), ox, oy, S, S);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    var text = function (t, x, y, font, col) { ctx.font = font; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(9,8,18,.85)'; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y); };
+    if (o.big && k < 2.2) [['edge', -290, -260], ['hollows', 0, -420], ['jungle', 0, 420], ['grove', 310, -300], ['heart', 620, -330]].forEach(function (z) { var i = Math.floor((z[1] + GEO.SIZE / 2) / (GEO.SIZE / fog.N)), j = Math.floor((z[2] + GEO.SIZE / 2) / (GEO.SIZE / fog.N)); if (fog.seen(i, j)) text(zoneName(z[0]), X(z[1]), Y(z[2]), 'italic 600 26px "Cormorant Garamond", serif', 'rgba(244,234,214,.6)'); });
+    var r = o.big ? 9 : 7, placed = [];
+    seenPlaces().concat([{ id: 'tree', kind: 'tree', name: 'The great tree', x: GEO.TREE.x, z: GEO.TREE.z, zone: 'heart' }]).forEach(function (p) {
+      var x = X(p.x), y = Y(p.z); if (x < -20 || y < -20 || x > w + 20 || y > hh + 20) return;
+      if (!p.zone && o.big && k < 1.1 && p.kind !== 'well') return; // the City's houses appear as you look closer
+      var ic = p.kind === 'tree' ? ['♣', '#6fe0b0'] : ICON[p.kind] || ['•', '#fff'];
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = 'rgba(12,10,22,.82)'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = ic[1]; ctx.stroke(); ctx.fillStyle = ic[1]; ctx.font = (r + 3) + 'px sans-serif'; ctx.fillText(ic[0], x, y + 0.5);
+      if (o.big) { var nm = !p.zone && k < 1.1 ? 'City of Monks' : p.name, ly = y - r - 9; while (placed.some(function (q) { return Math.abs(q[0] - x) < 90 && Math.abs(q[1] - ly) < 14; }) && ly > y - 60) ly -= 14; placed.push([x, ly]); text(nm, x, ly, '600 15px "Cormorant Garamond", serif', '#f4ead6'); }
+    });
+    (o.pins || []).forEach(function (p) { var x = X(p[0]), y = Y(p[1]); ctx.fillStyle = '#ff6b6b'; ctx.strokeStyle = '#2a0a0a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 5, y - 11); ctx.arc(x, y - 13, 5.4, 2.7, 6.72); ctx.closePath(); ctx.fill(); ctx.stroke(); });
+    if (!W) return; var s = o.s || W.state;
+    W.radar(o.big ? 60 : 75).forEach(function (m) { ctx.fillStyle = m[2] === 'remote' ? '#7db8ff' : m[2] === 'pet' ? '#9dff9d' : m[3] === 'boss' ? '#ff3b2e' : '#ff8a6a'; ctx.beginPath(); ctx.arc(X(m[0]), Y(m[1]), m[3] === 'boss' ? 4.5 : 3, 0, 7); ctx.fill(); });
+    if (s.objective) { var gx = X(s.objective.x), gy = Y(s.objective.z), dx = gx - w / 2, dy = gy - hh / 2, L = Math.hypot(dx, dy), lim = o.big ? 1e9 : w / 2 - 9; if (L > lim) { gx = w / 2 + dx / L * lim; gy = hh / 2 + dy / L * lim; } ctx.save(); ctx.translate(gx, gy); ctx.rotate(Math.PI / 4); ctx.fillStyle = '#ffd98a'; ctx.strokeStyle = '#3a2408'; ctx.fillRect(-4.5, -4.5, 9, 9); ctx.strokeRect(-4.5, -4.5, 9, 9); ctx.restore(); }
+    ctx.save(); ctx.translate(X(s.x), Y(s.z)); ctx.rotate(s.heading * Math.PI / 180);
+    var g = ctx.createRadialGradient(0, 0, 2, 0, 0, 34); g.addColorStop(0, 'rgba(255,217,138,.45)'); g.addColorStop(1, 'rgba(255,217,138,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 34, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffd98a'; ctx.strokeStyle = '#1a1208'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(0, 3.5); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
   }
   function openMap() {
-    var cv = h('canvas', { class: 'map-cv', width: 900, height: 900 }), ctx = cv.getContext('2d');
-    var pins = JSON.parse(localStorage.getItem('ely.pins.' + me().id) || '[]');
-    function draw() {
-      var S = cv.width, f = S / GEO.SIZE, toS = function (x, z) { return [(x + GEO.SIZE / 2) * f, (z + GEO.SIZE / 2) * f]; };
-      ctx.fillStyle = '#07060f'; ctx.fillRect(0, 0, S, S);
-      ctx.imageSmoothingEnabled = true; ctx.drawImage(mapImage(), 0, 0, S, S);
-      // what you have not seen is darkness
-      var N = fog.N, cs = S / N;
-      ctx.fillStyle = '#07060f';
-      for (var j = 0; j < N; j++) for (var i = 0; i < N; i++) if (!fog.seen(i, j)) ctx.fillRect(i * cs - 0.5, j * cs - 0.5, cs + 1, cs + 1);
-      ctx.font = '600 15px "Cormorant Garamond", serif'; ctx.textAlign = 'center';
-      var known = (W ? W.known() : []).concat(SYS.kit(me()).found || []);
-      GEO.allPlaces().forEach(function (p) {
-        var seen = p.zone ? known.indexOf(p.id) >= 0 : fog.seen(Math.floor((p.x + GEO.SIZE / 2) / (GEO.SIZE / N)), Math.floor((p.z + GEO.SIZE / 2) / (GEO.SIZE / N)));
-        if (!seen || p.kind === 'cache') return; var q = toS(p.x, p.z);
-        ctx.fillStyle = p.kind === 'well' ? '#5effc8' : p.kind === 'guild' ? '#ffd98a' : p.kind === 'shrine' ? '#c9f7ff' : '#e8dcc8';
-        ctx.beginPath(); ctx.arc(q[0], q[1], 3.5, 0, 7); ctx.fill();
-        if (!p.zone || p.kind === 'guild' || p.kind === 'well') { ctx.fillStyle = 'rgba(244,234,214,.75)'; ctx.fillText(p.name, q[0], q[1] - 8); }
-      });
-      // the tree can be seen from anywhere
-      var tq = toS(GEO.TREE.x, GEO.TREE.z); ctx.fillStyle = '#3fbf94'; ctx.beginPath(); ctx.arc(tq[0], tq[1], 6, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(244,234,214,.85)'; ctx.fillText('the great tree', tq[0], tq[1] - 10);
-      pins.forEach(function (p) { var q = toS(p[0], p[1]); ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q[0], q[1], 6, 0, 7); ctx.stroke(); });
-      if (W) { var s = W.state, q = toS(s.x, s.z), a = s.heading * Math.PI / 180; ctx.save(); ctx.translate(q[0], q[1]); ctx.rotate(a); ctx.fillStyle = '#ffd98a'; ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(6, 7); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill(); ctx.restore(); }
-    }
-    cv.addEventListener('click', function (e) {
-      var r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * GEO.SIZE - GEO.SIZE / 2, z = (e.clientY - r.top) / r.height * GEO.SIZE - GEO.SIZE / 2;
-      var i = pins.findIndex(function (p) { return Math.hypot(p[0] - x, p[1] - z) < 25; });
-      if (i >= 0) pins.splice(i, 1); else pins.push([Math.round(x), Math.round(z)]);
-      localStorage.setItem('ely.pins.' + me().id, JSON.stringify(pins)); draw();
+    var SZ = 1000, cv = h('canvas', { class: 'map-cv', width: SZ, height: SZ }), ctx = cv.getContext('2d'), key = 'ely.pins.' + me().id, pins = JSON.parse(localStorage.getItem(key) || '[]');
+    var min = SZ / GEO.SIZE, k = min * 2.4, s = W ? W.state : { x: GEO.CITY.x, z: GEO.CITY.z, heading: 0 }, cx = s.x, cz = s.z, ptr = {}, moved = 0, pinch = 0, live = 0;
+    function fit() { var half = SZ / 2 / k, m = GEO.SIZE / 2; cx = half >= m ? 0 : Math.max(-m + half, Math.min(m - half, cx)); cz = half >= m ? 0 : Math.max(-m + half, Math.min(m - half, cz)); }
+    function draw() { fit(); drawMap(ctx, SZ, SZ, cx, cz, k, { big: true, pins: pins }); }
+    function at(e) { var r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * SZ, (e.clientY - r.top) / r.height * SZ]; }
+    function zoom(f, q) { var x = cx + (q[0] - SZ / 2) / k, z = cz + (q[1] - SZ / 2) / k; k = Math.max(min, Math.min(min * 14, k * f)); cx = x - (q[0] - SZ / 2) / k; cz = z - (q[1] - SZ / 2) / k; draw(); }
+    cv.addEventListener('wheel', function (e) { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0014), at(e)); }, { passive: false });
+    cv.addEventListener('pointerdown', function (e) { cv.setPointerCapture(e.pointerId); ptr[e.pointerId] = at(e); if (Object.keys(ptr).length === 1) moved = 0; pinch = 0; });
+    cv.addEventListener('pointermove', function (e) {
+      var o = ptr[e.pointerId]; if (!o) return; var q = at(e), ids = Object.keys(ptr); ptr[e.pointerId] = q; moved += Math.abs(q[0] - o[0]) + Math.abs(q[1] - o[1]);
+      if (ids.length > 1) { var a = ptr[ids[0]], b = ptr[ids[1]], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(d / pinch, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); pinch = d; return; }
+      cx -= (q[0] - o[0]) / k; cz -= (q[1] - o[1]) / k; draw();
     });
-    draw();
-    openPanel('map', 'What you have seen', null, null, h('div', { class: 'mapbox' }, cv, h('p', { class: 'note' }, 'Click to place or remove a pin of your own. The rest you will have to find.')));
+    cv.addEventListener('pointercancel', function (e) { delete ptr[e.pointerId]; });
+    cv.addEventListener('pointerup', function (e) {
+      var was = Object.keys(ptr).length; delete ptr[e.pointerId]; if (moved > 9 || was > 1) return;
+      var q = at(e), x = cx + (q[0] - SZ / 2) / k, z = cz + (q[1] - SZ / 2) / k, i = pins.findIndex(function (p) { return Math.hypot(p[0] - x, p[1] - z) < 16 / k; });
+      if (i >= 0) pins.splice(i, 1); else pins.push([Math.round(x), Math.round(z)]); localStorage.setItem(key, JSON.stringify(pins)); draw();
+    });
+    draw(); if (mapRow < MAPN) mapDone.push(draw);
+    live = setInterval(function () { if (!document.body.contains(cv)) return clearInterval(live); if (!Object.keys(ptr).length) draw(); }, 700);
+    var b = function (t, f) { return h('button', { class: 'mini', onclick: f }, t); };
+    openPanel('map', 'What you have seen', null, null, h('div', { class: 'mapbox' }, cv, h('div', { class: 'row' }, b('closer', function () { zoom(1.5, [SZ / 2, SZ / 2]); }), b('further', function () { zoom(1 / 1.5, [SZ / 2, SZ / 2]); }), b('where I am', function () { var n = W.state; cx = n.x; cz = n.z; k = Math.max(k, min * 3); draw(); }), b('everything', function () { k = min; draw(); })),
+      h('p', { class: 'note' }, 'Scroll or pinch to zoom, drag to move, click to place or remove a pin. Gold is your next step.')));
+  }
+  var miniAt = 0;
+  function miniMap(s) { // the ground near you, in the corner; click it for the whole map
+    if (phone || !W) return; if (!H.mini) { H.mini = h('canvas', { class: 'h-mini', width: 340, height: 340, title: 'Open the map (M)', onclick: openMap }); hud.append(H.mini); }
+    if (Date.now() - miniAt < 180) return; miniAt = Date.now(); var pins = []; try { pins = JSON.parse(localStorage.getItem('ely.pins.' + me().id) || '[]'); } catch (e) {}
+    var c = H.mini.getContext('2d'); c.setTransform(2, 0, 0, 2, 0, 0); drawMap(c, 170, 170, s.x, s.z, 1.05, { s: s, pins: pins });
   }
 
   /* ───────────── touch controls ───────────── */

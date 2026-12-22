@@ -381,7 +381,7 @@
         var ax = +a.x, az = +a.z, near = isFinite(ax) && isFinite(az);
         var far = sc && near && sc.cx != null && Math.hypot(ax - sc.cx, az - sc.cz) > 220;
         if (!sc || sc.zone !== zid || now - sc.at > SCOUT_MS || far || sc.list.filter(function (x) { return !x.used; }).length < 3) {
-          var count = { edge: 16, hollows: 14, jungle: 14, grove: 12, heart: 10 }[zid] || 10, list = [];
+          var count = { edge: 11, hollows: 10, jungle: 10, grove: 8, heart: 7 }[zid] || 7 /* v10: rarer, about two thirds */, list = [];
           for (var q = 0; q < count; q++) {
             var roll = rnd(), ty = roll < 0.06 ? 'micro' : roll < 0.06 + zd.boss ? 'boss' : 'normal';
             var pool = zd.monsters.filter(function (m) { return m.type === ty; }); if (!pool.length) { ty = 'normal'; pool = zd.monsters.filter(function (m) { return m.type === 'normal'; }); }

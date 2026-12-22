@@ -300,3 +300,9 @@ html.flying .gate { background: linear-gradient(180deg, rgba(20, 16, 36, .78), r
 .h-spellbar .w-fields em { font-style: normal; opacity: .6; }
 .h-spellbar .w-facts { margin: 8px 0 4px; padding-left: 18px; font-size: 12px; opacity: .85; }
 .h-spellbar .w-meter { margin-top: 10px; }
+
+/* v10: a compass that keeps clear of the buttons, a small map in the corner */
+.h-mini { position: absolute; right: 18px; bottom: 18px; width: 170px; height: 170px; border-radius: 50%; border: 2px solid rgba(233, 182, 92, .6); box-shadow: 0 0 0 4px rgba(10, 8, 20, .55), 0 6px 24px rgba(0, 0, 0, .5); cursor: pointer; }
+.h-mini:hover { border-color: var(--gold2); }
+.map-cv { width: min(72vh, 92vw); cursor: grab; touch-action: none; } .map-cv:active { cursor: grabbing; }
+@media (min-width: 761px) { .h-btn { width: 46px; padding: 5px 0 3px; } .h-btn small { font-size: 9px; letter-spacing: .06em; } .h-menu { gap: 5px; } .h-top { width: min(520px, calc(100vw - 1000px)); min-width: 300px; } .h-target { width: min(380px, 100%); } }

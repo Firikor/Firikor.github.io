@@ -118,16 +118,25 @@ export function animate(model, dt, st) {
   const u = model.userData; if (!u) return;
   const sp = st.speed || 0, t = (u.t = (u.t || 0) + dt);
   if (u.kind === 'humanoid') {
-    u.phase += dt * (sp > 0.2 ? 2.2 + sp * 1.05 : 0);
-    const s = sp > 0.2 ? Math.min(1, sp / 4) : 0, sw = Math.sin(u.phase), sw2 = Math.cos(u.phase);
-    const air = st.air ? 1 : 0;
-    u.legs[0].thigh.rotation.x = -sw * 0.75 * s - air * 0.6; u.legs[1].thigh.rotation.x = sw * 0.75 * s - air * 0.2;
-    u.legs[0].knee.rotation.x = Math.max(0, sw2) * 0.9 * s + air * 0.9; u.legs[1].knee.rotation.x = Math.max(0, -sw2) * 0.9 * s + air * 0.4;
-    u.hips.position.y = u.H * 0.47 + Math.abs(sw) * 0.05 * s - (st.crouch || 0) * 0.15;
-    u.chest.rotation.x = 0.12 * s + (st.hurt || 0) * -0.35;
-    u.chest.rotation.y = sw * 0.08 * s;
+    // v10: every joint eases towards its pose instead of jumping to it, and the stride matches the ground covered
+    const K = u.k || (u.k = {}), to = (key, target, rate) => (K[key] = K[key] == null ? target : K[key] + (target - K[key]) * (1 - Math.exp(-rate * dt)));
+    const gs = to('gs', sp, 12), back = st.fwd != null && st.fwd < -0.3 ? -1 : 1, size = u.H / 1.76;
+    u.phase += gs > 0.15 ? dt * back * 6.283 * gs / (size * (1.25 + 0.3 * gs)) : 0;
+    const s = Math.min(1, gs / 1.6), run = Math.max(0, Math.min(1, (gs - 3.6) / 3.4)), sw = Math.sin(u.phase), sw2 = Math.cos(u.phase);
+    const air = to('air', st.air ? 1 : 0, st.air ? 9 : 16), land = to('land', st.land || 0, 20), rolling = st.roll > 0 && st.roll < 1;
+    const A = (0.42 + 0.34 * run) * s * (1 - air), kn = (0.62 + 0.75 * run) * s * (1 - air), th = [], kk = [], tuck = to('tuck', rolling ? 1 : 0, 22);
+    for (const i of [0, 1]) { const q = i ? 1 : -1; // the swinging leg folds, the standing leg is nearly straight
+      th[i] = q * sw * A - 0.1 * run * s - air * (i ? 0.25 : 0.75) - land * 0.55; kk[i] = Math.max(0, -q * sw2) * kn + 0.07 * s + air * (i ? 0.45 : 0.95) + land * 1.05;
+      th[i] += (-1.75 - th[i]) * tuck; kk[i] += (2.1 - kk[i]) * tuck; u.legs[i].thigh.rotation.x = th[i]; u.legs[i].knee.rotation.x = kk[i]; }
+    // the hips ride at the height the longer leg gives them, so the standing foot stays on the ground
+    const L2 = u.H * 0.235, stand = L2 * Math.max(Math.cos(th[0]) + Math.cos(th[0] + kk[0]), Math.cos(th[1]) + Math.cos(th[1] + kk[1]));
+    const plant = 0.8 - 0.55 * run, hy = u.H * 0.462 + (stand - u.H * 0.462) * Math.max(plant, land * 0.9); // walking plants each foot; running floats between them
+    u.hips.position.y = (hy + (u.H * 0.47 - hy) * air) * (1 - tuck) + u.H * 0.27 * tuck + run * s * Math.abs(sw2) * 0.035 * u.H * (1 - air) - (st.crouch || 0) * 0.15;
+    u.chest.rotation.x = (0.05 + 0.2 * run) * s + (st.hurt || 0) * -0.35 + to('acc', Math.max(-0.16, Math.min(0.2, (st.acc || 0) * 0.02)), 7) + land * 0.25 + tuck * 0.7;
+    const strafe = to('strafe', st.strafe || 0, 9);
+    u.chest.rotation.y = sw * (0.09 + 0.09 * run) * s - strafe * 0.85;
     const breathe = Math.sin(t * 1.6) * 0.02;
-    let aL = sw * 0.7 * s + breathe, aR = -sw * 0.7 * s - breathe, eL = 0.25 + 0.4 * s, eR = 0.25 + 0.4 * s, zL = 0, zR = 0, twist = 0, lean = 0;
+    const sA = (0.38 + 0.45 * run) * s; let aL = sw * sA + breathe - air * 0.5, aR = -sw * sA - breathe - air * 0.3, eL = 0.2 + (0.2 + 0.95 * run) * s + air * 0.4, eR = eL, zL = 0, zR = 0, twist = 0, lean = 0;
     if (st.cast > 0) { aR = -1.4 - st.cast * 0.3; eR = 0.1; }
     if (st.charge) { aR = -2.6; aL = -2.4; eR = 0; }
     // the guard: forearms up before the face (block, brace), and the off hand while punching
@@ -149,16 +158,16 @@ export function animate(model, dt, st) {
       twist = side * tw;
     }
     u.chest.rotation.x += lean; u.chest.rotation.y += twist;
-    u.arms[0].sh.rotation.x = aL; u.arms[1].sh.rotation.x = aR; u.arms[0].el.rotation.x = -eL; u.arms[1].el.rotation.x = -eR;
-    u.arms[0].sh.rotation.z = -0.12 + zL; u.arms[1].sh.rotation.z = 0.12 + zR;
+    const ra = pun ? 45 : 17; if (tuck > 0.01) { aL += (-1.3 - aL) * tuck; aR += (-1.3 - aR) * tuck; eL += (1.9 - eL) * tuck; eR += (1.9 - eR) * tuck; }
+    u.arms[0].sh.rotation.x = to('aL', aL, ra); u.arms[1].sh.rotation.x = to('aR', aR, ra); u.arms[0].el.rotation.x = -to('eL', eL, ra); u.arms[1].el.rotation.x = -to('eR', eR, ra);
+    u.arms[0].sh.rotation.z = to('zL', -0.12 + zL - air * 0.35, ra); u.arms[1].sh.rotation.z = to('zR', 0.12 + zR + air * 0.35, ra);
     u.castLight.visible = !!(st.cast > 0 || st.charge);
     if (st.castCol) u.castLight.material = glow(st.castCol, 1.5);
-    if (st.roll > 0) { model.children[0].rotation.x = (1 - st.roll) * Math.PI * 2; } else model.children[0].rotation.x = 0;
-    model.children[0].rotation.z = st.sidestep || 0;
+    u.hips.rotation.set(rolling ? ease(st.roll) * Math.PI * 2 : 0, strafe * 0.85, (st.sidestep || 0) + to('bank', Math.max(-0.2, Math.min(0.2, (st.turn || 0) * -0.035 * Math.min(1, gs / 4))), 7));
     model.rotation.z = 0;
     if (st.pose && st.pose(u, model, dt) === false) st.pose = null; // v6 moves: a move of your own design overrides the joints (world/moves3d.js)
     if (st.dead) { u.hips.rotation.x = Math.min(1.45, (u.dead = (u.dead || 0) + dt * 2.2)); u.hips.position.y = Math.max(0.15, u.hips.position.y - u.dead * 0.4); }
-    else { u.dead = 0; u.hips.rotation.x = 0; }
+    else u.dead = 0;
     return;
   }
   if (u.anim) u.anim(dt, st, t);
@@ -170,7 +179,7 @@ export function beast(name, fam, col, type) {
   const base = mix(col || '#8a8a8a', '#1d1a24', 0.45), dark = mix(base, '#0a0810', 0.5), eyeC = { wolves: '#9fd2ff', raptors: '#ffcf4d', ents: '#7dffb0', vines: '#d6ff6b', serpents: '#ff6b6b', wyverns: '#ffb347', swarms: '#ffe9a0' }[fam] || '#ff4b4b';
   const M = mat(base), D = mat(dark), E = glow(eyeC, 3);
   const scale = type === 'boss' ? 2.3 : type === 'micro' ? 0.5 : 1;
-  let anim = null;
+  let anim = null; const gait = { ph: Math.random() * 6 }; // the gait's own clock: speeding up never makes the legs jump
   if (fam === 'wolves') {
     const torso = mesh(sph(0.55, 10, 8), M); torso.scale.set(0.8, 0.75, 1.6); torso.position.y = 1.05; body.add(torso);
     const neck = new THREE.Group(); neck.position.set(0, 1.25, 0.8); body.add(neck);
@@ -180,7 +189,7 @@ export function beast(name, fam, col, type) {
     const tail = mesh(cyl(0.08, 0.03, 0.9), M, 0, 1.15, -0.95); tail.rotation.x = -0.9; body.add(tail);
     const legs = [];
     [[-0.32, 0.65], [0.32, 0.65], [-0.32, -0.65], [0.32, -0.65]].forEach((p) => { const l = new THREE.Group(); l.position.set(p[0], 0.95, p[1]); l.add(mesh(cyl(0.12, 0.07, 0.95), D, 0, -0.47, 0)); body.add(l); legs.push(l); });
-    anim = (dt, st, t) => { const s = Math.min(1, (st.speed || 0) / 5), ph = t * (4 + (st.speed || 0) * 1.6); legs.forEach((l, i) => l.rotation.x = Math.sin(ph + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.7 * s); body.position.y = Math.abs(Math.sin(ph)) * 0.08 * s; neck.rotation.x = st.windup ? -0.5 : st.cast ? 0.4 : Math.sin(t * 2) * 0.05; tail.rotation.z = Math.sin(t * 6) * 0.3; };
+    anim = (dt, st, t) => { const s = Math.min(1, (st.speed || 0) / 5), ph = (gait.ph += dt * (4 + (st.speed || 0) * 1.6)); legs.forEach((l, i) => l.rotation.x = Math.sin(ph + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.7 * s); body.position.y = Math.abs(Math.sin(ph)) * 0.08 * s; neck.rotation.x = st.windup ? -0.5 : st.cast ? 0.4 : Math.sin(t * 2) * 0.05; tail.rotation.z = Math.sin(t * 6) * 0.3; };
   } else if (fam === 'raptors') {
     const torso = mesh(sph(0.45, 10, 8), M); torso.scale.set(0.75, 0.8, 1.5); torso.position.y = 1.2; body.add(torso);
     const neck = new THREE.Group(); neck.position.set(0, 1.45, 0.6); body.add(neck);
@@ -191,7 +200,7 @@ export function beast(name, fam, col, type) {
     const tail = mesh(new THREE.ConeGeometry(0.22, 1.6, 6), M, 0, 1.3, -1.2); tail.rotation.x = -Math.PI / 2 - 0.15; body.add(tail);
     const legs = [];
     for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * 0.25, 1.1, 0); l.add(mesh(cyl(0.13, 0.06, 1.1), D, 0, -0.55, 0)); l.add(mesh(box(0.14, 0.06, 0.4), D, 0, -1.08, 0.15)); body.add(l); legs.push(l); }
-    anim = (dt, st, t) => { const s = Math.min(1, (st.speed || 0) / 6), ph = t * (5 + (st.speed || 0) * 1.4); legs[0].rotation.x = Math.sin(ph) * 0.9 * s; legs[1].rotation.x = -Math.sin(ph) * 0.9 * s; body.position.y = Math.abs(Math.sin(ph)) * 0.1 * s; neck.rotation.x = st.windup ? -0.6 : st.cast ? 0.5 : 0; tail.rotation.y = Math.sin(t * 3) * 0.2; };
+    anim = (dt, st, t) => { const s = Math.min(1, (st.speed || 0) / 6), ph = (gait.ph += dt * (5 + (st.speed || 0) * 1.4)); legs[0].rotation.x = Math.sin(ph) * 0.9 * s; legs[1].rotation.x = -Math.sin(ph) * 0.9 * s; body.position.y = Math.abs(Math.sin(ph)) * 0.1 * s; neck.rotation.x = st.windup ? -0.6 : st.cast ? 0.5 : 0; tail.rotation.y = Math.sin(t * 3) * 0.2; };
   } else if (fam === 'ents') {
     const bark = mat(mix(base, '#3a2a1c', 0.5)), leaf = mat(mix(col || '#6fa56a', '#16301f', 0.35));
     const trunk = mesh(cyl(0.45, 0.7, 3.2, 9), bark, 0, 2.2, 0); body.add(trunk);
@@ -201,7 +210,7 @@ export function beast(name, fam, col, type) {
     for (let i = 0; i < 5; i++) body.add(mesh(new THREE.IcosahedronGeometry(1 + (i % 2) * 0.4, 0), leaf, Math.cos(i * 1.3) * 0.9, 4.2 + (i % 3) * 0.4, Math.sin(i * 1.3) * 0.9));
     const legs = [];
     for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * 0.35, 0.9, 0); l.add(mesh(cyl(0.3, 0.42, 1.0, 7), bark, 0, -0.45, 0)); body.add(l); legs.push(l); }
-    anim = (dt, st, t) => { const s = Math.min(1, (st.speed || 0) / 3), ph = t * (2 + (st.speed || 0)); legs[0].rotation.x = Math.sin(ph) * 0.4 * s; legs[1].rotation.x = -Math.sin(ph) * 0.4 * s; arms.forEach((a, i) => a.rotation.x = st.windup ? -2.2 : st.cast ? -0.4 : Math.sin(t + i) * 0.1); body.rotation.z = Math.sin(t * 0.7) * 0.03; };
+    anim = (dt, st, t) => { const s = Math.min(1, (st.speed || 0) / 3), ph = (gait.ph += dt * (2 + (st.speed || 0))); legs[0].rotation.x = Math.sin(ph) * 0.4 * s; legs[1].rotation.x = -Math.sin(ph) * 0.4 * s; arms.forEach((a, i) => a.rotation.x = st.windup ? -2.2 : st.cast ? -0.4 : Math.sin(t + i) * 0.1); body.rotation.z = Math.sin(t * 0.7) * 0.03; };
   } else if (fam === 'vines') {
     const bulb = mesh(sph(0.7, 9, 7), M, 0, 0.5, 0); bulb.scale.y = 0.7; body.add(bulb);
     body.add(mesh(sph(0.12, 6, 5), E, 0, 0.75, 0.55));
@@ -217,7 +226,7 @@ export function beast(name, fam, col, type) {
     for (let i = 0; i < 16; i++) { const r = 0.32 * (1 - i / 22); const s = mesh(sph(r, 8, 6), i % 3 ? M : D, 0, r, -i * 0.42); body.add(s); segs.push(s); }
     const head = mesh(box(0.45, 0.3, 0.7), M, 0, 0.45, 0.4); body.add(head);
     for (const s of [-1, 1]) head.add(mesh(sph(0.05, 6, 5), E, s * 0.16, 0.1, 0.25));
-    anim = (dt, st, t) => { const ph = t * (3 + (st.speed || 0)); segs.forEach((s, i) => { s.position.x = Math.sin(ph - i * 0.5) * 0.35 * (i / 16 + 0.2); }); head.position.x = Math.sin(ph + 0.5) * 0.08; head.position.y = st.windup ? 1.2 : 0.45; head.rotation.x = st.windup ? -0.4 : 0; };
+    anim = (dt, st, t) => { const ph = (gait.ph += dt * (3 + (st.speed || 0))); segs.forEach((s, i) => { s.position.x = Math.sin(ph - i * 0.5) * 0.35 * (i / 16 + 0.2); }); head.position.x = Math.sin(ph + 0.5) * 0.08; head.position.y = st.windup ? 1.2 : 0.45; head.rotation.x = st.windup ? -0.4 : 0; };
   } else if (fam === 'wyverns') {
     const torso = mesh(sph(0.6, 10, 8), M); torso.scale.set(0.8, 0.7, 1.8); torso.position.y = 0; body.add(torso);
     const neck = new THREE.Group(); neck.position.set(0, 0.2, 1.0); body.add(neck);
@@ -230,7 +239,7 @@ export function beast(name, fam, col, type) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.5, s * 3.4, 0.2, -0.6, 0, 0, -1.3, s * 2.4, -0.1, -1.6], 3)); g.setIndex([0, 1, 2, 2, 1, 3]); g.computeVertexNormals();
       w.add(new THREE.Mesh(g, mat(mix(base, '#3a1220', 0.3), { side: THREE.DoubleSide, transparent: true, opacity: 0.92 }))); wings.push({ w, s });
     }
-    anim = (dt, st, t) => { const f = Math.sin(t * (st.speed > 1 ? 6 : 3.5)); wings.forEach((x) => x.w.rotation.z = x.s * f * 0.7); body.position.y = Math.sin(t * 3.5) * 0.15; neck.rotation.x = st.windup ? -0.5 : 0; };
+    anim = (dt, st, t) => { const f = Math.sin(gait.ph += dt * (3.5 + Math.min(1, (st.speed || 0) / 3) * 2.5)); wings.forEach((x) => x.w.rotation.z = x.s * f * 0.7); body.position.y = Math.sin(t * 3.5) * 0.15; neck.rotation.x = st.windup ? -0.5 : 0; };
   } else { // swarms
     const n = 26, g = new THREE.TetrahedronGeometry(0.06), im = new THREE.InstancedMesh(g, glow(eyeC, 2.5), n); body.add(im);
     const seeds = Array.from({ length: n }, (_, i) => [Math.random() * 6, 0.4 + Math.random() * 0.6, Math.random() * 6]);
