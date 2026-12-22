@@ -6,5 +6,21 @@
   "by": "bishop",
   "at": "2026-12-22T15:46:29.050Z",
   "lean": "leanprover/lean4:v4.15.0"
+ },
+ "113ldub": {
+  "ok": true,
+  "statement": "Laws { mech := .heat, mass := 22600000000000000000, dT := 150000, dist := 3000 } 3 165",
+  "spell": "Heat up enemies eyeballs …",
+  "by": "bishop",
+  "at": "2026-12-22T21:36:13.185Z",
+  "lean": "leanprover/lean4:v4.15.0"
+ },
+ "siakhq": {
+  "ok": true,
+  "statement": "Laws { mech := .heat, mass := 22800000000000000000, dT := 1400000, dist := 3000 } 3 183",
+  "spell": "blowtorch jab",
+  "by": "bishop",
+  "at": "2026-12-22T21:36:13.318Z",
+  "lean": "leanprover/lean4:v4.15.0"
  }
 }
