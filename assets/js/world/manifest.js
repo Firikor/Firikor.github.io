@@ -312,7 +312,7 @@ export function createManifest(o) {
       if (rb.t >= rb.life) { rb.on = false; rb.m.visible = false; }
     }
   }
-  const hand = (e, out) => { const u = e.model && e.model.userData; if (u && u.arms) { u.arms[1].el.updateWorldMatrix(true, false); return out.set(0, -(u.H || 1.7) * 0.17, 0).applyMatrix4(u.arms[1].el.matrixWorld); } return out.set(e.pos.x + Math.sin(e.yaw || 0) * 0.5, e.pos.y + (e.H || 1.6) * 0.7, e.pos.z + Math.cos(e.yaw || 0) * 0.5); };
+  const hand = (e, out) => { const u = e.model && e.model.userData; if (u && u.arms) { const q = u.arms[u.castArm === 0 ? 0 : 1].el; q.updateWorldMatrix(true, false); return out.set(0, -(u.H || 1.7) * 0.17, 0).applyMatrix4(q.matrixWorld); } return out.set(e.pos.x + Math.sin(e.yaw || 0) * 0.5, e.pos.y + (e.H || 1.6) * 0.7, e.pos.z + Math.cos(e.yaw || 0) * 0.5); };
 
   /* ───── lights (pooled, always in the scene so no shader ever recompiles), the flash, the screen whiteout ───── */
   const lights = Array.from({ length: HQ ? 2 : 1 }, () => { const l = new THREE.PointLight('#ffffff', 0, 12, 2); scene.add(l); return { l, t: 0, life: 0, I: 0, ent: null, mode: '', T: 0 }; });

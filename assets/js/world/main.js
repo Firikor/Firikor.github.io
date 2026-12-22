@@ -10,6 +10,7 @@ import { createManifest } from './manifest.js';
 import { createBoard } from './board.js'; // v13: the God of Games' board
 import { createMatter } from './matter3d.js'; // v13: the God of Games' board
 import { createForms } from './forms3d.js';
+import { createGesture } from './gesture3d.js';
 import { createWeave } from './weave3d.js'; // v11: how a gathering cast looks
 import { createLife } from './life.js'; // v10: grass, lanterns, harmless creatures
 import * as MV3 from './moves3d.js'; // moves of your own design (v6)
@@ -800,7 +801,7 @@ export function createWorld(opt) {
     // v6 moves: your own move costs breath, plays its recorded keyframes, lands at the end of its strike keyframe (hitMs); castMs is the whole move
     if (s.move) { if (!owner && player.stamina < s.stamina) { emit('toast', 'Too winded for ' + s.name + ': it takes ' + s.stamina + ' breath.'); return false; } if (!owner) player.stamina -= s.stamina; player.st.pose = MV3.driver(s, () => gms, me.species); }
     castState = { weave, s, n, tgt, until: now + (s.move ? s.hitMs : castMs), start: now, slot };
-    player.st.charge = !!s.charge;
+    player.st.charge = !!s.charge && !s.recipe; if (GEST && s.recipe) GEST.begin(s, s.move ? s.hitMs : castMs); // the body has its own way with each weave
     if (n.kind === 'strike' && !s.weapon) { punchSide ^= 1; player.st.pside = player.model.userData.held ? 1 : punchSide; }
     gcdUntil = now + castMs + SYS().RT.gcdMs(meSys().agi);
     if (!owner) player.mp -= cost;
@@ -825,6 +826,7 @@ export function createWorld(opt) {
     const rush = window.ELY_RUSH ? window.ELY_RUSH(n, uC, player.mass) : 1, E = n.E * rush;
     player.st.charge = false;
     if (s.move && s.stagger > 0 && !SYS().isOwner(me)) { player.status.stun = Math.max(player.status.stun || 0, s.stagger); MF.stagger(player, s.stagger); emit('float', { text: s.balance, pos: player.pos.clone().setY(player.pos.y + player.H + 0.2), col: '#c99' }); } // v6 moves: off balance
+    if (GEST && s.recipe) GEST.go(0);
     if (n.kind === 'strike') player.st.recoil = 0.3; else { player.st.cast = 0.35; player.st.castCol = SCHOOL_COL[s.school] || '#ffd98a'; if (s.school === 'Kinetic' || n.kind === 'move' || !s.school) player.st.cast = 0; } // matter moved by the body shows no light in the hand
     if (s.improv && s.recipe) emit('wove', { name: s.name, text: s.text, recipe: s.recipe, fight: !!enc });
     if (enc && s.improv && s.recipe && (!t || t === enc.foe || t === player)) { enc.woven = enc.woven || {}; const js = JSON.stringify(s.recipe); let h = 5381; for (let i = 0; i < js.length; i++) h = Math.imul(h, 33) ^ js.charCodeAt(i); s.id = 'r:' + (h >>> 0).toString(36); if (Object.keys(enc.woven).length < 16) enc.woven[s.id] = s.recipe; enc.casts.push({ t: Math.round(performance.now() - enc.t0), s: s.id }); }
@@ -1288,7 +1290,8 @@ export function createWorld(opt) {
     e.hp -= d; MF.wound(e, d / Math.max(1, e.maxHp)); emit('did', 'world:' + h.k);
     if (e.engageArgs && e.engageArgs.kind === 'spar' && e.hp <= e.maxHp * 0.4) { e.hp = Math.max(1, e.hp); e.windup = null; finish('win'); } else if (e.hp <= 0) kill(e);
   }
-  const FORMS3 = window.ELY_WEAVE ? createForms({ scene, player, me, HQ, ground: groundAt, MF, emit, MATT, hit: hitT, strike: applyHit, knock, aimAt, solidAt, falloff, entities }) : null;
+  const GEST = window.ELY_WEAVE ? createGesture({ player, me }) : null;
+  const FORMS3 = window.ELY_WEAVE ? createForms({ gesture: GEST, scene, player, me, HQ, ground: groundAt, MF, emit, MATT, hit: hitT, strike: applyHit, knock, aimAt, solidAt, falloff, entities }) : null;
   const BODY = () => window.ELY_BODY, WEAVE = createWeave({ scene, ground: groundAt, HQ });
   const LIFE = createLife({ scene, G, player, HQ, ground: groundAt, inter: INTER, emit, combat: () => !!enc, light: () => daylight });
   function fmtKg(kg) { return kg >= 1000 ? (kg / 1000) + ' t' : kg + ' kg'; }
@@ -1597,7 +1600,7 @@ export function createWorld(opt) {
   return {
     renderer, scene, camera, player, dig: DIG, camp: CAMP,
     get state() { return hud(); }, life: LIFE,
-    get board() { return BOARD; }, matter: MATT, trees: TREES, forms: FORMS3,
+    get board() { return BOARD; }, matter: MATT, trees: TREES, forms: FORMS3, gesture: GEST,
     makeBoard() { if (!BOARD) BOARD = createBoard({ scene, G, player, HQ, emit, MF, setTarget, makeEntity, dropEntity(e) { if (locked === e) setTarget(null); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); freeModel(e.model); }, setView(y, p) { yawCam = y; pitch = p; lastLook = performance.now(); } }); return BOARD; },
     radar(R) { const o = []; for (const e of entities) if (e !== player && !e.dead && !e.hidden && !e.practice && e.kind !== 'npc' && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < R) o.push([e.pos.x, e.pos.z, e.kind, e.type]); return o; },
     setMode(m) { opt.mode = m; enabled = m !== 'flyover'; },

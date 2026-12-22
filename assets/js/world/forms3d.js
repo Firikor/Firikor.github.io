@@ -2,7 +2,7 @@
    along that path, when you said. Each kind of energy is its own stuff; the shape only carries it. */
 import * as THREE from 'three';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), TAU = Math.PI * 2, V = (x, y, z) => new THREE.Vector3(x, y, z), rnd = (a) => (Math.random() - 0.5) * 2 * a;
-export function createForms({ scene, player, me, HQ, ground, MF, emit, MATT, hit, strike, knock, aimAt, solidAt, falloff, owner, entities }) {
+export function createForms({ scene, player, me, HQ, ground, MF, emit, MATT, hit, strike, knock, aimAt, solidAt, falloff, owner, entities, gesture }) {
   const W = window.ELY_WEAVE, uT = { value: 0 }, live = [], later = [], walls = [];
   const TINT = { heat: ['#fff0a8', '#ff4a10'], cool: ['#f2fbff', '#7cc4ff'], launch: ['#8d8590', '#5a5560'], press: ['#ffffff', '#c8d4e6'], current: ['#ffffff', '#6fb4ff'], light: ['#ffffff', '#ffe9a0'], react: ['#e8ff9a', '#5fc020'], toxin: ['#c8a0ff', '#5a2a90'], annihilate: ['#ffffff', '#b06bff'], water: ['#9fd0f0', '#2a5a90'], loam: ['#7a5c40', '#4a3626'], disrupt: ['#ffd0ff', '#b040e0'] };
   /* stuff: burning, crackling and shining things move from inside; stone, ice and water are solid */
@@ -100,7 +100,7 @@ export function createForms({ scene, player, me, HQ, ground, MF, emit, MATT, hit
   }
   return {
     wants: (s) => !!(s && s.recipe && s.parts && s.parts.length && W && !W.plain(s.recipe)),
-    perform(s, tgt) { const ps = W.parts(s.recipe), t = tgt || aimAt(s); let at = 0; ps.forEach((r, i) => { at += r.wait || 0; const info = s.parts[i]; if (!info) return; if (at <= 0) run(s, i, r, info, t); else later.push({ t: at, f: () => run(s, i, r, info, t) }); }); },
+    perform(s, tgt) { const ps = W.parts(s.recipe), t = tgt || aimAt(s); let at = 0; ps.forEach((r, i) => { at += r.wait || 0; const info = s.parts[i]; if (!info) return; if (at <= 0) run(s, i, r, info, t); else { if (gesture) later.push({ t: Math.max(0.01, at - 0.16), f: () => gesture.go(i, true) }); later.push({ t: at, f: () => run(s, i, r, info, t) }); } }); },
     tick(dt) { uT.value += dt; for (let i = later.length - 1; i >= 0; i--) { later[i].t -= dt; if (later[i].t <= 0) { const f = later.splice(i, 1)[0].f; if (!player.dead) f(); } } for (let i = live.length - 1; i >= 0; i--) { let d; try { d = live[i](dt); } catch (e) { console.error(e); d = true; } if (d) live.splice(i, 1); } lamps.forEach((l) => { l.intensity *= Math.exp(-7 * dt); if (l.intensity < 0.05) l.intensity = 0; }); },
     /* walls of stone and ice are walls */
     push(e) { for (const w of walls) { if (!w.hard) continue; const q = across(w, e.pos.x, e.pos.z), r = (e.r || 0.45) + 0.28; if (Math.abs(q.o) < w.wd + 0.3 && Math.abs(q.s) < r) { const k = (q.s >= 0 ? r : -r) - q.s; e.pos.x += w.n.x * k; e.pos.z += w.n.z * k; } } },
