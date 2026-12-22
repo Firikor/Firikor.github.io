@@ -286,6 +286,8 @@
       level: function () { [523, 659, 784, 1046].forEach(function (f, i) { setTimeout(function () { tone(f, .2, 'triangle', .06); }, i * 90); }); },
       win: function () { [392, 523, 659].forEach(function (f, i) { setTimeout(function () { tone(f, .16, 'triangle', .05); }, i * 80); }); },
       lose: function () { tone(330, .45, 'sawtooth', .04, 90); },
+      gather: function (d) { tone(58, d, 'sine', .07, 150); tone(87, d, 'triangle', .02, 226); noise(d * .8, .02, 240); },
+      release: function (q) { noise(.22, q > 1 ? .13 : .06, q > 1 ? 480 : 260); tone(q > 1 ? 190 : 120, .3, 'sine', .08, 42); if (q > 1) tone(1180, .5, 'sine', .018, 590); },
       storm: function () { noise(1.4, .12, 220); tone(70, 1.4, 'sawtooth', .05, 35); },
       toggle: function () { on = !on; try { localStorage.setItem('ely.sfx', on ? 'on' : 'off'); } catch (e) {} if (on) this.click(); return on; },
       get on() { return on; }
@@ -480,7 +482,7 @@
     }
     var statRows = SYS.STATS.map(function (x) {
       var inf = STAT_INFO[x], v = k.alloc[x] || 0;
-      return h('div', { class: 'srow' }, h('div', null, h('b', null, inf[0]), h('small', null, inf[1])), h('span', { class: 'sval' }, fmt(st[inf[2]])),
+      return h('div', { class: 'srow' }, h('div', null, h('b', null, inf[0]), h('small', null, window.ELY_BODY ? window.ELY_BODY.explain(me)[x] : inf[1])), h('span', { class: 'sval' }, fmt(st[inf[2]])),
         h('div', { class: 'pm' }, h('button', { class: 'mini', disabled: v <= 0, onclick: async function () { if (await act('alloc', { stat: x, d: -1 })) show('sheet'); } }, '−'),
           h('span', null, '+' + v), h('button', { class: 'mini', disabled: SYS.pointsFree(me) <= 0 || v >= SYS.statCeiling(me), onclick: async function () { if (await act('alloc', { stat: x, d: 1 })) show('sheet'); } }, '+')));
     });

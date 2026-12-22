@@ -222,7 +222,7 @@
   };
   // Monsters are built from a typical player of the same level (half their SP in the body, skills near their level),
   // then scaled. Tuned by simulation so that at equal level a normal unit is usually won and a boss is a real risk.
-  var TUNE = { scale: .35, hpFloor: .4, normal: { hp: 1.4, dmg: 2, agi: .95, pw: [.75, 1] }, boss: { hp: 2, dmg: 1.6, agi: 1.02, pw: [.8, 1.1] }, micro: { hp: .2, dmg: .35, agi: 1.2, pw: [.2, .2] } };
+  var TUNE = { scale: .35, hpFloor: .4, normal: { hp: 1.65, dmg: 2, agi: .95, pw: [.75, 1] }, boss: { hp: 2.4, dmg: 1.6, agi: 1.02, pw: [.8, 1.1] }, micro: { hp: .2, dmg: .35, agi: 1.2, pw: [.2, .2] } };
   function typical(L) {
     var spTot = 3 + 2 * (L - 1), per = spTot * 5 / 2 / 5, m = Math.min(10000, 12 * L), lvl = Math.max(1, Math.round(L * .8));
     // v5: everyone starts with a punch (power ~13) and learns techniques one at a time, so a typical player's best move
@@ -491,7 +491,7 @@
     k.trained++; bountyTick(c, 'train');
     var gx = addXp(c, needAt(c.level) * 0.05 * acc * (1 + titleBuff(c, 'allXp')));
     if (s.school) { c.masteries = Object.assign({}, c.masteries || {}); c.masteries[s.school] = Math.min(10000, (c.masteries[s.school] || 0) + Math.round(8 + 24 * acc)); } // v8: practice counts for four times as much
-    var hon = s.forged && root.ELY_PHYS && root.ELY_PHYS.hone ? root.ELY_PHYS.hone(c, s, 3 * acc) : null;
+    var hon = s.forged && root.ELY_PHYS && root.ELY_PHYS.hone ? root.ELY_PHYS.hone(c, s, 3 * acc) : null; if (s.forged && root.ELY_BODY) { var un = {}; un[s.id] = 2 * acc; root.ELY_BODY.practise(c, un); }
     return { skill: s.name, tech: s.tech || null, skillUps: ups, lv: lv, xp: gx.gained, capped: gx.capped, ctl: hon };
   }
   /* v9: every kept spell cast in a fight trains the control it asks for (at most 30 casts a fight) */

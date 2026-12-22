@@ -15,6 +15,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@bfe58f638b568d8255
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@bfe58f638b568d82554c171b8559fe9f9b3ec826/assets/js/elysium-content.js";
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@bfe58f638b568d82554c171b8559fe9f9b3ec826/assets/js/elysium-sys.js";
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@bfe58f638b568d82554c171b8559fe9f9b3ec826/assets/js/elysium-phys.js";
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@bfe58f638b568d82554c171b8559fe9f9b3ec826/assets/js/elysium-body.js"; // bodies, weak points, study (v11)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@bfe58f638b568d82554c171b8559fe9f9b3ec826/assets/js/elysium-items.js"; // arms and the smithy: load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@bfe58f638b568d82554c171b8559fe9f9b3ec826/assets/js/elysium-tech.js"; // techniques (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@bfe58f638b568d82554c171b8559fe9f9b3ec826/assets/js/elysium-trade.js"; // Pell the trader (v5): load before elysium-act.js

@@ -146,7 +146,7 @@
   function checkFight(c, e, casts, dur, pet) {
     var sks = SYS.skills(c), byId = {}; sks.forEach(function (s) { byId[s.id] = s; });
     var st = SYS.stats(c), owner = isOwner(c), foe = e.foe, foeHp = foe.st ? foe.st.hp : SYS.stats(foe).hp;
-    var gcd = SYS.RT.gcdMs(st.agi), mp = st.mp, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city', blows = {};
+    var gcd = SYS.RT.gcdMs(st.agi), mp = st.mp, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city', blows = {}, BD = root.ELY_BODY, aimed = 0, slack = 0;
     casts.forEach(function (x) {
       if (!x || typeof x !== 'object') fail('A cast in that fight is not one of your skills.');
       if (x.r) fail('Improvised spells are attempts now, not fight moves. Bind it first.');
@@ -168,11 +168,14 @@
       if (!owner && mp + 0.5 < cost * 0.95) fail('You did not have the mana for that.');
       mp -= cost;
       last = t; used[s.id] = (used[s.id] || 0) + 1; if (s.school) schoolUse[s.school] = (schoolUse[s.school] || 0) + 1;
-      if (!s.self && !s.heal && s.kind !== 'sense') { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }) * root.ELY_RUSH(s, clamp(+x.u || 0, 0, 12), 70); dmg += h; best = Math.max(best, h); if ((s.fx || []).some(function (f) { return f === 'burn' || f === 'poison'; })) dmg += foeHp * 0.1; }
+      if (!s.self && !s.heal && s.kind !== 'sense') { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }) * root.ELY_RUSH(s, clamp(+x.u || 0, 0, 12), 70);
+        if (BD) { var aimId = x.a != null ? String(x.a) : null, am = BD.aim(c, foe, aimId, s); if (am.part) aimed++; slack = Math.max(slack, h * (am.mult - am.miss) * 0.5); h *= am.chance * am.mult + (1 - am.chance) * am.miss; } // v11: weak points, on average
+        if (s.recipe) h *= clamp(x.g == null ? 0.85 : +x.g || 0.7, 0.6, 1.25); // how cleanly the cast was let go
+        dmg += h; best = Math.max(best, h); if ((s.fx || []).some(function (f) { return f === 'burn' || f === 'poison'; })) dmg += foeHp * 0.1; }
     });
     var k = SYS.kit(c);
     if (pet && k.tamed.length && k.petOn) { var pp = SYS.petOf(c, k.tamed[Math.min(k.pet || 0, k.tamed.length - 1)]); if (pp) dmg += Math.floor(dur / 2000) * SYS.expectedHit(c, { p: pp.p, phys: 1, school: pp.school, fx: [] }, foe, { terrain: terrain }); }
-    return { dmg: dmg, best: best, used: used, schoolUse: schoolUse, foeHp: foeHp, blows: blows };
+    return { dmg: dmg + slack, best: best, aimed: aimed, used: used, schoolUse: schoolUse, foeHp: foeHp, blows: blows };
   }
   /* beasts leave something for the smithy */
   function dropFrom(c, mon, rnd, r) {
@@ -208,7 +211,7 @@
   function recipeKey(r) {
     if (!r || !PHYS.MECH[r.mech]) return '';
     var self = PHYS.MECH[r.mech].self, f = PHYS.MECH[r.mech].fields.concat(self ? [] : ['distance']), o = [r.mech, self ? '' : PHYS.SHAPES.indexOf(r.shape) >= 0 ? r.shape : 'bolt'];
-    f.forEach(function (x) { o.push(x + '=' + (+r[x]).toPrecision(3)); });
+    f.forEach(function (x) { o.push(x + '=' + (+r[x]).toPrecision(3)); }); if (r.organ) o.push(r.organ);
     return o.join('|');
   }
   function boundAs(c, recipe) { var key = recipeKey(recipe), k = SYS.kit(c); for (var i = 0; i < k.forged.length; i++) if (key && recipeKey(k.forged[i].recipe) === key) return k.forged[i].name; return null; }
@@ -416,9 +419,10 @@
         var result = ['win', 'lose', 'flee', 'tamed'].indexOf(a.result) >= 0 ? a.result : 'flee';
         var casts = Array.isArray(a.casts) ? a.casts.slice(0, 800) : [], dur = clamp(+a.dur || 0, 0, now - e.at + 3000);
         var chk = checkFight(c, e, casts, dur, !!a.pet);
-        if ((result === 'win' || result === 'tamed') && !owner && chk.dmg < chk.foeHp * 0.8) fail('That fight does not add up: your casts could not have done ' + Math.round(chk.foeHp) + ' damage.');
+        if ((result === 'win' || result === 'tamed') && !owner && chk.dmg < chk.foeHp * (e.kind === 'spar' ? 0.45 : 0.8)) fail('That fight does not add up: your casts could not have done ' + Math.round(chk.foeHp) + ' damage.');
         k.enc = null;
         if (!owner) wearFrom(c, chk.blows);
+        if (root.ELY_BODY) root.ELY_BODY.practise(c, chk.used, e.foe, chk.aimed, result === 'win' && e.kind === 'hunt');
         var out2 = { result: result, A: { used: chk.used, schoolUse: chk.schoolUse, prof: k.prof } }, r3 = { xp: 0 };
         if (result === 'tamed') { k.prof.tame = (k.prof.tame || 0) + 1; if (e.foe.monster === 'boss' || rnd() > 0.3 + k.prof.tame * 0.02 + 0.15) { out2.result = result = 'win'; res.tameFailed = true; } }
         var stt = SYS.stats(c);

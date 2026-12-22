@@ -1,112 +1,35 @@
+/* Parties: the screen for elysium-party.js. */
 (function(){
 'use strict';
 var X=window.ELY_UI;if(!X||!X.world3d)return;
-var h=X.h,me=function(){return X.me();},W3=function(){return X.world3d;},UI=function(){return X.world3d.ui||{};};
-async function call(action,args,quiet){var u=UI();if(u.call)return u.call(action,args,quiet);try{var r=await X.realm().act(me(),action,args||{});X.setMe(r.me);var W=W3().W;if(W)W.setMe(X.me());return r.res||{};}catch(e){return null;}}
-function toast(t,k){if(UI().banner)UI().banner(t,'',k||'');}
-function el(tag,cls,txt){return h(tag,cls?{class:cls}:{},txt==null?'':String(txt));}
-function btn(txt,fn,cls){return h('button',{class:'pty-btn '+(cls||''),onclick:fn},txt);}
-function val(v){return v==null?'—':String(v);}
-function obj(v){return v&&typeof v==='object'?v:{};}
-function arr(v){return Array.isArray(v)?v:[];}
-function style(){
-if(document.getElementById('pty-style'))return;
-var s=h('style',null,
-'.pty-panel{color:#e7e8df;background:rgba(15,23,25,.96);padding:12px;border-radius:12px;max-height:65vh;overflow:auto}.pty-card{background:rgba(255,255,255,.06);padding:10px;margin:7px 0;border-radius:8px}.pty-btn{margin:3px;padding:7px 11px;background:#344c49;color:#fff;border:1px solid #60756c;border-radius:6px;cursor:pointer}.pty-btn:disabled{opacity:.4}.pty-muted{opacity:.7;font-size:12px}.pty-row{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.pty-warn{color:#ffc77b}.pty-field{padding:8px;background:#172322;color:white;border:1px solid #64756e;border-radius:5px;max-width:100%}');
-s.id='pty-style';document.head.appendChild(s);
-}
-var data={},tab='party',timer=null,active=false,rootId='pty-root',busy=false;
-function root(){return document.getElementById(rootId);}
-function alive(){var r=root();return !!(active&&r&&document.documentElement.contains(r));}
-function members(){return arr(obj(data.party).members);}
-function roles(m){return arr(m.roles).length?m.roles.join(', '):val(m.role||'Adventurer');}
-function summary(r){if(!r)return'No result';var a=[];Object.keys(r).forEach(function(k){if(k!=='me'&&k!=='res')a.push(k+': '+val(typeof r[k]==='object'?JSON.stringify(r[k]):r[k]));});return a.join(' · ')||'Success';}
-async function refresh(quiet){
-var args={},W=W3().W;
-if(W&&W.player&&W.player.pos&&data.party){args.x=W.player.pos.x;args.z=W.player.pos.z;}
-var r=await call('party',args,true);if(!r)return;
-data=r;
-if(r.gone)toast('You have left the party.');
-arr(r.shares).forEach(function(s){toast('Party reward: '+summary(s));});
-if(active&&alive())render();
-}
-async function act(name,args){
-if(busy)return;busy=true;
-var r=await call(name,args||{});
-busy=false;
-if(!r){return;}
-toast(name==='bossClaim'?'Boss rewards: '+summary(r):name==='partyInvite'?'Invitation sent.':name==='partyAccept'?'Party joined.':name==='partyLeave'?'Left party.':name==='partyKick'?'Member removed.':name==='bossStart'?'The Rootwarden stirs.':summary(r));
-await refresh();
-}
-function memberCard(m){
-var id=m.id,lead=String(id)===String(obj(data.party).lead),mine=String(id)===String(me().id);
-var c=el('div','pty-card');
-c.appendChild(el('div',null,(lead?'♛ ':'')+val(m.alias||m.name||id)));
-c.appendChild(el('div','pty-muted','Level '+val(m.level)+' · '+val(m.species)+' · '+roles(m)));
-var row=el('div','pty-row');
-if(!mine)row.appendChild(btn('Heal',function(){act('support',{to:id});}));
-if(String(obj(data.party).lead)===String(me().id)&&!mine)row.appendChild(btn('Kick',function(){if(window.confirm('Remove this member?'))act('partyKick',{id:id});}));
-c.appendChild(row);return c;
-}
-function partyTab(){
-var max=Number(data.max)||4,ms=members(),b=el('div','pty-panel');
-if(!data.party){b.appendChild(el('p',null,'You are travelling alone. Invite another character to form a party.'));return b;}
-ms.forEach(function(m){b.appendChild(memberCard(obj(m)));});
-for(var i=ms.length;i<max;i++)b.appendChild(el('div','pty-card pty-muted','Empty party slot'));
-arr(data.missing).forEach(function(r){b.appendChild(el('div','pty-warn','Your party lacks a '+val(r)+'.'));});
-b.appendChild(btn('Leave party',function(){act('partyLeave',{});}));
-return b;
-}
-function inviteTab(){
-var b=el('div','pty-panel'),input=h('input',{class:'pty-field',placeholder:'Character ID or alias'});
-b.appendChild(el('p',null,'Invite a character by ID or alias.'));
-b.appendChild(input);
-b.appendChild(btn('Send invitation',function(){var v=String(input.value||'').trim();if(v)act('partyInvite',{to:v});else toast('Enter a character ID or alias.');}));
-b.appendChild(el('hr'));
-b.appendChild(el('b',null,'Pending invitations'));
-arr(obj(data.party).inv).forEach(function(v){var x=obj(v);var c=el('div','pty-card',val(x.alias||x.id));c.appendChild(el('div','pty-muted','Invitation sent'));b.appendChild(c);});
-b.appendChild(el('p',null,'Accept an invitation by entering the leader ID.'));
-var accept=h('input',{class:'pty-field',placeholder:'Leader ID'});
-b.appendChild(accept);
-b.appendChild(btn('Accept invitation',function(){var v=String(accept.value||'').trim();if(v)act('partyAccept',{to:v});else toast('Enter the leader ID.');}));
-return b;
-}
-function bossTab(){
-var b=el('div','pty-panel'),p=obj(data.party),boss=obj(data.boss),meId=String(me().id);
-b.appendChild(el('b',null,'The Rootwarden'));
-b.appendChild(el('p',null,'A huge forest guardian. A guard must hold its attention, a healer must keep the party alive, and strikers must bring it down.'));
-b.appendChild(el('p','pty-muted','Lair: '+val(typeof data.lair==='object'?JSON.stringify(data.lair):data.lair)));
-if(boss.id){
-b.appendChild(el('div','pty-card','Fight active'));
-b.appendChild(el('div',null,'HP: '+val(boss.hp)+' · Level '+val(boss.L)));
-b.appendChild(btn('Log fight',function(){act('bossLog',{id:boss.id});}));
-if(arr(boss.logged).map(String).indexOf(meId)>=0)b.appendChild(el('p','pty-muted','Your fight log is recorded.'));
-b.appendChild(btn('Claim rewards',function(){act('bossClaim',{id:boss.id});}));
-}else{
-b.appendChild(el('p',null,'No active Rootwarden fight.'));
-var leader=String(p.lead)===meId;
-b.appendChild(btn('Wake the Rootwarden',function(){act('bossStart',{});},leader?'':'pty-muted'));
-if(!leader)b.appendChild(el('p','pty-muted','Only the party leader can start the fight.'));
-}
-return b;
-}
+var h=X.h,me=function(){return X.me();},W=function(){return X.world3d.W;},UI=function(){return X.world3d.ui||{};};
+function call(a,b,q){return UI().call(a,b,q);}
+function toast(t){X.toast?X.toast(t):UI().banner&&UI().banner(t,'');}
+var data={},souls=[],soulsAt=0,busy=false,told={};
+function isOpen(){var p=document.querySelector('.pty');return !!(p&&p.offsetParent);}
+function mine(){return (me().kit||{}).party||null;}
+function invites(){var id=String(me().id),now=Date.now(),ms=((window.ELY_PARTY||{}).INV_MS)||10*60e3;return souls.filter(function(s){var p=s.kit&&s.kit.party;return p&&String(p.lead)===String(s.id)&&(p.inv||[]).some(function(x){return String(x.id)===id&&now-x.at<ms;});});}
+async function look(force){if(!force&&Date.now()-soulsAt<25000)return;soulsAt=Date.now();try{souls=(await X.realm().characters()).filter(function(s){return s.id!==me().id;});}catch(e){}
+  invites().forEach(function(s){var p=s.kit.party,k=p.id;if(told[k])return;told[k]=1;UI().banner&&UI().banner(s.alias+' asks you to join them','press P to answer','win');});}
+async function refresh(){var w=W(),a={};if(w&&mine()){a.x=+w.player.pos.x.toFixed(1);a.z=+w.player.pos.z.toFixed(1);}var r=await call('party',a,true);if(!r)return;data=r;if(r.gone)toast('You are no longer in a party.');(r.shares||[]).forEach(function(s){toast('Your share of a mate’s kill: +'+(s.xp||0)+' xp');});if(isOpen()&&!document.querySelector('.pty input:focus'))render();}
+async function act(n,a,say){if(busy)return;busy=true;var r=await call(n,a||{});busy=false;if(!r)return;if(say)toast(say);await look(true);await refresh();render();}
+function healer(){return window.ELY_SYS.skills(me()).filter(function(s){return s.heal;}).sort(function(a,b){return b.p-a.p;})[0]||null;}
+function heal(id){var s=healer();act('support',{dur:1500,casts:[s.tech?{t:200,k:s.tech,ally:id}:{t:200,s:s.id,ally:id}]},'You mend them with '+s.name+'.');}
 function render(){
-var p=el('div','pty-panel');p.id=rootId;
-p.appendChild(tab==='invite'?inviteTab():tab==='boss'?bossTab():partyTab());
-var tabs=[['party','Party','',function(){tab='party';render();}],['invite','Invite','',function(){tab='invite';render();}],['boss','Boss','',function(){tab='boss';render();}]];
-UI().openPanel('party','Party',tabs,tab,p);
+  var p=data.party,lead=p&&String(p.lead)===String(me().id),inv=invites(),card=[],B=function(t,f,g){return h('button',{class:'btn'+(g?' ghost':''),onclick:f},t);};
+  inv.forEach(function(s){card.push(h('section',{class:'card'},h('b',null,s.alias+' asks you to join them'),h('div',{class:'row'},B('Join '+s.alias,function(){act('partyAccept',{from:s.id},'You join '+s.alias+'.');}))));});
+  if(p)card.push(h('section',{class:'card'},h('h3',null,'With you'),h('ul',{class:'cmp-list'},p.members.map(function(m){var you=String(m.id)===String(me().id);return h('li',null,h('div',null,h('b',null,(String(m.id)===String(p.lead)?'♛ ':'')+m.alias+(you?' (you)':'')),h('small',null,'level '+m.level+(m.species?' · '+m.species:'')+((m.roles||[]).length?' · '+m.roles.join(', '):''))),
+      h('div',{class:'row'},!you&&healer()?B('Heal',function(){heal(m.id);}):null,lead&&!you?B('Send away',function(){act('partyKick',{id:m.id});},1):null));})),
+    (p.inv||[]).length?h('p',{class:'note'},'Asked: '+p.inv.map(function(x){return x.alias;}).join(', ')):null,(data.missing||[]).length&&p.members.length>1?h('p',{class:'note'},'You have no '+data.missing.join(', no ')+'.'):null,h('div',{class:'row'},B('Leave the party',function(){act('partyLeave',{},'You go your own way.');},1))));
+  if(!p||lead){var near={};if(W())W().radar(200).forEach(function(){});var q=h('input',{placeholder:'a name',maxlength:40}),list=h('ul',{class:'cmp-list'}),fill=function(){var t=q.value.trim().toLowerCase();list.innerHTML='';souls.filter(function(s){return s.alias&&(!t||s.alias.toLowerCase().indexOf(t)>=0)&&!(p&&p.members.some(function(m){return m.id===s.id;}));}).slice(0,8).forEach(function(s){list.append(h('li',null,h('div',null,h('b',null,s.alias),h('small',null,'level '+s.level+(s.species?' · '+s.species:''))),B('Ask',function(){act('partyInvite',{to:s.id},'You ask '+s.alias+' to join you.');})));});if(!list.children.length)list.append(h('li',null,'No one by that name.'));};q.addEventListener('input',fill);fill();
+    card.push(h('section',{class:'card'},h('h3',null,'Ask someone to join you'),h('p',{class:'note'},'Up to four. They have ten minutes to answer, from this same screen.'),q,list));}
+  card.push(h('section',{class:'card'},h('h3',null,'The Rootwarden'),h('p',null,'Something vast sleeps in the hollow at the foot of the great tree. Its rules are written but it has no body in the world yet, so it cannot be fought.')));
+  UI().openPanel('party','Party',null,null,h('div',{class:'stack pty'},card));
 }
-function open(){style();active=true;tab='party';refresh();render();}
-function hudTick(){
-var hud=document.getElementById('hud');if(!hud||hud.hidden)return;
-var menu=hud.querySelector('.h-menu');
-if(menu&&!menu.querySelector('.h-btn.party'))menu.append(h('button',{class:'h-btn party',title:'Party (P)',onclick:open},h('span',null,'☗'),h('small',null,'Party')));
-}
-function typing(e){var t=e.target;return t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable);}
-if(!window.__elyPartyKeys){
-window.__elyPartyKeys=true;
-document.addEventListener('keydown',function(e){if(typing(e))return;if(String(e.key||'').toLowerCase()==='p'){e.preventDefault();open();}});
-}
-style();
-if(!window.__elyPartyHud){window.__elyPartyHud=true;setInterval(hudTick,1000);setInterval(function(){if(me()&&data.party&&!document.hidden)refresh(true);else if(active&&alive())refresh(true);},5000);}
+async function open(){render();await look(true);await refresh();if(isOpen())render();}
+function toggle(){if(isOpen())UI().closePanel();else open();}
+setInterval(function(){var hud=document.getElementById('hud');if(!hud||hud.hidden)return;var menu=hud.querySelector('.h-menu');if(menu&&!menu.querySelector('.h-btn.party'))menu.append(h('button',{class:'h-btn party',title:'Party (P)',onclick:toggle},h('span',null,'☗'),h('small',null,'Party')));},1000);
+setInterval(function(){if(!me()||!W()||document.hidden)return;if(mine()||isOpen())refresh();},8000);
+setInterval(function(){if(me()&&W()&&!document.hidden&&!W().encounter)look();},60000);
+document.addEventListener('keydown',function(e){var t=e.target;if(e.repeat||e.ctrlKey||e.metaKey||t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable))return;if(e.code==='KeyP'&&W()&&me()){e.preventDefault();toggle();}});
 })();

@@ -7,15 +7,15 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const angTo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2; return d; };
 
 export function createLife({ scene, G, player, HQ, ground, inter, emit, combat, light }) {
-  const P = player.pos, D = new THREE.Object3D(), C = new THREE.Color(), uT = { value: 0 };
+  const P = player.pos, D = new THREE.Object3D(), C = new THREE.Color(), uT = { value: 0 }, uP = { value: new THREE.Vector4(0, 0, 0, 1) }; let pressK = 0;
 
   /* ───── grass and flowers: a carpet that follows you, each tuft fixed to its own spot of ground ───── */
   const R = HQ ? 40 : 24, STEP = HQ ? 1.55 : 2.1, N = Math.floor(R / STEP), MAXG = (2 * N + 1) * (2 * N + 1);
   const DENS = { edge: 0.85, grove: 0.8, jungle: 0.75, heart: 0.75, hollows: 0.22 };
   const TINT = { edge: '#5f8a4a', grove: '#5c8446', jungle: '#3f8564', heart: '#4a9484', hollows: '#80758a' };
   const BLOOM = { edge: ['#f2e6a0', '#e8a0b8', '#ffffff'], grove: ['#f4c25e', '#b9a0ff', '#ffffff'], jungle: ['#ff8fa8', '#ffd98a', '#8fe0ff'], heart: ['#9dffe0', '#c9b0ff', '#ffffff'], hollows: ['#b9a7c9', '#e0d0f0', '#8f86b0'] };
-  function sway(m) { m.onBeforeCompile = (sh) => { sh.uniforms.uT = uT; sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-    { vec3 ip = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; float b = position.y * position.y * 1.6; transformed.x += b * 0.16 * sin(uT * 1.7 + ip.x * 0.35 + ip.z * 0.2); transformed.z += b * 0.1 * sin(uT * 1.3 + ip.z * 0.4); }`); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); }; return m; }
+  function sway(m) { m.onBeforeCompile = (sh) => { sh.uniforms.uT = uT; sh.uniforms.uP = uP; sh.vertexShader = 'uniform float uT; uniform vec4 uP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    { vec3 ip = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; float b = position.y * position.y * 1.6; transformed.x += b * 0.16 * sin(uT * 1.7 + ip.x * 0.35 + ip.z * 0.2); transformed.z += b * 0.1 * sin(uT * 1.3 + ip.z * 0.4); vec2 dp = ip.xz - uP.xy; float dl = length(dp) + 0.01, pk = uP.z * smoothstep(uP.w, 0.0, dl); mat3 im = mat3(instanceMatrix); vec3 lp = vec3(dp.x / dl, 0.0, dp.y / dl) * im / max(0.01, dot(im[0], im[0])); transformed.xz += lp.xz * position.y * 1.5 * pk; transformed.y *= 1.0 - 0.7 * pk; }`); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); }; return m; }
   const bladeG = (() => { const v = [], n = []; for (let i = 0; i < 10; i++) { const a = i * 0.9, r = 0.08 + (i % 3) * 0.13, x = Math.cos(a * 2.3) * r, z = Math.sin(a * 2.3) * r, h = 0.24 + (i % 4) * 0.08, w = 0.026, dx = Math.cos(a) * w, dz = Math.sin(a) * w, lx = Math.cos(a + 1.5) * 0.12, lz = Math.sin(a + 1.5) * 0.12; v.push(x - dx, 0, z - dz, x + dx, 0, z + dz, x + lx, h, z + lz); n.push(0, 1, 0, 0, 1, 0, 0, 1, 0); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); return g; })();
   const grass = new THREE.InstancedMesh(bladeG, sway(new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide })), MAXG);
@@ -168,9 +168,10 @@ export function createLife({ scene, G, player, HQ, ground, inter, emit, combat, 
 
   return {
     get creatures() { return all; }, get petted() { return petted; },
+    press(p, k, r) { uP.value.set(p.x, p.z, uP.value.z, Math.max(1, r)); pressK = Math.max(pressK, k); },
     spawnNow() { for (let i = 0; i < 6; i++) spawn(); },
     tick(dt) {
-      const now = performance.now() / 1000; uT.value = now; carpet();
+      const now = performance.now() / 1000; uT.value = now; carpet(); uP.value.z += (pressK - uP.value.z) * Math.min(1, dt * (pressK > uP.value.z ? 14 : 3)); pressK = 0;
       still = Math.hypot(player.vel.x, player.vel.z) < 0.3 && !combat() ? still + dt : 0;
       spawnT -= dt; if (spawnT <= 0) { spawnT = 2.2; if (all.length < WANT) spawn(); }
       for (const a of all.slice()) step(a, dt, now);

@@ -64,7 +64,7 @@
       h('div', { class: 'h-bars' }, h('div', { class: 'h-name' }, h('span', null, m.alias), H.lv),
         h('div', { class: 'h-bar hp' }, H.hp, H.hpn), h('div', { class: 'h-bar mp' }, H.mp, H.mpn), h('div', { class: 'h-bar sta' }, H.sta)));
     H.compass = h('div', { class: 'h-compass' }); H.zone = h('div', { class: 'h-zone' });
-    H.target = h('div', { class: 'h-target', hidden: true });
+    H.target = h('div', { class: 'h-target', hidden: true, onclick: function () { if (W) W.cycleAim(); } });
     H.prompt = h('div', { class: 'h-prompt', hidden: true });
     H.cast = h('div', { class: 'h-cast', hidden: true }, h('i'), h('span'));
     H.bar = h('div', { class: 'h-hotbar' });
@@ -135,9 +135,10 @@
     if (s.target) {
       H.target.hidden = false; var t = s.target;
       H.target.innerHTML = '<div class="t-name">' + esc(t.name) + ' <small>LV ' + t.level + (t.type && t.type !== 'normal' && t.type !== 'player' ? ' · ' + t.type : '') + ' · ' + t.dist + ' m</small></div><div class="t-bar"><i style="width:' + Math.max(0, t.hp / t.maxHp * 100) + '%"></i></div>' +
-        '<div class="t-st">' + (t.charging ? '<b class="warn">charging — interrupt or dodge</b>' : '') + t.status.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>';
+        '<div class="t-st">' + (t.charging ? '<b class="warn">charging — interrupt or dodge</b>' : '') + t.status.map(function (x) { return '<span>' + x + '</span>'; }).join('') + (s.aim ? '<span class="aim">' + (phone ? 'tap' : 'V') + ' · aim: ' + esc(s.aim.name) + (s.aim.ch ? ' ' + s.aim.ch + '% ×' + s.aim.mult : '') + '</span>' : '') + '</div>';
     } else H.target.hidden = true;
-    if (s.casting) { H.cast.hidden = false; H.cast.firstChild.style.width = Math.min(100, s.casting.p * 100) + '%'; H.cast.lastChild.textContent = s.casting.name; } else H.cast.hidden = true;
+    if (s.casting) { H.cast.hidden = false; H.cast.firstChild.style.width = Math.min(100, s.casting.p * 100) + '%'; H.cast.lastChild.textContent = s.casting.win && s.casting.p > 1 - s.casting.win ? 'NOW' : s.casting.name; H.cast.classList.toggle('weave', s.casting.win > 0); H.cast.classList.toggle('now', s.casting.win > 0 && s.casting.p > 1 - s.casting.win); H.cast.style.setProperty('--win', Math.min(60, (s.casting.win || 0) * 100) + '%'); if (s.casting.win > 0 && !last.hum && X.SFX && X.SFX.gather) X.SFX.gather(1.6); last.hum = s.casting.win > 0; } else { H.cast.hidden = true; last.hum = false; }
+    var wk = (s.wounds || []).join(); if (wk !== last.wk) { last.wk = wk; if (!H.wounds) { H.wounds = h('div', { class: 'h-wounds' }); hud.append(H.wounds); } H.wounds.innerHTML = (s.wounds || []).map(function (w) { return '<span>' + { legs: 'leg hurt: limping', arms: 'arm hurt: slow blows', ribs: 'ribs hurt: short of breath', head: 'head hurt: focus swims' }[w] + '</span>'; }).join(''); }
     if (H.slots) H.slots.forEach(function (el) { el.style.setProperty('--cd', s.gcd > 0 ? Math.min(1, s.gcd / 1500) : 0); });
     hud.classList.toggle('combat', !!s.combat); hud.classList.toggle('dead', !!s.dead);
     if (s.hp / s.maxHp < 0.3) hud.classList.add('low'); else hud.classList.remove('low');
@@ -183,6 +184,10 @@
   }
   var hooks = {
     title: titleCard,
+    yield: function () { toast('You yield. The bout is over.'); },
+    released: function (q) { if (X.SFX && X.SFX.release) X.SFX.release(q); },
+    'study-body': async function (o) { var r = await call('study', { what: 'corpse', id: o.fam }); if (r) banner('Anatomy, ' + window.ELY_BODY.FAMS[o.fam].toLowerCase() + ' ' + Math.floor(r.now), r.known.length ? 'now you know where to find the ' + r.known.join(' and the ') : 'you open it with care, and look', r.known.length ? 'win' : ''); },
+    'camp-wake': async function () { var r = await call('campRest', { op: 'wake' }, true); if (r && W) { W.player.hp = Math.min(W.player.maxHp, W.player.hp + W.player.maxHp * (r.heal || 0)); for (var w in W.player.wounds) W.player.wounds[w] = Math.max(0, W.player.wounds[w] - r.warm * 2); toast('You rested ' + r.slept + ' s by the fire: ' + Math.round((r.heal || 0) * 100) + '% of your health came back.'); } },
     habit: function (x) { var el = H.slots && H.slots[x.i]; if (el) { el.classList.remove('fired'); void el.offsetWidth; el.classList.add('fired'); } },
     hud: function (s) { updateHud(s); doingTick(s); tutorial.tick(s); },
     float: floatAt,
@@ -235,14 +240,14 @@
       if (bits.length) banner(p.name, bits.join(' · '), r.deviant ? 'warn' : '');
       if (p.kind === 'tablet') { var e = D.codex.filter(function (x) { return x.title === p.codex; })[0]; if (e) showDialog(p.name, [e.text], [['Close', closeDialog]]); }
     },
-    enter: function (p) { if (p.kind === 'guild') { tutorial.did('guild'); openGuild('room'); } else if (p.kind === 'library') openStatus('codex'); else if (p.kind === 'tailor') openStatus('look', true); else if (p.kind === 'dojo') talk('dojo'); else if (p.kind === 'smithy') talk('smith'); },
+    enter: function (p) { if (p.kind === 'guild') { tutorial.did('guild'); openGuild('room'); } else if (p.kind === 'library') talkPlain('library'); else if (p.kind === 'tailor') openStatus('look', true); else if (p.kind === 'dojo') talk('dojo'); else if (p.kind === 'smithy') talk('smith'); },
     talk: function (who) { talk(who); },
     lift: function (s) { liftGame(s); },
     'practice-start': function () { startPractice(); },
     practice: function (p) { if (!practiceOn) return; H.prompt.hidden = false; H.prompt.innerHTML = 'Practice · ' + p.hits + ' hits of ' + p.shots + ' casts' + (p.shots >= 5 ? '' : ' · cast at the dummy'); if (p.shots >= 5) finishPractice(); },
     combat: function (o) { combatOn = o.on; },
     inspect: function (e) { if (e.kind === 'remote') toast(e.name + ' · LV ' + (e.level || '?') + ' · ' + (e.species || '')); },
-    menu: function (m) { if (m === 'controls') controlsCard(); else if (m === 'spell') spellBar(); else if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
+    menu: function (m) { if (m === 'study') openStatus('study'); else if (m === 'controls') controlsCard(); else if (m === 'spell') spellBar(); else if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
     presence: function (p) { if (room) room.pos(p); },
     hurt: function () { hud.classList.remove('hit'); void hud.offsetWidth; hud.classList.add('hit'); }
   };
@@ -347,6 +352,9 @@
     if (DOING[what]) reportDoing(what);
   }
   var lastHud = null;
+  // the body's account with the server: food burnt and warmth, once a minute; and whose camps stand in the forest
+  setInterval(function () { if (!W || !me() || isOwner() || document.hidden || !W.camp || W.encounter) return; call('bodySync', { burn: W.camp.takeBurn(), T: W.camp.body.T }, true); }, 60000);
+  setInterval(function () { if (!W || !me() || document.hidden || !lastHud || lastHud.zone === 'city') return; X.realm().characters().then(function (rows) { if (W && W.camp) W.camp.setCamps(rows.filter(function (r) { return r.id !== me().id; })); }).catch(function () {}); }, 90000);
   function doingTick(s) {
     lastHud = s;
     var still = s.v < 0.3, nearWell = GEO.allPlaces().some(function (p) { return p.kind === 'well' && Math.hypot(p.x - s.x, p.z - s.z) < 5; });
@@ -375,7 +383,7 @@
       showDialog('Spellwright Oru', ['There are no spell lists here. Say what your soul does to matter, and how much: “hurl a 50 g stone at 300 m/s”, “heat their blood by 60 degrees”, “a ward that soaks up 5 kJ”.', 'The world prices it in joules against what your soul converts in one cast. Lawful, it is yours: cast it once, or bind it to your hand.'],
         [['Weave', function () { closeDialog(); spellBar(); }], ['Open the full forge', function () { closeDialog(); openStatus('forge'); }, 'ghost'], ['Leave', closeDialog, 'ghost']]);
     } else if (who === 'guild') openGuild('board');
-    else if (who === 'library') openStatus('codex');
+    else if (who === 'library') showDialog('The Archivist', ['Everything here was learnt by someone the hard way. Read, and you begin where they stopped.'], [['Study a subject', function () { closeDialog(); openStatus('study'); }], ['Read the Codex', function () { closeDialog(); openStatus('codex'); }, 'ghost'], ['Leave', closeDialog, 'ghost']]);
     else if (who === 'smith') {
       if (!window.ELY_ITEMS) return showDialog('Smith Ogan', ['The forge is cold today.']);
       showDialog('Smith Ogan', ['Tell me the form, the metal and the measure. The rest is arithmetic: what it weighs, how fast your arm can move it, what it lands.', 'I sell oak, bronze, iron and steel. Bone, obsidian, heartwood and stranger things you bring me yourself.'],
@@ -404,20 +412,36 @@
     H.dialog.insertBefore(h('form', { class: 'talk', onsubmit: async function (e) { e.preventDefault(); out.textContent = '…'; try { var j = await X.realm().call('speak', { text: inp.value.trim() }); out.textContent = (j.res && j.res.line) || '…'; inp.value = ''; } catch (x) { out.textContent = x.message; } } }, inp, h('button', { class: 'btn', type: 'submit' }, 'Speak'), out), H.dialog.lastChild);
     inp.focus();
   }
-  function sparMonk(i) {
-    var src = window.ELY_ACT.monkAt(D.monks[i], me());
-    var e = W.spawnFoe(src, 'spar', { kind: 'spar', monk: i }); W.engageFoe(e); tutorial.did('spar');
-    var t = setInterval(function () { if (!W.encounter) { clearInterval(t); setTimeout(function () { W.removeFoe(e); }, 3000); } }, 500);
+  async function sparMonk(i) {
+    if (W.encounter) return toast('You are already in a fight.');
+    var ok = await W.startBout(i, window.ELY_ACT.monkAt(D.monks[i], me()));
+    if (ok) { tutorial.did('spar'); banner(D.monks[i].alias, 'a bout to the yield', ''); } else toast('The monk is not ready. Try again in a moment.');
   }
-  function stormFight() {
-    var src = SYS.stormBeast(me(), X.world().count);
-    var e = W.spawnFoe(src, 'storm', { kind: 'storm' }); W.engageFoe(e); W.stormLevel(1);
-    var t = setInterval(function () { if (!W.encounter) { clearInterval(t); W.stormLevel(0); setTimeout(function () { W.removeFoe(e); }, 3000); } }, 500);
+  async function stormFight() {
+    W.stormLevel(1); var ok = await W.engageFoe(W.spawnFoe(SYS.stormBeast(me(), X.world().count), 'storm', { kind: 'storm' }));
+    if (!ok) { W.stormLevel(0); return; }
+    var t = setInterval(function () { if (!W.encounter) { clearInterval(t); W.stormLevel(0); } }, 500);
   }
-  function duel(foe) {
-    closePanel();
-    var e = W.spawnFoe(foe, 'duel', { kind: 'duel', foe: foe.id }); W.engageFoe(e);
-    var t = setInterval(function () { if (!W.encounter) { clearInterval(t); setTimeout(function () { W.removeFoe(e); }, 3000); } }, 500);
+  async function duel(foe) { closePanel(); if (!await W.engageFoe(W.spawnFoe(foe, 'duel', { kind: 'duel', foe: foe.id }))) toast('They do not answer.'); }
+
+  /* ───────────── field notes: what you understand of bodies and of energy (elysium-body.js) ───────────── */
+  var reading = 0;
+  function atLibrary() { var p = GEO.place('library'), s = W && W.state; return !!s && Math.hypot(p.x - s.x, p.z - s.z) < 28; }
+  async function readBook(id) {
+    if (reading) return; reading = 1; var bar = document.querySelector('.st-read[data-b="' + id + '"]'); if (bar) bar.classList.add('on');
+    setTimeout(async function () { reading = 0; var r = await call('study', { what: 'book', id: id }); if (r) { toast('You read for a while: ' + noteName(id) + ' +' + r.gain); if (!panel.hidden && panel.dataset.v === 'status') openStatus('study'); } else if (bar) bar.classList.remove('on'); }, 4000);
+  }
+  function noteName(id) { var B = window.ELY_BODY; return B.FIELDS[id] ? B.FIELDS[id].name : 'anatomy, ' + (B.FAMS[id] || id).toLowerCase(); }
+  function studyView() {
+    var B = window.ELY_BODY, m = me(), lib = atLibrary(), row = function (id, name, v, what, extra, book) {
+      return h('li', { class: 'st-row' }, h('div', null, h('b', null, name), h('small', null, what)), h('div', { class: 'st-bar' }, h('i', { style: { width: v + '%' } }), h('span', null, Math.floor(v))), extra,
+        book && !isOwner() ? h('button', { class: 'mini st-read', 'data-b': id, disabled: !lib || v >= B.BOOK_CAP, title: !lib ? 'The books are in the Library' : v >= B.BOOK_CAP ? 'Read. The rest is practice.' : '', onclick: function () { readBook(id); } }, v >= B.BOOK_CAP ? 'read' : 'read on it') : null); };
+    return h('div', { class: 'stack' },
+      h('section', { class: 'card' }, h('h3', null, 'What you understand'), h('p', { class: 'note' }, 'A cast is as good as your understanding of what it does. Books take you to ' + B.BOOK_CAP + '; past that, only casting does.' + (lib ? '' : ' The books are in the Library, in the City.')),
+        h('ul', { class: 'st-list' }, Object.keys(B.FIELDS).map(function (f) { return row(f, B.FIELDS[f].name, B.field(m, f), B.FIELDS[f].what, null, true); }))),
+      h('section', { class: 'card' }, h('h3', null, 'Anatomy'), h('p', { class: 'note' }, 'Aim with V once a foe is your target. You can only aim at what you know is there. Study the fallen (E beside a body), and strike where you mean to. A weave can name an organ: it needs this knowledge, and a grip fine enough to hold it.'),
+        h('ul', { class: 'st-list' }, Object.keys(B.FAMS).map(function (f) { var A = B.anatomy(m, f);
+          return row(f, B.FAMS[f], A, '', h('div', { class: 'st-parts' }, B.PARTS[f].map(function (p) { return A >= p.need ? h('span', { class: 'chip ok', title: '×' + p.mult + ' harm' }, p.name + ' ×' + p.mult) : h('span', { class: 'chip' }, '? at ' + p.need); })), f === 'humanoid'); }))));
   }
 
   /* ───────────── speak a spell: any spell, in your own words, priced by physics ───────────── */
@@ -559,13 +583,14 @@
     var k = SYS.kit(me()), owner = isOwner();
     var lockStyle = !k.style && !owner ? 'A strategist must teach you first (Adventurers’ Guild)' : '';
     var TT = window.ELY_TECH;
-    var tabs = [['self', 'Self'], TT ? ['tech', 'Techniques'] : ['skills', 'Skills'], ['gear', 'Gear'], TT ? null : ['magic', 'Magic'], ['forge', TT ? 'Spells' : 'Forge'], ['style', 'Style', lockStyle], ['look', 'Look'], ['codex', 'Codex'], ['settings', 'Settings']]
+    var tabs = [['self', 'Self'], TT ? ['tech', 'Techniques'] : ['skills', 'Skills'], window.ELY_BODY ? ['study', 'Study'] : null, ['gear', 'Gear'], TT ? null : ['magic', 'Magic'], ['forge', TT ? 'Spells' : 'Forge'], ['style', 'Style', lockStyle], ['look', 'Look'], ['codex', 'Codex'], ['settings', 'Settings']]
       .filter(function (t) { return t && (!owner || ['magic', 'forge', 'style', 'skills', 'tech'].indexOf(t[0]) < 0); })
       .map(function (t) { t[3] = function () { openStatus(t[0], craftOk); }; return t; });
     var v = statusCur, body;
     if (v === 'self') body = h('div', { class: 'stack' }, bodyCard(), X.views.overview());
     else if (v === 'skills') body = X.views.skillsView();
     else if (v === 'tech') body = techView();
+    else if (v === 'study') body = studyView();
     else if (v === 'gear') body = gearView(false);
     else if (v === 'magic') body = X.views.treesView();
     else if (v === 'forge') body = X.views.forgeView();
@@ -616,7 +641,7 @@
   }
   function openHelp() {
     var keys = phone ? [['Left thumb', 'walk (push far to run)'], ['Anywhere else', 'drag to look, tap to target'], ['Jump · Roll · Use', 'the round buttons'], ['✧ Weave', 'describe what your soul does'], ['Hotbar', 'cast your skills'], ['✦ Status', 'your body, skills, magic, style, look'], ['◈ Map', 'what you have seen']]
-      : [['W A S D', 'walk'], ['Shift', 'run (stamina)'], ['Space', 'jump'], ['Drag the mouse', 'look around (arrow keys turn; L captures the mouse)'], ['Scroll', 'zoom'], ['R, or click a foe in reach', 'punch (or strike with what you hold)'], ['Hold X', 'guard: Block, or Brace once you know it'], ['Q or a quick right click', 'dodge (a sidestep until you learn Dodge)'], ['1–8', 'use a technique; hold it for held ones'], ['F', 'try something in your own words'], ['Tab', 'choose a target'], ['R', 'strike with the weapon in your hand'], ['T', 'tame a weakened beast'], ['E', 'talk, lift, read, gather, enter'], ['C', 'status sheet'], ['I', 'your pack: what you carry, and what it weighs'], ['G', 'dig where you stand'], ['M', 'map'], ['Enter', 'talk to everyone']];
+      : [['W A S D', 'walk'], ['Shift', 'run (stamina)'], ['Space', 'jump'], ['V', 'aim: the body, or a part of it you know (anatomy)'], ['N', 'field notes: what you have studied'], ['a slot, then the same key again', 'let a woven cast go cleanly, just as it fills'], ['B', 'camp'], ['P', 'party'], ['Drag the mouse', 'look around (arrow keys turn; L captures the mouse)'], ['Scroll', 'zoom'], ['R, or click a foe in reach', 'punch (or strike with what you hold)'], ['Hold X', 'guard: Block, or Brace once you know it'], ['Q or a quick right click', 'dodge (a sidestep until you learn Dodge)'], ['1–8', 'use a technique; hold it for held ones'], ['F', 'try something in your own words'], ['Tab', 'choose a target'], ['R', 'strike with the weapon in your hand'], ['T', 'tame a weakened beast'], ['E', 'talk, lift, read, gather, enter'], ['C', 'status sheet'], ['I', 'your pack: what you carry, and what it weighs'], ['G', 'dig where you stand'], ['M', 'map'], ['Enter', 'talk to everyone']];
     openPanel('help', 'How to move through Elysium', null, null, h('section', { class: 'card' }, h('div', { class: 'kv keys' }, keys.map(function (k) { return [h('span', null, k[0]), h('b', null, k[1])]; }))));
   }
   /* ───────────── the smithy: forge arms from real materials; every number from the recipe ───────────── */

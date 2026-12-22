@@ -306,3 +306,17 @@ html.flying .gate { background: linear-gradient(180deg, rgba(20, 16, 36, .78), r
 .h-mini:hover { border-color: var(--gold2); }
 .map-cv { width: min(72vh, 92vw); cursor: grab; touch-action: none; } .map-cv:active { cursor: grabbing; }
 @media (min-width: 761px) { .h-btn { width: 46px; padding: 5px 0 3px; } .h-btn small { font-size: 9px; letter-spacing: .06em; } .h-menu { gap: 5px; } .h-top { width: min(520px, calc(100vw - 1000px)); min-width: 300px; } .h-target { width: min(380px, 100%); } }
+/* v11: study, aiming, wounds, the clean moment of a cast */
+.st-list, .cmp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.st-row { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(120px, 1.2fr) auto; gap: 6px 14px; align-items: center; padding: 8px 0; border-top: 1px solid rgba(233, 182, 92, .15); }
+.st-row small, .cmp-list small { display: block; opacity: .7; font-size: 12px; } .st-parts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 5px; order: 9; }
+.st-bar, .cmp-bar { position: relative; height: 18px; background: rgba(255, 255, 255, .06); } .st-bar i, .cmp-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, rgba(233, 182, 92, .25), rgba(233, 182, 92, .6)); } .st-bar span, .cmp-bar span { position: relative; font-size: 11.5px; padding-left: 7px; line-height: 18px; }
+.st-read.on { background: linear-gradient(90deg, rgba(233, 182, 92, .5) 50%, transparent 50%) 100% 0 / 200% 100%; animation: st-read 4s linear forwards; } @keyframes st-read { to { background-position: 0 0; } }
+.cmp-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px solid rgba(233, 182, 92, .15); }
+.cmp .btn:disabled { opacity: .45; cursor: not-allowed; } .cmp-air { color: var(--gold2); }
+.h-camp { position: absolute; left: 18px; top: 128px; padding: 4px 9px; font-size: 12px; background: rgba(10, 8, 20, .7); border-left: 2px solid #8fc4ff; }
+.h-wounds { position: absolute; left: 18px; top: 156px; display: grid; gap: 3px; font-size: 12px; } .h-wounds span { padding: 3px 9px; background: rgba(60, 10, 16, .72); border-left: 2px solid #ff6b6b; }
+.h-target { cursor: pointer; pointer-events: auto; } .h-target .aim { color: #ffb03a; }
+.h-cast.weave::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: var(--win, 0); background: rgba(255, 240, 200, .28); border-left: 1px solid #fff0c8; } .h-cast.now { box-shadow: 0 0 16px rgba(255, 236, 190, .9); border-color: #fff0c8; }
+@media (max-width: 620px) { .st-row { grid-template-columns: 1fr 1fr; } }
+.h-compass .cm.gold { background: none; border: 0; box-shadow: none; padding: 0; min-height: 0; line-height: 1.2; }
