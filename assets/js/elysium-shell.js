@@ -384,8 +384,8 @@
       showDialog('Brother Ilo', [tutorial.line(step)], teachOpts('guide').concat([['Thank you', closeDialog], !tutorial.done() ? ['Skip the novice’s path', function () { tutorial.skip(); closeDialog(); }, 'ghost'] : null]).filter(Boolean));
     } else if (who === 'strategist') {
       if (k.style || owner) showDialog('Strategist Veyl', ['Your habits are yours now. Right-click (or hold) any slot on your hotbar to say when it should be used by itself. Under Style you can also set the general ones: heal when hurt, guard when drained, strike your hardest.'], [['Open Style', function () { closeDialog(); openStatus('style'); }], ['Leave', closeDialog, 'ghost']]);
-      else if ((k.sparWins || 0) >= 1) showDialog('Strategist Veyl', ['You won a bout. Then you are ready to fight with intent, even when your hands are busy.'], [['Learn', async function () { var r = await call('learnStyle'); closeDialog(); if (r) { banner('Style learned', 'your habits now act when you do not'); openStatus('style'); } }], ['Not yet', closeDialog, 'ghost']]);
-      else showDialog('Strategist Veyl', ['Habits win fights you are too slow to win yourself. But I teach no one who has not first won a bout in the Sparring Hall.'], [['I will', closeDialog]]);
+      else if (window.ELY_ACT.veylReady(me())) showDialog('Strategist Veyl', [((k.sparWins || 0) > 0 || (me().wins || 0) > 0 ? 'You won a bout.' : 'Three bouts, and you got up from every one. That will do.') + ' Then you are ready to fight with intent, even when your hands are busy.'], [['Learn', async function () { var r = await call('learnStyle'); closeDialog(); if (r) { banner('Style learned', 'your habits now act when you do not'); openStatus('style'); } }], ['Not yet', closeDialog, 'ghost']]);
+      else showDialog('Strategist Veyl', ['Habits win fights you are too slow to win yourself. But I teach no one who has not stood in front of someone better. Win one bout in the Sparring Hall, or lose three and come back.', 'Bouts so far: ' + (k.sparBouts || 0) + ' of 3, none won.'], [['Show me the way', function () { closeDialog(); W.setObjective({ place: 'dojo', label: 'The Sparring Hall' }); }], ['I will', closeDialog, 'ghost']]);
     } else if (who === 'spellwright') {
       showDialog('Spellwright Oru', ['There are no spell lists here. Say what your soul does to matter, and how much: “hurl a 50 g stone at 300 m/s”, “heat their blood by 60 degrees”, “a ward that soaks up 5 kJ”.', 'The world prices it in joules against what your soul converts in one cast. Lawful, it is yours: cast it once, or bind it to your hand.'],
         [['Weave', function () { closeDialog(); spellBar(); }], ['Open the full forge', function () { closeDialog(); openStatus('forge'); }, 'ghost'], ['Leave', closeDialog, 'ghost']]);
@@ -523,7 +523,7 @@
         var inp = h('input', { type: 'number', step: 'any', value: weaveR[k] != null ? weaveR[k] : '', onchange: function () { weaveR[k] = +inp.value; result(); }, onkeydown: function (e) { e.stopPropagation(); } });
         return h('label', null, h('span', null, (PHYS.FIELDS[k] || {}).label || k), inp, h('em', null, FIELD_UNIT[k] || ''));
       }), m.self ? null : h('label', null, h('span', null, 'shape'), h('select', { onchange: function (e) { weaveR.shape = e.target.value; result(); } }, PHYS.SHAPES.map(function (x) { return h('option', { value: x, selected: weaveR.shape === x }, { bolt: 'focused', wave: 'spread', touch: 'touch' }[x] || x); }))),
-        window.ELY_MATTER && /^(heat|cool|current|light|press|launch)$/.test(weaveR.mech) ? h('label', null, h('span', null, 'acts on'), h('select', { onchange: function (e) { if (e.target.value) { weaveR.on = e.target.value; delete weaveR.of; } else { delete weaveR.on; delete weaveR.brk; } result(); } }, [['', 'them'], ['ground', 'the ground'], ['stone', 'a loose rock'], ['water', 'water'], ['wood', 'fallen wood'], ['grass', 'dry growth']].map(function (x) { return h('option', { value: x[0], selected: (weaveR.on || '') === x[0] }, x[1]); }))) : null));
+        window.ELY_MATTER && /^(heat|cool|current|light|press|launch)$/.test(weaveR.mech) ? h('label', null, h('span', null, 'acts on'), h('select', { onchange: function (e) { if (e.target.value) { weaveR.on = e.target.value; delete weaveR.of; } else { delete weaveR.on; delete weaveR.brk; } result(); } }, [['', 'them'], ['ground', 'the ground'], ['stone', 'a loose rock'], ['water', 'water'], ['wood', 'fallen wood'], ['tree', 'a standing tree'], ['grass', 'dry growth']].map(function (x) { return h('option', { value: x[0], selected: (weaveR.on || '') === x[0] }, x[1]); }))) : null));
       result();
     }
     function result() {
@@ -624,7 +624,7 @@
     else if (v === 'gear') body = gearView(false);
     else if (v === 'magic') body = X.views.treesView();
     else if (v === 'forge') body = X.views.forgeView();
-    else if (v === 'style') body = lockStyle ? h('section', { class: 'card locked-card' }, h('h3', null, 'Style is locked'), h('p', null, 'Habits act for you in a fight whenever you stop acting yourself. Strategist Veyl, outside the Adventurers’ Guild, teaches them to anyone who has won a bout in the Sparring Hall.')) : X.views.styleView();
+    else if (v === 'style') body = lockStyle ? h('section', { class: 'card locked-card' }, h('h3', null, 'Style is locked'), h('p', null, 'Habits act for you in a fight whenever you stop acting yourself. Strategist Veyl, outside the Adventurers’ Guild, teaches them to anyone who has won a bout, or stood through three in the Sparring Hall.')) : X.views.styleView();
     else if (v === 'look') body = X.views.wardrobe(craftOk);
     else if (v === 'codex') body = codexView();
     else if (v === 'settings') body = settingsView();

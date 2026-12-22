@@ -2,8 +2,8 @@
    loose rocks, logs, fire), tells the engine who is standing where, and keeps the record the server replays. */
 import * as THREE from 'three';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-export function createMatter({ scene, G, player, me, HQ, ground, solidAt, entities, emit, MF, hurt, active }) {
-  const MT = window.ELY_MATTER, sim = MT.World({ blocked: (x, y, z) => solidAt(x, y, z) }), D = new THREE.Object3D(), C = new THREE.Color();
+export function createMatter({ scene, G, player, me, HQ, ground, solidAt, entities, emit, MF, hurt, active, trees, camera }) {
+  const MT = window.ELY_MATTER, sim = MT.World({ blocked: (x, y, z) => solidAt(x, y, z), now: Date.now() }), D = new THREE.Object3D(), C = new THREE.Color();
   const R = HQ ? 30 : 20, CAP = (2 * R + 1) * (2 * R + 1), P = player.pos;
   const inst = (g, m, n, sh) => { const im = new THREE.InstancedMesh(g, m, n); im.frustumCulled = false; im.count = 0; im.castShadow = !!sh && HQ; im.receiveShadow = true; scene.add(im); return im; };
   /* dry growth: tall pale stalks, so you can see where a fire would go */
@@ -65,24 +65,28 @@ export function createMatter({ scene, G, player, me, HQ, ground, solidAt, entiti
       else if (e.k === 'split' || e.k === 'thud') { MF.dust(e.x, y + 0.4, e.z, e.k === 'split' ? 26 : 8, 1, 2.6, C.set('#77717f'), null, 1.2); emit('sound', { k: 'hit', pos, heavy: 1 }); rocksNow = sim.rocksNear(P.x, P.z, 60); }
       else if (e.k === 'rock') { emit('sound', { k: 'hit', pos }); MF.dust(e.x, y + 0.1, e.z, 8, 0.6, 1.2, C.set('#5a4a3c'), null, 0.8); }
       else if (e.k === 'rock-holds') emit('float', { text: 'it rocks, and settles back', pos: new THREE.Vector3(e.x, y + 1.2, e.z), col: '#c9c2d4' });
+      else if (e.k === 'chop') { emit('sound', { k: 'hit', pos }); MF.dust(e.x, y + 0.6, e.z, 8, 0.4, 1.4, C.set('#8a6a45'), null, 0.8); emit('float', { text: 'cut ' + Math.round(e.v * 100) + '% through', pos: new THREE.Vector3(e.x, y + 2, e.z), col: '#d8b98a' }); }
+      else if (e.k === 'creak') { emit('sound', { k: 'hit', pos, heavy: 1 }); emit('float', { text: 'it is going over', pos: new THREE.Vector3(e.x, y + 3, e.z), col: '#ffd98a' }); topple(e.t); }
+      else if (e.k === 'felled') { MF.dust(e.x, y + 0.4, e.z, 40, 3, 3, C.set('#5a4c3c'), null, 1.2); emit('sound', { k: 'fall', pos, heavy: 1 }); dirty = true; }
       else if (e.k === 'ice') dirty = true; else if (e.k === 'current') crackle(e);
     }
   }
   function tick(dt) {
     const T = performance.now() / 1000; flameU.uT.value = T; acc = Math.min(0.5, acc + dt);
+    sim.now = Date.now() - sim.n * 100;
     while (acc >= 0.1) { acc -= 0.1; const a = active();
-      if (a && a.mt == null) { a.mt = sim.n; track = []; fe = []; } if (a && a.foe && (sim.n - a.mt) % 5 === 0 && track && track.length < 1300) track.push(+a.foe.pos.x.toFixed(2), +a.foe.pos.z.toFixed(2));
+      if (a && a.mt == null) { a.mt = sim.n; a.w0 = Date.now(); track = []; fe = []; } if (a && a.foe && (sim.n - a.mt) % 5 === 0 && track && track.length < 1300) track.push(+a.foe.pos.x.toFixed(2), +a.foe.pos.z.toFixed(2));
       if (sim.busy()) { harmed(sim.step(gather())); dirtyT += 0.1; if (dirtyT > 0.6 && sim.act.size) { dirtyT = 0; dirty = true; } } else sim.n++;
     }
     burnT += dt; if (burnT > 0.5) { burnT = 0; burnt.forEach((b, e) => { if (b.d >= 0.5) hurt(e, { k: 'fire', d: b.d }); }); burnt.clear(); for (const e of entities) if (e.kind === 'player' || e.kind === 'monster' || e.kind === 'foe') { if (e.dead || Math.hypot(e.pos.x - P.x, e.pos.z - P.z) > 40) { e.sunk = 0; continue; } e.sunk = e.onGround === false ? 0 : sim.sink(e.pos.x, e.pos.z, e.mass || 70, e === player ? 'humanoid' : e.fam || 'humanoid'); e.ice = sim.at(e.pos.x, e.pos.z).ice > 0.5; } }
-    sounds(); if (Math.hypot(P.x - ci, P.z - cj) > 5 || dirty) lay();
+    treesTick(); sky(dt); sounds(); if (Math.hypot(P.x - ci, P.z - cj) > 5 || dirty) lay();
     // rocks
     let n = 0; for (const r of rocksNow) { if (n >= 90) break; if (sim.rocks.get(r.id) !== r) continue; const y = ground(r.x, r.z); r.dx = r.dx == null ? r.x : r.dx + (r.x - r.dx) * Math.min(1, dt * 14); r.dz = r.dz == null ? r.z : r.dz + (r.z - r.dz) * Math.min(1, dt * 14); const v = Math.hypot(r.vx, r.vz); if (r.live && v > 0.1) { r.q = r.q || new THREE.Quaternion(); r.q.premultiply(_q.setFromAxisAngle(_a.set(r.vz / v, 0, -r.vx / v), v / r.r * dt)); }
       D.position.set(r.dx, ground(r.dx, r.dz) + r.r * (r.seat > 0 ? 0.62 : 0.88), r.dz); if (r.q) D.quaternion.copy(r.q); else D.rotation.set(r.m % 6, r.m % 5, 0); D.scale.setScalar(r.r); D.updateMatrix(); rockM.setMatrixAt(n, D.matrix); const kn = MT.know(me, 'stone'); rockM.setColorAt(n++, C.set('#7d7686').offsetHSL(0, 0, (r.m % 1) * 0.08 - 0.04 - (kn >= 20 ? r.crack * 0.12 : 0))); }
     rockM.count = n; rockM.instanceMatrix.needsUpdate = true; rockM.instanceColor.needsUpdate = true;
     // flames
     let f = 0, best = [null, null], bp = [0, 0]; sim.act.forEach((c) => { if (c.fi < 0.004 || f >= 358) return; const m = MT.MAT[c.fuel], pw = c.fi / m.tau * m.H / 1000, k = clamp(Math.pow(pw, 0.4) * 0.17, 0.2, 2.4); if (pw > bp[0]) { bp[1] = bp[0]; best[1] = best[0]; bp[0] = pw; best[0] = c; } else if (pw > bp[1] && Math.hypot(c.i - best[0].i, c.j - best[0].j) > 5) { bp[1] = pw; best[1] = c; }
-      for (let q = 0; q < (HQ && pw > 60 ? 2 : 1); q++) { const x = c.i + 0.25 + 0.5 * G.hash2(c.i + q, c.j), z = c.j + 0.25 + 0.5 * G.hash2(c.i, c.j + q); D.position.set(x, ground(x, z), z); D.rotation.set(0, G.hash2(c.j, c.i) * 3 + q, 0); D.scale.set(0.5 + k * 0.5, k, 0.5 + k * 0.5); D.updateMatrix(); flames.setMatrixAt(f++, D.matrix); } if (Math.random() < dt * 0.5) MF.dust(c.i + 0.5, c.y + k, c.j + 0.5, 1, 0.3, 0.5, C.set('#2b2622'), null, 1.8); });
+      for (let q = 0; q < (HQ && pw > 60 ? 2 : 1); q++) { const x = c.i + 0.25 + 0.5 * G.hash2(c.i + q, c.j), z = c.j + 0.25 + 0.5 * G.hash2(c.i, c.j + q); D.position.set(x, ground(x, z), z); D.rotation.set(0, G.hash2(c.j, c.i) * 3 + q, 0); D.scale.set(0.5 + k * 0.5, k, 0.5 + k * 0.5); D.updateMatrix(); flames.setMatrixAt(f++, D.matrix); } if (Math.random() < dt * 0.5) MF.dust(c.i + 0.5 + sim.W.x * 0.4, c.y + k, c.j + 0.5 + sim.W.z * 0.4, 1, 0.4, 0.5 + sim.W.U * 0.3, C.set('#2b2622'), _a.set(sim.W.x, 0, sim.W.z).normalize().clone(), 1.8); });
     flames.count = f; flames.instanceMatrix.needsUpdate = true; lamps.forEach((l, i) => { const c = best[i]; l.intensity += ((c ? Math.min(60, 6 + bp[i] * 0.12) * (0.85 + 0.15 * Math.sin(T * 17 + i)) : 0) - l.intensity) * Math.min(1, dt * 6); if (c) l.position.set(c.i + 0.5, c.y + 1.4, c.j + 0.5); });
     if (boltT > 0) { boltT -= dt; bolt[0].material.opacity = Math.max(0, boltT / 0.4); if (boltT <= 0) bolt.forEach((l) => { l.visible = false; }); }
   }
@@ -94,23 +98,40 @@ export function createMatter({ scene, G, player, me, HQ, ground, solidAt, entiti
     if (r.of) { const c = sim.nearest(r.of, P.x, P.z, 10); return c ? { x, z, fx: c.i + 0.5, fz: c.j + 0.5 } : null; }
     if (r.on === 'ground') return { x, z };
     if (r.on === 'stone') { let b = null, bd = 1e9; const reach = window.ELY_PHYS.reach(me); for (const q of sim.rocksNear(P.x, P.z, Math.min(26, reach + 1))) { const a = Math.hypot(q.x - P.x, q.z - P.z), c = Math.hypot(q.x - x, q.z - z), k = a * 0.6 + c; if (k < bd) { bd = k; b = q; } } const far = !tgt || tgt === player; return b ? { x: b.x, z: b.z, r: b.id, tx: far ? b.x + Math.sin(player.yaw) * 20 : x, tz: far ? b.z + Math.cos(player.yaw) * 20 : z } : null; } // with nobody to send it at, it goes where you face
+    if (r.on === 'tree') { const reach = Math.min(26, window.ELY_PHYS.reach(me) + 1), foe = tgt && tgt !== player; let b = null, bd = 1e9; for (const t of trees) { if (t.down) continue; const a = Math.hypot(t.x - P.x, t.z - P.z); if (a > reach) continue; const f = Math.hypot(t.x - x, t.z - z), k = foe ? (f > t.h ? 60 : 0) + (f < 1.2 ? 20 : 0) + t.r * 25 + a * 0.4 : f + a * 0.3 + t.r * 4; if (k < bd) { bd = k; b = t; } }
+      return b ? { x: b.x, z: b.z, tree: [b.x, b.z, b.r, b.h].map((v) => +v.toFixed(2)), tx: foe ? x : b.x + Math.sin(player.yaw) * 20, tz: foe ? z : b.z + Math.cos(player.yaw) * 20, t: b } : null; }
     const c = sim.nearest(r.on, x, z, 8); return c ? { x: c.i + 0.5, z: c.j + 0.5 } : null;
   }
   function cast(s, tgt, o) { // o.miss: nobody was there to take it
     const w = find(s, tgt); if (!w) return null; const at = Object.assign({ n: sim.n, x: tgt && tgt !== player ? tgt.pos.x : P.x, z: tgt && tgt !== player ? tgt.pos.z : P.z, fx: P.x, fz: P.z, miss: o && o.miss ? 1 : 0 }, w), e = MT.event(me, s, at); if (!e) return null;
-    const f2 = (v) => v == null ? null : +(+v).toFixed(2); log.push([at.n, s.tech && !s.forged ? s.tech : s.id, f2(at.x), f2(at.z), f2(at.fx), f2(at.fz), at.r == null ? null : at.r, f2(at.tx), f2(at.tz), at.miss]); if (log.length > 400) log.shift();
+    const f2 = (v) => v == null ? null : +(+v).toFixed(2); log.push([at.n, s.tech && !s.forged ? s.tech : s.id, f2(at.x), f2(at.z), f2(at.fx), f2(at.fz), at.r == null ? null : at.r, f2(at.tx), f2(at.tz), at.miss].concat(at.tree ? [at.tree] : [])); if (log.length > 400) log.shift(); if (at.t) { at.t.sim = sim.tree({ x: at.tree[0], z: at.tree[1], r: at.tree[2], h: at.tree[3] }); at.t.sim.view = at.t; }
     sim.apply(e, gather()); harmed(sim.takeHarm()); dirty = true; sounds(); rocksNow = sim.rocksNear(P.x, P.z, HQ ? 60 : 40); return e;
   }
   function foeCast(mech, E, foe) { const e = { n: sim.n, mech, E, x: P.x, z: P.z, fx: foe.pos.x, fz: foe.pos.z, mass: 0.03 }, a = active(); if (a && a.mt != null && fe.length < 120) fe.push([sim.n - a.mt, mech, Math.round(E), +e.x.toFixed(2), +e.z.toFixed(2), +e.fx.toFixed(2), +e.fz.toFixed(2)]); sim.apply(e, gather()); harmed(sim.takeHarm()); dirty = true; }
-  function record(enc) { const mt = enc.mt; if (mt == null || !track) return null; const ev = log.filter((a) => a[0] >= mt - 900).map((a) => [a[0] - mt].concat(a.slice(1))); return ev.length ? { ev, tr: track, fe } : null; }
+  function record(enc) { const mt = enc.mt; if (mt == null || !track) return null; const ev = log.filter((a) => a[0] >= mt - 900).map((a) => [a[0] - mt].concat(a.slice(1))); return ev.length ? { ev, tr: track, fe, t0: enc.w0 } : null; }
+
+  /* a tree going over: the one that stood there is lifted out of the forest and turned about its foot */
+  const down = [], _m = new THREE.Matrix4(), _r = new THREE.Matrix4(), _t = new THREE.Matrix4(), _ax = new THREE.Vector3();
+  function topple(s) { const t = s.view; if (!t || t.down || !t.mx._im) return; t.down = true; const parts = t.mx._im.map(([im, i]) => { im.setMatrixAt(i, _m.makeScale(0, 0, 0)); im.instanceMatrix.needsUpdate = true; const q = new THREE.Mesh(im.geometry, im.material); q.matrixAutoUpdate = false; q.castShadow = HQ; q.frustumCulled = false; scene.add(q); return q; }); t.col.top = -1e9; down.push({ s, t, parts, y: ground(t.x, t.z) }); }
+  function treesTick() { for (const d of down) { if (d.still) continue; const f = d.s.fall || d.last; if (!f) continue; d.last = { x: f.x, z: f.z, a: f.a }; const a = Math.min(1.5, d.s.down ? 1.5 : f.a); d.v = d.v == null ? a : d.v + (a - d.v) * 0.35; _r.makeRotationAxis(_ax.set(f.z, 0, -f.x), d.v); _m.makeTranslation(d.t.x, d.y, d.t.z).multiply(_r).multiply(_t.makeTranslation(-d.t.x, -d.y, -d.t.z)).multiply(d.t.mx); d.parts.forEach((p) => p.matrix.copy(_m)); if (d.s.down && Math.abs(a - d.v) < 0.004) d.still = true; } }
+  /* rain: streaks that fall with the wind; and what the smoke is like where you stand */
+  const RN = HQ ? 900 : 350, rainG = new THREE.BufferGeometry(), rp = new Float32Array(RN * 6), rs = Array.from({ length: RN }, (_, i) => [G.hash2(i, 1) * 26 - 13, G.hash2(i, 2) * 14, G.hash2(i, 3) * 26 - 13]); rainG.setAttribute('position', new THREE.BufferAttribute(rp, 3));
+  const rainL = new THREE.LineSegments(rainG, new THREE.LineBasicMaterial({ color: '#a9bcd6', transparent: true, opacity: 0, depthWrite: false })); rainL.frustumCulled = false; rainL.visible = false; scene.add(rainL); let rainK = 0, smokeK = 0, skyT = 0;
+  function sky(dt) {
+    skyT -= dt; if (skyT <= 0) { skyT = 0.5; const now = Date.now(); if (!sim.busy()) { sim.W = MT.wind(P.x, P.z, now); sim.damp = MT.damp(now); sim.rain = MT.rain(now); } sim.smokeAt = sim.act.size ? sim.smoke(P.x, P.z) : 0; }
+    rainK += ((sim.rain || 0) - rainK) * Math.min(1, dt * 0.5); smokeK += ((sim.smokeAt || 0) - smokeK) * Math.min(1, dt * 2); rainL.visible = rainK > 0.03; if (!rainL.visible) return;
+    const n = Math.floor(RN * rainK), cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, wx = sim.W.x * 0.6, wz = sim.W.z * 0.6; for (let i = 0; i < n; i++) { const r = rs[i]; r[1] -= 11 * dt; if (r[1] < 0) r[1] += 14; const x = ((r[0] + wx * -r[1] / 11 - cx) % 26 + 39) % 26 - 13 + cx, z = ((r[2] + wz * -r[1] / 11 - cz) % 26 + 39) % 26 - 13 + cz, y = cy - 7 + r[1], k = i * 6; rp[k] = x; rp[k + 1] = y; rp[k + 2] = z; rp[k + 3] = x - wx * 0.04; rp[k + 4] = y + 0.45; rp[k + 5] = z - wz * 0.04; } rainG.setDrawRange(0, n * 2); rainG.attributes.position.needsUpdate = true; rainL.material.opacity = 0.18 + 0.22 * rainK;
+  }
+  function sightK(e) { let k = 1 - 0.35 * rainK; if (sim.act.size) k *= 1 - 0.75 * Math.max(sim.smoke((e.pos.x + P.x) / 2, (e.pos.z + P.z) / 2), smokeK); return k; }
 
   /* ───── looking closely ───── what is within arm's reach, nearest first */
   function around3() {
     const out = [], r = sim.rocksNear(P.x, P.z, 3.6).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0], c = sim.at(P.x, P.z); if (r) out.push({ id: 'stone', rock: r, c, x: r.x, z: r.z, name: r.m > 900 ? 'A boulder' : r.m > 150 ? 'A big loose rock' : 'A loose rock' });
     for (const k of ['wood', 'grass', 'water']) { const q = sim.nearest(k, P.x, P.z, 3); if (q) out.push({ id: k, c: q, x: q.i + 0.5, z: q.j + 0.5, name: { wood: 'A fallen log', grass: 'Dry growth', water: q.ice > 1 ? 'Ice' : 'Standing water' }[k] }); }
+    { let b = null, bd = 3; for (const t of trees) { const d = Math.hypot(t.x - P.x, t.z - P.z) - t.r; if (!t.down && d < bd) { bd = d; b = t; } } if (b) out.push({ id: 'wood', c, tree: sim.tree(b), x: b.x, z: b.z, name: 'A standing tree' }); }
     out.push({ id: c.soil, c, x: P.x, z: P.z, name: c.paved ? 'Paving' : 'The ground: ' + MT.MAT[c.soil].name.toLowerCase() }); return out.map((o) => Object.assign(o, { facts: MT.facts(me, sim, o), know: MT.know(me, o.id) }));
   }
-  return { sim, tick, cast, find, foeCast, record, look: around3, touch() { dirty = true; },
+  return { get rain() { return rainK; }, get smokeHere() { return smokeK; }, sightK, sim, tick, cast, find, foeCast, record, look: around3, touch() { dirty = true; },
     hazard: (e, x, z) => { if (!sim.act.size) return false; const q = sim.flux(x, z); return q > 6000 && q > sim.flux(e.pos.x, e.pos.z) * 0.9; },
     footing: (e) => (e.sunk > 0 ? 1 / (1 + e.sunk * 4) : 1),
     push(e) { for (const r of rocksNow) { if (r.r < 0.3 || r.live || sim.rocks.get(r.id) !== r) continue; const dx = e.pos.x - r.x, dz = e.pos.z - r.z, d = Math.hypot(dx, dz), m = r.r * 0.9 + (e.r || 0.45); if (d < m && d > 1e-4 && e.pos.y < ground(r.x, r.z) + r.r * 1.3) { e.pos.x = r.x + dx / d * m; e.pos.z = r.z + dz / d * m; } } } };

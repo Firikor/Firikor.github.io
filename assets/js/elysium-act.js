@@ -176,7 +176,7 @@
     var k = SYS.kit(c);
     if (pet && k.tamed.length && k.petOn) { var pp = SYS.petOf(c, k.tamed[Math.min(k.pet || 0, k.tamed.length - 1)]); if (pp) dmg += Math.floor(dur / 2000) * SYS.expectedHit(c, { p: pp.p, phys: 1, school: pp.school, fx: [] }, foe, { terrain: terrain }); }
     // v14: what the world did to them: the same casts run through the same matter (elysium-matter.js)
-    var ws = { d: 0, mats: {} }; if (root.ELY_MATTER && wd) try { sks.forEach(function (s) { if (s.tech) byId[s.tech] = byId[s.tech] || s; }); ws = root.ELY_MATTER.judge(c, foe, wd, byId, used, dur, st, SYS.RT.mpRegen(st.mp)); dmg += ws.d * 1.1; best = Math.max(best, ws.d); } catch (err) { ws = { d: 0, mats: {} }; }
+    var ws = { d: 0, mats: {} }; if (root.ELY_MATTER && wd) try { sks.forEach(function (s) { if (s.tech) byId[s.tech] = byId[s.tech] || s; }); ws = root.ELY_MATTER.judge(c, foe, wd, byId, used, dur, st, SYS.RT.mpRegen(st.mp), e.at); dmg += ws.d * 1.1; best = Math.max(best, ws.d); } catch (err) { ws = { d: 0, mats: {} }; }
     return { world: ws.d, mats: ws.mats, dmg: dmg + slack, best: best, aimed: aimed, used: used, schoolUse: schoolUse, foeHp: foeHp, blows: blows };
   }
   /* beasts leave something for the smithy */
@@ -202,6 +202,8 @@
   }
 
   function fightXp(c, used, per) { Object.keys(used || {}).forEach(function (id) { SYS.skillXp(c, id, used[id] * SYS.skNeed(SYS.skLv(c, id)) / per); }); }
+  /* Veyl teaches whoever has won a bout, of any kind, or has stood through three */
+  function veylReady(c) { var k = c.kit || {}; return isOwner(c) || (k.sparWins || 0) > 0 || (c.wins || 0) > 0 || (k.sparBouts || 0) >= 3; }
   function teacherOf(npc) {
     npc = String(npc || '').toLowerCase(); var T = D.teachers || {};
     if (T[npc]) return npc;
@@ -330,6 +332,7 @@
           masteryFrom(c, o2);
           Object.keys(o2.A.used).forEach(function (id) { SYS.skillXp(c, id, o2.A.used[id] * SYS.skNeed(SYS.skLv(c, id)) / 14); });
           if (win) r2 = SYS.addXp(c, SYS.needAt(c.level) * .04);
+          k.sparBouts = (k.sparBouts || 0) + 1; if (win) k.sparWins = (k.sparWins || 0) + 1;
         }
         SYS.tally(c, o2);
         res = { foe: monk, out: strip(o2), r: r2 }; break;
@@ -435,6 +438,8 @@
           if (result === 'win' && !owner) dropFrom(c, e.foe, rnd, r3);
           c.last_venture = new Date(now).toISOString();
         } else if (e.kind === 'spar') {
+          if (result === 'win' || result === 'lose' && dur > 5000) k.sparBouts = (k.sparBouts || 0) + 1; // walking away does not count
+          res.bouts = k.sparBouts || 0;
           if (!owner) { masteryFrom(c, out2); Object.keys(chk.used).forEach(function (id) { SYS.skillXp(c, id, chk.used[id] * SYS.skNeed(SYS.skLv(c, id)) / 14); }); if (result === 'win') { r3 = SYS.addXp(c, SYS.needAt(c.level) * .04); r3.xp = r3.gained; k.sparWins = (k.sparWins || 0) + 1; } }
         } else if (e.kind === 'duel') {
           var gn = result === 'win' ? 30 + Math.min(e.foe.level, 998) * 5 : 8; if (!owner) { SYS.addXp(c, gn); masteryFrom(c, out2); fightXp(c, chk.used, 14); } r3 = { xp: gn };
@@ -471,7 +476,7 @@
       }
       case 'learnStyle': {
         if (k.style) fail('You already fight with intent.');
-        if (!owner && (k.sparWins || 0) < 1) fail('Win one bout in the Sparring Hall first.');
+        if (!veylReady(c)) fail('Win a bout first, or stand through three in the Sparring Hall. You have stood through ' + (k.sparBouts || 0) + '.');
         k.style = true; res = { style: true }; break;
       }
       case 'explore': {
@@ -576,6 +581,6 @@
   }
   var ACTIONS_WITH_ROSTER = { hunt: 1, spar: 1, duel: 1, storm: 1, lift: 1, titles: 1, resolve: 1, forge: 1 };
 
-  root.ELY_ACT = { run: run, create: create, monkAt: monkAt, habitSlots: habitSlots, guard: guard, newCharacter: newCharacter, schoolSkills: schoolSkills, validPick: validPick, checkFight: checkFight, teacherOf: teacherOf, hash: hash, cleanLook: cleanLook,
+  root.ELY_ACT = { veylReady: veylReady, run: run, create: create, monkAt: monkAt, habitSlots: habitSlots, guard: guard, newCharacter: newCharacter, schoolSkills: schoolSkills, validPick: validPick, checkFight: checkFight, teacherOf: teacherOf, hash: hash, cleanLook: cleanLook,
     OWNER_STATS: OWNER_STATS, OWNER_SKILLS: OWNER_SKILLS, COOL: COOL, ALIAS_RE: ALIAS_RE, ACTIONS_WITH_ROSTER: ACTIONS_WITH_ROSTER };
 })(typeof window !== 'undefined' ? window : globalThis);

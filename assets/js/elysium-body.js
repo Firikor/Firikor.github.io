@@ -124,7 +124,7 @@
     if (a.what === 'matter') { // look closely at something that is really there; the next look has to be somewhere else
       if (!MT || !MT.MAT[id]) tl.fail('There is nothing to learn from that.'); var x = +a.x, z = +a.z; if (!isFinite(x + z) || Math.abs(x) > 850 || Math.abs(z) > 850) tl.fail('There is nothing there.');
       var last = (s.mAt = s.mAt || {})[id]; if (last && Math.hypot(last[0] - x, last[1] - z) < 5) tl.fail('You have seen what this one has to show. Find some more of it, a little way off.');
-      var wd = MT.World(), there = id === 'stone' && wd.rocksNear(x, z, 4).length || MT.soilAt(x, z) === id || wd.nearest(id, x, z, 3); if (!there && !((k.camp || {}).x != null && id === 'wood')) tl.fail('It is not there any more.');
+      var wd = MT.World(), there = id === 'stone' && wd.rocksNear(x, z, 4).length || MT.soilAt(x, z) === id || wd.nearest(id, x, z, 3); if (!there && !((k.camp || {}).x != null && id === 'wood') && !(id === 'wood' && root.ELY_GEO.zoneAt(x, z) !== 'city')) tl.fail('It is not there any more.');
       s.mAt[id] = [Math.round(x), Math.round(z)]; var g3 = learn(c, 'm', id, 4, 40); return { what: 'matter', id: id, gain: g3, now: s.m[id] || 0 };
     }
     if (a.what === 'book') {

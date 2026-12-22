@@ -26,7 +26,7 @@
   /* v14: matter has its own numbers (elysium-matter.js). r.on: what in the world the cast acts on, instead of them. r.of: what a thrown thing is made of. */
   function MATTER() { return root.ELY_MATTER; }
   function cOf(r) { var m = r.on && MATTER() && MATTER().MAT[MATTER().idOf(r.on)]; return m ? m.c : 3500; }
-  var ON = /^(ground|stone|water|wood|grass|peat|clay|sand)$/, OF = /^(water|loam|clay|sand|peat)$/, ACTS = /^(heat|cool|current|light|press|launch)$/;
+  var ON = /^(tree|ground|stone|water|wood|grass|peat|clay|sand)$/, OF = /^(water|loam|clay|sand|peat)$/, ACTS = /^(heat|cool|current|light|press|launch)$/;
   /* what a soul can do. Each mechanism names its formula; E is the energy the spell needs. */
   var M = {
     heat: { name: 'Heat matter', schools: ['Thermal'], fields: ['mass', 'dT'], law: 'E = m · c · ΔT', E: function (r) { return r.mass * cOf(r) * r.dT; } },
@@ -163,7 +163,7 @@
     ['heal', /heal|mend|regrow|restor|close (my|the) wound/], ['regen', /regenerat|over time|slowly (heal|mend)/],
     ['drain', /drain|siphon|steal (their )?mana|leech/], ['disrupt', /disrupt|silence|daze|stun|scramble|confus|mind/],
     ['ward', /shield|\bwards?\b|barrier|protect|brace/], ['haste', /speed (me|myself) up|haste|quicken|make me (fast|quick)/],
-    ['press', /\bcrack|\bbreak\b|\bsplit\b|shatter|collapse|dig (up|out)|loosen|crush|press|squeeze|grip|slam|stomp|clamp|punch|kick|push|shove|strike/], ['launch', /splash|pour|\broll\b|throw|hurl|launch|shoot|fling|rock|stone|bullet|spear|arrow|blade|dart/],
+    ['press', /\bchop|\bfell\b|topple|\bcut (down|through)\b|\bcrack|\bbreak\b|\bsplit\b|shatter|collapse|dig (up|out)|loosen|crush|press|squeeze|grip|slam|stomp|clamp|punch|kick|push|shove|strike/], ['launch', /splash|pour|\broll\b|throw|hurl|launch|shoot|fling|rock|stone|bullet|spear|arrow|blade|dart/],
     ['pact', /pact|demon|blood price|my (own )?(life|blood)/]
   ];
   var U = [
@@ -304,9 +304,9 @@
     if (gr.D > 0 && BODY()) facts.push('Difficulty ' + Math.round(gr.D) + ' against your study of ' + BODY().FIELDS[gr.f].name.toLowerCase() + ' ' + Math.floor(gr.S) + (gr.eff < 0.995 ? ': it is ragged, and only ' + Math.round(gr.eff * 100) + '% of it holds together.' : ': you understand this well.'));
     if (r.mech === 'launch' && r.speed * r.speed / 2 > sh.D) why.push('Your density is ' + fmtJ(sh.D) + ' a kilogram: you cannot load a stone past ' + Math.round(Math.sqrt(2 * sh.D)) + ' m/s yet.');
     if (r.on || r.of) { // v14: the world does what it does, but you can only ask of it what you know is there
-      var MT = MATTER(), ids = r.on === 'ground' ? ['loam', 'sand', 'clay', 'peat', 'stone'] : [r.on || r.of], id = ids.reduce(function (a, b) { return MT.know(c, b) >= MT.know(c, a) ? b : a; }), kn = MT.know(c, id), nm = MT.MAT[id].name.toLowerCase(), nk = Math.min(MT.MAT[id].need, r.on === 'ground' ? 4 : 99);
+      var MT = MATTER(), ids = r.on === 'ground' ? ['loam', 'sand', 'clay', 'peat', 'stone'] : [MT.idOf(r.on || r.of)], id = ids.reduce(function (a, b) { return MT.know(c, b) >= MT.know(c, a) ? b : a; }), kn = MT.know(c, id), nm = MT.MAT[id].name.toLowerCase(), nk = Math.min(MT.MAT[id].need, r.on === 'ground' ? 4 : 99);
       if (kn < nk) why.push('You do not know ' + (r.on === 'ground' ? 'the ground' : nm) + ' well enough to ask anything of it: it takes ' + nk + ', and you have ' + Math.floor(kn) + '. Look closely at some (U), or read in the Library.');
-      if (r.on) { facts.push('It acts on the ' + (r.on === 'ground' ? 'ground under them' : r.on === 'stone' ? 'nearest loose rock' : r.on + ' nearest them') + ', not on them. What follows is up to the world.'); var ek = MT.eff(c, id, E); if (r.on !== 'ground') facts.push('You know ' + nm + ' to ' + Math.floor(kn) + ': ' + Math.round(ek * 100) + '% of this goes where you mean it to.');
+      if (r.on) { facts.push('It acts on the ' + (r.on === 'ground' ? 'ground under them' : r.on === 'stone' ? 'nearest loose rock' : r.on === 'tree' ? 'nearest standing tree, and sends it their way' : r.on + ' nearest them') + ', not on them. What follows is up to the world.'); var ek = MT.eff(c, id, E); if (r.on !== 'ground') facts.push('You know ' + nm + ' to ' + Math.floor(kn) + ': ' + Math.round(ek * 100) + '% of this goes where you mean it to.');
         if (r.mech === 'heat' || r.mech === 'cool') { var hm = MT.holdOf(c, id), mm = Math.max(hm, r.mass); if (hm > r.mass * 1.02) facts.push('The least of it you can hold is ' + fmtKg(hm) + ', so it spreads through that instead of ' + fmtKg(r.mass) + '. Knowing it better, or more precision, narrows it.'); if (r.mech === 'heat' && MT.MAT[id].ign && kn >= 3) { var lj = MT.MAT[id].c * (MT.MAT[id].ign - 290) + 0.06 * 2.6e6; facts.push(E * ek / mm >= lj ? 'Dry, that is enough to set it alight. The rest it will do itself.' : 'That will warm it, not light it: dry, it takes ' + fmtJ(lj * mm) + ' to light ' + fmtKg(mm) + '.'); } } }
       else facts.push('It is made of ' + nm + ', and it has to come from somewhere near you.');
     }
