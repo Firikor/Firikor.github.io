@@ -1,1 +1,10 @@
-{}
+{
+ "1nm32up": {
+  "ok": true,
+  "statement": "Laws { mech := .heat, mass := 8699999999999998976, dT := 150000, dist := 3000 } 3 128",
+  "spell": "heat up vital organ of oppo…",
+  "by": "bishop",
+  "at": "2026-12-22T15:46:29.050Z",
+  "lean": "leanprover/lean4:v4.15.0"
+ }
+}
