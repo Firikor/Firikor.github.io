@@ -49,7 +49,7 @@ export function createMatter({ scene, G, player, me, HQ, ground, solidAt, entiti
   let acc = 0, bodies = [], track = null, log = [], fe = [], burnT = 0, burnt = new Map();
   const foeOf = () => { const a = active(); return a && a.foe; };
   function gather() {
-    bodies = []; for (const e of entities) { if (e.dead || e.hidden || e.practice || e.gone || (e.kind !== 'player' && e.kind !== 'monster' && e.kind !== 'foe')) continue; if (Math.abs(e.pos.x - P.x) > 45 || Math.abs(e.pos.z - P.z) > 45) continue;
+    bodies = []; for (const e of entities) { if (e.dead || e.hidden || (e.practice && !e.studio) || e.gone || (e.kind !== 'player' && e.kind !== 'monster' && e.kind !== 'foe')) continue; if (Math.abs(e.pos.x - P.x) > 45 || Math.abs(e.pos.z - P.z) > 45) continue;
       bodies.push({ id: e.id, m: e.mass || 70, fam: e === player ? 'humanoid' : e.fam || 'humanoid', r: e.r || 0.45, x: e.pos.x, z: e.pos.z, vx: e.vel.x, vz: e.vel.z, air: Math.max(0, e.pos.y - ground(e.pos.x, e.pos.z)), e }); }
     return bodies;
   }
@@ -107,7 +107,7 @@ export function createMatter({ scene, G, player, me, HQ, ground, solidAt, entiti
     const f2 = (v) => v == null ? null : +(+v).toFixed(2); log.push([at.n, s.tech && !s.forged ? s.tech : s.id, f2(at.x), f2(at.z), f2(at.fx), f2(at.fz), at.r == null ? null : at.r, f2(at.tx), f2(at.tz), at.miss, at.tree || null, at.part]); if (log.length > 400) log.shift(); if (at.t) { at.t.sim = sim.tree({ x: at.tree[0], z: at.tree[1], r: at.tree[2], h: at.tree[3] }); at.t.sim.view = at.t; }
     sim.apply(e, gather()); harmed(sim.takeHarm()); dirty = true; sounds(); rocksNow = sim.rocksNear(P.x, P.z, HQ ? 60 : 40); return e;
   }
-  function foeCast(mech, E, foe) { const e = { n: sim.n, mech, E, x: P.x, z: P.z, fx: foe.pos.x, fz: foe.pos.z, mass: 0.03 }, a = active(); if (a && a.mt != null && fe.length < 120) fe.push([sim.n - a.mt, mech, Math.round(E), +e.x.toFixed(2), +e.z.toFixed(2), +e.fx.toFixed(2), +e.fz.toFixed(2)]); sim.apply(e, gather()); harmed(sim.takeHarm()); dirty = true; }
+  function foeCast(mech, E, foe, at) { const e = { n: sim.n, mech, E, x: at ? at.x : P.x, z: at ? at.z : P.z, fx: foe.pos.x, fz: foe.pos.z, mass: 0.03 }, a = active(); if (a && a.mt != null && fe.length < 120) fe.push([sim.n - a.mt, mech, Math.round(E), +e.x.toFixed(2), +e.z.toFixed(2), +e.fx.toFixed(2), +e.fz.toFixed(2)]); sim.apply(e, gather()); harmed(sim.takeHarm()); dirty = true; }
   function record(enc) { const mt = enc.mt; if (mt == null || !track) return null; const ev = log.filter((a) => a[0] >= mt - 900).map((a) => [a[0] - mt].concat(a.slice(1))); return ev.length ? { ev, tr: track, fe, t0: enc.w0 } : null; }
 
   /* a tree going over: the one that stood there is lifted out of the forest and turned about its foot */
@@ -131,7 +131,9 @@ export function createMatter({ scene, G, player, me, HQ, ground, solidAt, entiti
     { let b = null, bd = 3; for (const t of trees) { const d = Math.hypot(t.x - P.x, t.z - P.z) - t.r; if (!t.down && d < bd) { bd = d; b = t; } } if (b) out.push({ id: 'wood', c, tree: sim.tree(b), x: b.x, z: b.z, name: 'A standing tree' }); }
     out.push({ id: c.soil, c, x: P.x, z: P.z, name: c.paved ? 'Paving' : 'The ground: ' + MT.MAT[c.soil].name.toLowerCase() }); return out.map((o) => Object.assign(o, { facts: MT.facts(me, sim, o), know: MT.know(me, o.id) }));
   }
-  return { get rain() { return rainK; }, get smokeHere() { return smokeK; }, sightK, sim, tick, cast, find, foeCast, record, look: around3, touch() { dirty = true; },
+  /* put everything back: growth, water, rocks and trees */
+  function mend() { sim.reset(); log.length = 0; burnt.clear(); for (const d of down) { d.parts.forEach((p) => scene.remove(p)); d.t.down = false; d.t.sim = null; d.t.col.top = ground(d.t.x, d.t.z) + 6; d.t.mx._im.forEach(([im, i]) => { im.setMatrixAt(i, d.t.mx); im.instanceMatrix.needsUpdate = true; }); } down.length = 0; for (const e of entities) { e.sunk = 0; e.ice = false; } ci = 1e9; dirty = true; }
+  return { mend, get rain() { return rainK; }, get smokeHere() { return smokeK; }, sightK, sim, tick, cast, find, foeCast, record, look: around3, touch() { dirty = true; },
     hazard: (e, x, z) => { if (!sim.act.size) return false; const q = sim.flux(x, z); return q > 6000 && q > sim.flux(e.pos.x, e.pos.z) * 0.9; },
     footing: (e) => (e.sunk > 0 ? 1 / (1 + e.sunk * 4) : 1),
     push(e) { for (const r of rocksNow) { if (r.r < 0.3 || r.live || sim.rocks.get(r.id) !== r) continue; const dx = e.pos.x - r.x, dz = e.pos.z - r.z, d = Math.hypot(dx, dz), m = r.r * 0.9 + (e.r || 0.45); if (d < m && d > 1e-4 && e.pos.y < ground(r.x, r.z) + r.r * 1.3) { e.pos.x = r.x + dx / d * m; e.pos.z = r.z + dz / d * m; } } } };

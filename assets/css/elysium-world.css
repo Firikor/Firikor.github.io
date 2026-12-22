@@ -355,3 +355,8 @@ html.at-gate .ely { animation: gatein 1.5s ease both .5s; } @keyframes gatein { 
 .h-spellbar label.w-hard { flex-direction: row; display: flex; width: 100%; } .h-spellbar label.w-hard span { white-space: nowrap; }
 .w-prac { flex-basis: 100%; margin-top: 8px; } .w-prac .st-bar { margin-bottom: 4px; } .h-spellbar .s-btns { flex-wrap: wrap; } .w-grow { padding: 8px 10px; margin: 6px 0; border: 1px solid rgba(255, 217, 138, .35); } .w-grow b { font: 600 18px var(--disp); } .w-grow small, .w-shelf .chip small { opacity: .7; } .w-grow .btn small { display: block; font-size: 11px; text-transform: none; letter-spacing: 0; }
 .w-body { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; font-size: 14px; } .w-body em { color: var(--gold2); } .w-body select { margin-left: auto; max-width: 210px; }
+/* v20: the weaving space */
+.h-spellbar.dock { left: auto; right: 18px; top: 18px; bottom: 18px; transform: none; width: min(430px, 40vw); max-height: none; }
+.in-studio .h-menu, .in-studio .h-tut, .in-studio .h-mini, .in-studio .h-top, .in-studio .h-talk, .in-studio .h-phys, .in-studio .h-prompt, .in-studio .h-hotbar, .in-studio .h-banner { display: none !important; }
+.w-stage { margin: 8px 0; padding: 8px 0; border-top: 1px solid rgba(94, 255, 200, .2); border-bottom: 1px solid rgba(94, 255, 200, .2); } .w-stage .s-btns { align-items: center; gap: 12px; margin-top: 8px; } .w-tally { font-size: 14px; color: var(--gold2); } .h-spellbar .w-space { color: var(--jade); }
+@media (max-width: 760px) { .h-spellbar.dock { left: 0; right: 0; top: auto; bottom: 0; width: 100%; height: 52vh; } }

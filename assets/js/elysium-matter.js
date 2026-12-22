@@ -173,6 +173,7 @@
     S.at = at; S.cell = cell; S.rocksNear = rocksNear; S.pool = pool; S.sat = sat; S.toLight = toLight; S.split = split; S.rolling = rolling;
     S.smoke = function (x, z) { // how thick the smoke is here: plumes drifting downwind from what burns
       var q = 0, U = Math.max(0.6, S.W.U), ux = S.W.x / U, uz = S.W.z / U, k = 0; act.forEach(function (c) { if (c.fi < 0.01 || ++k > 160) return; var dx = x - c.i - 0.5, dz = z - c.j - 0.5, s = dx * ux + dz * uz, o = dx * uz - dz * ux; if (s < -1 || s > 45) return; var w = 0.9 + Math.max(0, s) * 0.18; q += c.fi / MAT[c.fuel].tau * (1 + c.wet * 3 + S.damp * 3) * 60 / (U * w * w) * Math.exp(-o * o / (2 * w * w)); }); return Math.min(1, q); };
+    S.reset = function () { cells.clear(); act.clear(); rocks.clear(); rolling.length = 0; falling.length = 0; S.trees.clear(); S.ev.length = 0; harm = []; }; // the ground as it was before anyone touched it
     S.busy = function () { return falling.length > 0 || act.size > 0 || rolling.length > 0; };
     S.nearest = function (kind, x, z, R) { // the closest square with some of this in it
       var best = null, bd = 1e9, i = Math.floor(x), j = Math.floor(z); R = Math.min(R, 14); for (var a = -R | 0; a <= R; a++) for (var b = -R | 0; b <= R; b++) { var d = a * a + b * b; if (d > R * R || d >= bd) continue; var c = cell(i + a, j + b); if (kind === 'water' ? pool(c) > 1 : kind === 'grass' || kind === 'wood' ? c.fuel === kind && c.F > 0.05 : c.soil === kind) { best = c; bd = d; } } return best; };

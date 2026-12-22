@@ -171,11 +171,18 @@ export function animate(model, dt, st) {
     return;
   }
   if (u.anim) u.anim(dt, st, t);
+  if (u.pose) { // v20: the whole body says what is coming, throws itself into it, and sags after
+    const p = u.pose, q = u.q || (u.q = { x: 0, y: 0, z: 0, h: 0, s: 1 }), k = st.windup && st.tell != null ? st.tell : 0, a = !st.windup && st.actK > 0 ? st.actK : 0, o = !st.windup && !a ? st.open || 0 : 0; let x = 0, y = 0, z = 0, h = 0, s = 1, r = 12;
+    const e = 1 - (1 - k) * (1 - k), hit = a ? Math.sin(Math.min(1, a * 1.6) * Math.PI) : 0;
+    switch (st.tk) { case 'snap': x = -0.32 * e + 0.42 * hit; h = -0.06 * e; break; case 'crouch': x = 0.2 * e - 0.3 * hit; h = -0.34 * e + 0.1 * hit; s = 1 + 0.05 * e; break; case 'rear': x = -0.5 * e + 0.6 * (a ? 1 - a * 0.4 : 0); h = 0.14 * e; break; case 'sweep': y = -0.95 * e + (a ? 0.95 + 1.1 * Math.min(1, a * 1.8) : 0); z = 0.1 * e; break; case 'spin': y = -0.7 * e + (a ? 0.7 + 6.283 * Math.min(1, a * 1.15) : 0); h = -0.16 * e; break; case 'swell': s = 1 + 0.2 * e + 0.25 * hit; break; case 'inhale': x = -0.42 * e + (a ? 0.62 : 0); s = 1 + 0.07 * e; break; }
+    if (k > 0.55) { x += Math.sin(t * 46) * 0.012 * k; z += Math.sin(t * 39) * 0.014 * k; } if (o > 0) { x += 0.2 * o; h -= 0.1 * o; z += Math.sin(t * 7) * 0.03 * o; } if (a) r = 26;
+    const c = 1 - Math.exp(-r * dt); if (a && (st.tk === 'spin' || st.tk === 'sweep')) q.y = y; else { if (Math.abs(q.y) > 3.2) q.y %= 6.283; if (q.y > 3.15) q.y -= 6.283; q.y += (y - q.y) * c; } q.x += (x - q.x) * c; q.z += (z - q.z) * c; q.h += (h - q.h) * c; q.s += (s - q.s) * c; p.rotation.set(q.x, q.y, q.z); p.position.y = q.h; p.scale.setScalar(q.s);
+  }
 }
 
 /* ───────────── beasts ───────────── */
 export function beast(name, fam, col, type) {
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const root = new THREE.Group(), pose = new THREE.Group(), body = new THREE.Group(); root.add(pose); pose.add(body);
   const base = mix(col || '#8a8a8a', '#1d1a24', 0.45), dark = mix(base, '#0a0810', 0.5), eyeC = { wolves: '#9fd2ff', raptors: '#ffcf4d', ents: '#7dffb0', vines: '#d6ff6b', serpents: '#ff6b6b', wyverns: '#ffb347', swarms: '#ffe9a0' }[fam] || '#ff4b4b';
   const M = mat(base), D = mat(dark), E = glow(eyeC, 3);
   const scale = type === 'boss' ? 2.3 : type === 'micro' ? 0.5 : 1;
@@ -247,7 +254,7 @@ export function beast(name, fam, col, type) {
     anim = (dt, st, t) => { seeds.forEach((s, i) => { m4.makeTranslation(Math.cos(t * 3 + s[0]) * s[1], 1.2 + Math.sin(t * 4 + s[2]) * 0.4, Math.sin(t * 2.6 + s[0]) * s[1]); im.setMatrixAt(i, m4); }); im.instanceMatrix.needsUpdate = true; };
   }
   root.scale.setScalar(scale);
-  root.userData = { kind: 'beast', fam, anim, scale, flying: fam === 'wyverns' };
+  root.userData = { kind: 'beast', pose, fam, anim, scale, flying: fam === 'wyverns' };
   compact(root);
   root.traverse((m) => { if (m.isMesh) m.userData.owner = root; });
   return root;
