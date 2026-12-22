@@ -1,0 +1,55 @@
+/* Elysium's sound (v12): everything is made on the spot, nothing is downloaded. Every sound comes from somewhere: it is louder near, and to one side.
+   Hearing is something you can lose: then the world goes dull and far away and a thin tone rings in its place. No DOM needed beyond WebAudio. */
+(function () {
+  'use strict';
+  var ac = null, out, muff, ring, ringG, wind, windG, deaf = 0, ear = { x: 0, z: 0, yaw: 0 }, buf = null, next = { step: 0, bird: 4, cricket: 1, heart: 0, call: 6 };
+  function on() { return window.ELY_UI && window.ELY_UI.SFX ? window.ELY_UI.SFX.on : true; }
+  function start() {
+    if (ac || !(window.AudioContext || window.webkitAudioContext)) return; try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+    muff = ac.createBiquadFilter(); muff.type = 'lowpass'; muff.frequency.value = 18000; out = ac.createGain(); out.gain.value = 0.9; out.connect(muff); muff.connect(ac.destination);
+    ring = ac.createOscillator(); ring.frequency.value = 6200; ringG = ac.createGain(); ringG.gain.value = 0; ring.connect(ringG); ringG.connect(ac.destination); ring.start();
+    var n = ac.sampleRate * 2, b = buf = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    wind = ac.createBufferSource(); wind.buffer = b; wind.loop = true; var f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 320; f.Q.value = 0.6; windG = ac.createGain(); windG.gain.value = 0; wind.connect(f); f.connect(windG); windG.connect(out); wind.start(); wind._f = f;
+  }
+  function place(pos, reach) { // a gain and a side for a point in the world
+    var g = ac.createGain(), v = 1; if (pos) { var dx = pos.x - ear.x, dz = pos.z - ear.z, d = Math.hypot(dx, dz); v = Math.max(0, 1 - d / (reach || 45)); v *= v; if (ac.createStereoPanner && d > 0.8) { var p = ac.createStereoPanner(), a = Math.atan2(dx, dz) - ear.yaw; p.pan.value = Math.max(-0.85, Math.min(0.85, -Math.sin(a))); g.connect(p); p.connect(out); } else g.connect(out); } else g.connect(out);
+    g.gain.value = v; return v > 0.004 ? g : null;
+  }
+  function tone(o) { if (!ac) return; var t = ac.currentTime + (o.at || 0), g0 = place(o.pos, o.reach); if (!g0) return; var s = ac.createOscillator(), g = ac.createGain(); s.type = o.w || 'sine'; s.frequency.setValueAtTime(o.f, t); if (o.to) s.frequency.exponentialRampToValueAtTime(o.to, t + o.d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(o.v, t + (o.up || 0.01)); g.gain.exponentialRampToValueAtTime(0.0001, t + o.d); if (o.vib) { var l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = o.vib[0]; lg.gain.value = o.vib[1]; l.connect(lg); lg.connect(s.frequency); l.start(t); l.stop(t + o.d); } s.connect(g); g.connect(g0); s.start(t); s.stop(t + o.d + 0.05); }
+  function noise(o) { if (!ac) return; var t = ac.currentTime + (o.at || 0), g0 = place(o.pos, o.reach); if (!g0) return; var s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = buf; f.type = o.t || 'bandpass'; f.frequency.setValueAtTime(o.f, t); if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + o.d); f.Q.value = o.q || 0.8;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(o.v, t + (o.up || 0.004)); g.gain.exponentialRampToValueAtTime(0.0001, t + o.d); s.connect(f); f.connect(g); g.connect(g0); s.start(t, Math.random()); s.stop(t + o.d + 0.05); }
+  var VOICE = { // [throat pitch, end pitch, roughness Hz, roughness depth, breath]
+    wolves: [92, 62, 27, 16, 420], raptors: [410, 760, 34, 120, 1900], ents: [44, 31, 7, 7, 170], vines: [130, 210, 15, 40, 2600], serpents: [70, 60, 40, 10, 4800], wyverns: [120, 58, 22, 30, 700], swarms: [310, 350, 90, 60, 3200], malformed: [66, 48, 18, 26, 360], humanoid: [150, 105, 9, 5, 900] };
+  function voice(fam, pos, v, d) { var a = VOICE[fam] || VOICE.wolves; tone({ f: a[0], to: a[1], d: d, v: v, w: 'sawtooth', up: d * 0.35, vib: [a[2], a[3]], pos: pos, reach: 60 }); noise({ f: a[4], d: d, v: v * 0.8, up: d * 0.4, pos: pos, reach: 50, q: 1.6 }); }
+  var S = {
+    growl: function (o) { voice(o.fam, o.pos, 0.09, 0.9); },
+    windup: function (o) { voice(o.fam, o.pos, o.heavy ? 0.17 : 0.07, o.heavy ? 1.1 : 0.4); }, // what you hear before a blow
+    hurt: function (o) { voice(o.fam, o.pos, 0.1, 0.28); },
+    hit: function (o) { var k = Math.min(1, o.k || 0.4); noise({ f: 260, to: 90, d: 0.12 + k * 0.1, v: 0.18 + 0.25 * k, t: 'lowpass', pos: o.pos }); tone({ f: 120, to: 42, d: 0.16, v: 0.2 + 0.2 * k, pos: o.pos }); },
+    vital: function (o) { noise({ f: 1900, to: 300, d: 0.1, v: 0.22, pos: o.pos, q: 2 }); noise({ f: 700, to: 120, d: 0.24, v: 0.24, pos: o.pos, at: 0.03 }); tone({ f: 66, to: 34, d: 0.4, v: 0.3, pos: o.pos }); },
+    whoosh: function (o) { noise({ f: 500, to: 1500, d: 0.24, v: 0.07, up: 0.09, pos: o.pos }); },
+    land: function (o) { noise({ f: 180, d: 0.16, v: 0.2, t: 'lowpass', pos: o.pos }); },
+    step: function (o) { var c = o.zone === 'city' || o.zone === 'hollows'; noise({ f: c ? 1100 : 520, to: c ? 500 : 240, d: c ? 0.05 : 0.09, v: (o.v || 1) * (c ? 0.035 : 0.05), pos: o.pos, reach: 25 }); if (c) tone({ f: 170, to: 90, d: 0.05, v: 0.03 * (o.v || 1), pos: o.pos, reach: 25 }); },
+    fall: function (o) { voice(o.fam, o.pos, 0.12, 1.2); noise({ f: 120, d: 0.5, v: 0.26, t: 'lowpass', pos: o.pos, at: 0.35 }); },
+    burst: function (o) { noise({ f: 160, d: 0.7, v: 0.4, t: 'lowpass', pos: o.pos, reach: 120 }); tone({ f: 70, to: 26, d: 0.7, v: 0.35, pos: o.pos, reach: 120 }); }
+  };
+  window.ELY_SOUND = {
+    start: start, get deaf() { return deaf; },
+    play: function (k, o) { if (!ac || !on() || !S[k]) return; try { S[k](o || {}); } catch (e) {} },
+    /* called about ten times a second: { x, z, yaw, zone, day, deaf 0..1, hp 0..1, speed, near: [entities] } */
+    tick: function (dt, o) {
+      if (!ac) return; if (ac.state === 'suspended') ac.resume(); ear = o; deaf += (o.deaf - deaf) * Math.min(1, dt * 5); var t = ac.currentTime, live = on() && !o.quiet;
+      out.gain.setTargetAtTime(live ? 0.9 * (1 - 0.82 * deaf) : 0, t, 0.08); muff.frequency.setTargetAtTime(18000 * Math.pow(0.012, deaf), t, 0.08); ringG.gain.setTargetAtTime(live ? 0.028 * deaf : 0, t, 0.2);
+      windG.gain.setTargetAtTime(o.zone === 'city' ? 0.012 : 0.03 + 0.012 * Math.sin(t * 0.3), t, 0.6); wind._f.frequency.setTargetAtTime(280 + 120 * Math.sin(t * 0.17), t, 0.6); if (!live) return;
+      var far = function (r) { var a = Math.random() * 6.283; return { x: o.x + Math.cos(a) * r, z: o.z + Math.sin(a) * r }; };
+      if (o.zone !== 'city') {
+        if ((next.bird -= dt) <= 0) { next.bird = 3 + Math.random() * 8; if (o.day > 0.2) { var p = far(12 + Math.random() * 16), f = 2100 + Math.random() * 1500; for (var i = 0, n = 2 + Math.floor(Math.random() * 4); i < n; i++) tone({ f: f * (1 + 0.12 * (i % 2)), to: f * 1.25, d: 0.11, v: 0.035, at: i * 0.15, pos: p }); } }
+        if ((next.cricket -= dt) <= 0) { next.cricket = 0.7 + Math.random() * 0.9; if (o.day < 0.12) { var q = far(9 + Math.random() * 10); for (var j = 0; j < 3; j++) tone({ f: 4300, d: 0.045, v: 0.012, at: j * 0.06, pos: q }); } }
+      }
+      if ((next.call -= dt) <= 0) { next.call = 5 + Math.random() * 7; var m = o.near && o.near[Math.floor(Math.random() * o.near.length)]; if (m) voice(m.fam, m.pos, 0.05, 0.8); } // you can hear what is out there
+      if (o.hp < 0.3 && (next.heart -= dt) <= 0) { next.heart = 0.55 + o.hp; tone({ f: 58, to: 38, d: 0.14, v: 0.3 }); tone({ f: 50, to: 34, d: 0.16, v: 0.22, at: 0.17 }); }
+    }
+  };
+  ['pointerdown', 'keydown'].forEach(function (e) { document.addEventListener(e, start, { once: true }); });
+})();

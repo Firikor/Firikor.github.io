@@ -123,6 +123,9 @@
     if (s.objective) { var od = ((bear(s.objective.x, s.objective.z) - hd + 540) % 360) - 180, lab = esc(s.objective.label) + ' · ' + Math.round(s.objective.d) + ' m';
       html += Math.abs(od) < 70 ? '<span class="cm obj" style="left:' + (50 + od / 75 * 50) + '%">◆ ' + lab + '</span>' : '<span class="cm obj edge" style="' + (od < 0 ? 'left:4%' : 'right:4%') + '">' + (od < 0 ? '‹ ' + lab : lab + ' ›') + '</span>'; }
     H.compass.innerHTML = html + '<i class="cm-mid"></i>';
+    if (window.ELY_SOUND) window.ELY_SOUND.tick(0.1, { x: s.x, z: s.z, yaw: s.yaw, zone: s.zone, day: s.day, deaf: s.senses.deaf, hp: s.hp / s.maxHp, near: s.near });
+    last.deaf = s.senses.deaf > 0.5;
+    if (!H.dark) { H.dark = h('div', { class: 'h-dark' }); hud.parentNode.insertBefore(H.dark, hud); } H.dark.style.setProperty('--b', s.senses.blind.toFixed(2)); H.dark.hidden = !(s.senses.blind > 0.01); hud.classList.toggle('blind', s.senses.blind > 0.5); hud.classList.toggle('deaf', s.senses.deaf > 0.5);
     miniMap(s);
     var zn = s.zone && zoneName(s.zone);
     if (zn !== last.zone) { H.zone.textContent = zn || ''; last.zone = zn; }
@@ -138,7 +141,7 @@
         '<div class="t-st">' + (t.charging ? '<b class="warn">charging — interrupt or dodge</b>' : '') + t.status.map(function (x) { return '<span>' + x + '</span>'; }).join('') + (s.aim ? '<span class="aim">' + (phone ? 'tap' : 'V') + ' · aim: ' + esc(s.aim.name) + (s.aim.ch ? ' ' + s.aim.ch + '% ×' + s.aim.mult : '') + '</span>' : '') + '</div>';
     } else H.target.hidden = true;
     if (s.casting) { H.cast.hidden = false; H.cast.firstChild.style.width = Math.min(100, s.casting.p * 100) + '%'; H.cast.lastChild.textContent = s.casting.win && s.casting.p > 1 - s.casting.win ? 'NOW' : s.casting.name; H.cast.classList.toggle('weave', s.casting.win > 0); H.cast.classList.toggle('now', s.casting.win > 0 && s.casting.p > 1 - s.casting.win); H.cast.style.setProperty('--win', Math.min(60, (s.casting.win || 0) * 100) + '%'); if (s.casting.win > 0 && !last.hum && X.SFX && X.SFX.gather) X.SFX.gather(1.6); last.hum = s.casting.win > 0; } else { H.cast.hidden = true; last.hum = false; }
-    var wk = (s.wounds || []).join(); if (wk !== last.wk) { last.wk = wk; if (!H.wounds) { H.wounds = h('div', { class: 'h-wounds' }); hud.append(H.wounds); } H.wounds.innerHTML = (s.wounds || []).map(function (w) { return '<span>' + { legs: 'leg hurt: limping', arms: 'arm hurt: slow blows', ribs: 'ribs hurt: short of breath', head: 'head hurt: focus swims' }[w] + '</span>'; }).join(''); }
+    var wk = (s.wounds || []).join(); if (wk !== last.wk) { last.wk = wk; if (!H.wounds) { H.wounds = h('div', { class: 'h-wounds' }); hud.append(H.wounds); } H.wounds.innerHTML = (s.wounds || []).map(function (w) { return '<span>' + { legs: 'leg hurt: limping', arms: 'arm hurt: slow blows', ribs: 'ribs hurt: short of breath', head: 'head hurt: focus swims', eyes: 'eyes hurt: nearly blind', ears: 'ears ringing: deaf' }[w] + '</span>'; }).join(''); }
     if (H.slots) H.slots.forEach(function (el) { el.style.setProperty('--cd', s.gcd > 0 ? Math.min(1, s.gcd / 1500) : 0); });
     hud.classList.toggle('combat', !!s.combat); hud.classList.toggle('dead', !!s.dead);
     if (s.hp / s.maxHp < 0.3) hud.classList.add('low'); else hud.classList.remove('low');
@@ -184,6 +187,7 @@
   }
   var hooks = {
     title: titleCard,
+    sound: function (o) { if (window.ELY_SOUND) window.ELY_SOUND.play(o.k, { pos: o.pos, fam: o.fam, heavy: o.heavy, zone: o.zone, v: o.v, k: o.kk }); },
     yield: function () { toast('You yield. The bout is over.'); },
     released: function (q) { if (X.SFX && X.SFX.release) X.SFX.release(q); },
     'study-body': async function (o) { var r = await call('study', { what: 'corpse', id: o.fam }); if (r) banner('Anatomy, ' + window.ELY_BODY.FAMS[o.fam].toLowerCase() + ' ' + Math.floor(r.now), r.known.length ? 'now you know where to find the ' + r.known.join(' and the ') : 'you open it with care, and look', r.known.length ? 'win' : ''); },
@@ -196,7 +200,8 @@
     skills: drawHotbar,
     slot: function (i) { if (H.slots) H.slots.forEach(function (el, j) { el.classList.toggle('on', i === j); }); },
     target: function () {},
-    telegraph: function (t) { if (t.heavy) { banner(t.name, 'it is gathering power: interrupt it or roll away', 'warn'); X.SFX && X.SFX.storm && 0; } },
+    telegraph: function (t) { if (t.heavy && !(last.deaf)) { // deaf, you get no warning: watch the ground
+ banner(t.name, 'it is gathering power: interrupt it or roll away', 'warn'); X.SFX && X.SFX.storm && 0; } },
     zone: async function (z) {
       if (!z || z === 'city') { if (W) W.setSpawns([]); return; }
       await scout(z);
@@ -439,6 +444,8 @@
     return h('div', { class: 'stack' },
       h('section', { class: 'card' }, h('h3', null, 'What you understand'), h('p', { class: 'note' }, 'A cast is as good as your understanding of what it does. Books take you to ' + B.BOOK_CAP + '; past that, only casting does.' + (lib ? '' : ' The books are in the Library, in the City.')),
         h('ul', { class: 'st-list' }, Object.keys(B.FIELDS).map(function (f) { return row(f, B.FIELDS[f].name, B.field(m, f), B.FIELDS[f].what, null, true); }))),
+      h('section', { class: 'card' }, h('h3', null, 'Aim'), h('p', { class: 'note' }, 'Placing a blow is a skill of its own. Every blow you throw trains it, at foes or at the posts in the yard; aimed ones train it more. At first you can only swing at the body.'),
+        h('ul', { class: 'st-list' }, [row('aim', 'Aim', B.aimSkill(m), 'knees at 3, the head at ' + B.aimNeed({ size: 0.42 }) + ', a heart at ' + B.aimNeed({ size: 0.3 }) + ', eyes at ' + B.aimNeed({ size: 0.2 }) + ', a brain at ' + B.aimNeed({ size: 0.17 }))])),
       h('section', { class: 'card' }, h('h3', null, 'Anatomy'), h('p', { class: 'note' }, 'Aim with V once a foe is your target. You can only aim at what you know is there. Study the fallen (E beside a body), and strike where you mean to. A weave can name an organ: it needs this knowledge, and a grip fine enough to hold it.'),
         h('ul', { class: 'st-list' }, Object.keys(B.FAMS).map(function (f) { var A = B.anatomy(m, f);
           return row(f, B.FAMS[f], A, '', h('div', { class: 'st-parts' }, B.PARTS[f].map(function (p) { return A >= p.need ? h('span', { class: 'chip ok', title: '×' + p.mult + ' harm' }, p.name + ' ×' + p.mult) : h('span', { class: 'chip' }, '? at ' + p.need); })), f === 'humanoid'); }))));
@@ -641,7 +648,7 @@
   }
   function openHelp() {
     var keys = phone ? [['Left thumb', 'walk (push far to run)'], ['Anywhere else', 'drag to look, tap to target'], ['Jump · Roll · Use', 'the round buttons'], ['✧ Weave', 'describe what your soul does'], ['Hotbar', 'cast your skills'], ['✦ Status', 'your body, skills, magic, style, look'], ['◈ Map', 'what you have seen']]
-      : [['W A S D', 'walk'], ['Shift', 'run (stamina)'], ['Space', 'jump'], ['V', 'aim: the body, or a part of it you know (anatomy)'], ['N', 'field notes: what you have studied'], ['a slot, then the same key again', 'let a woven cast go cleanly, just as it fills'], ['B', 'camp'], ['P', 'party'], ['Drag the mouse', 'look around (arrow keys turn; L captures the mouse)'], ['Scroll', 'zoom'], ['R, or click a foe in reach', 'punch (or strike with what you hold)'], ['Hold X', 'guard: Block, or Brace once you know it'], ['Q or a quick right click', 'dodge (a sidestep until you learn Dodge)'], ['1–8', 'use a technique; hold it for held ones'], ['F', 'try something in your own words'], ['Tab', 'choose a target'], ['R', 'strike with the weapon in your hand'], ['T', 'tame a weakened beast'], ['E', 'talk, lift, read, gather, enter'], ['C', 'status sheet'], ['I', 'your pack: what you carry, and what it weighs'], ['G', 'dig where you stand'], ['M', 'map'], ['Enter', 'talk to everyone']];
+      : [['W A S D', 'walk'], ['Shift', 'run (stamina)'], ['Space', 'jump'], ['V', 'aim: the body, or a part of it you know (anatomy)'], ['N', 'field notes: what you have studied'], ['Z', 'go quietly: what does not see you will not hear you'], ['a slot, then the same key again', 'let a woven cast go cleanly, just as it fills'], ['B', 'camp'], ['P', 'party'], ['Drag the mouse', 'look around (arrow keys turn; L captures the mouse)'], ['Scroll', 'zoom'], ['R, or click a foe in reach', 'punch (or strike with what you hold)'], ['Hold X', 'guard: Block, or Brace once you know it'], ['Q or a quick right click', 'dodge (a sidestep until you learn Dodge)'], ['1–8', 'use a technique; hold it for held ones'], ['F', 'try something in your own words'], ['Tab', 'choose a target'], ['R', 'strike with the weapon in your hand'], ['T', 'tame a weakened beast'], ['E', 'talk, lift, read, gather, enter'], ['C', 'status sheet'], ['I', 'your pack: what you carry, and what it weighs'], ['G', 'dig where you stand'], ['M', 'map'], ['Enter', 'talk to everyone']];
     openPanel('help', 'How to move through Elysium', null, null, h('section', { class: 'card' }, h('div', { class: 'kv keys' }, keys.map(function (k) { return [h('span', null, k[0]), h('b', null, k[1])]; }))));
   }
   /* ───────────── the smithy: forge arms from real materials; every number from the recipe ───────────── */

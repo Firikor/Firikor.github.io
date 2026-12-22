@@ -491,7 +491,7 @@
     k.trained++; bountyTick(c, 'train');
     var gx = addXp(c, needAt(c.level) * 0.05 * acc * (1 + titleBuff(c, 'allXp')));
     if (s.school) { c.masteries = Object.assign({}, c.masteries || {}); c.masteries[s.school] = Math.min(10000, (c.masteries[s.school] || 0) + Math.round(8 + 24 * acc)); } // v8: practice counts for four times as much
-    var hon = s.forged && root.ELY_PHYS && root.ELY_PHYS.hone ? root.ELY_PHYS.hone(c, s, 3 * acc) : null; if (s.forged && root.ELY_BODY) { var un = {}; un[s.id] = 2 * acc; root.ELY_BODY.practise(c, un); }
+    var hon = s.forged && root.ELY_PHYS && root.ELY_PHYS.hone ? root.ELY_PHYS.hone(c, s, 3 * acc) : null; if (root.ELY_BODY) { var un = {}; un[s.id] = 2 * acc; root.ELY_BODY.practise(c, un); } // the posts train your aim too
     return { skill: s.name, tech: s.tech || null, skillUps: ups, lv: lv, xp: gx.gained, capped: gx.capped, ctl: hon };
   }
   /* v9: every kept spell cast in a fight trains the control it asks for (at most 30 casts a fight) */

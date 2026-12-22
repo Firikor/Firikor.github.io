@@ -320,3 +320,6 @@ html.flying .gate { background: linear-gradient(180deg, rgba(20, 16, 36, .78), r
 .h-cast.weave::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: var(--win, 0); background: rgba(255, 240, 200, .28); border-left: 1px solid #fff0c8; } .h-cast.now { box-shadow: 0 0 16px rgba(255, 236, 190, .9); border-color: #fff0c8; }
 @media (max-width: 620px) { .st-row { grid-template-columns: 1fr 1fr; } }
 .h-compass .cm.gold { background: none; border: 0; box-shadow: none; padding: 0; min-height: 0; line-height: 1.2; }
+/* v12: sight, lost */
+.h-dark { position: fixed; inset: 0; pointer-events: none; opacity: var(--b, 0); background: radial-gradient(ellipse 38vmin 32vmin at 50% 56%, rgba(6, 3, 6, .2) 0%, rgba(6, 3, 6, .88) 75%, rgba(5, 3, 6, .97) 100%); backdrop-filter: blur(calc(var(--b, 0) * 4px)); }
+.hud.blind .h-mini, .hud.blind .h-target, .hud.blind .h-compass { opacity: .08; }

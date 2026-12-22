@@ -123,7 +123,7 @@ export function animate(model, dt, st) {
     const gs = to('gs', sp, 12), back = st.fwd != null && st.fwd < -0.3 ? -1 : 1, size = u.H / 1.76;
     u.phase += gs > 0.15 ? dt * back * 6.283 * gs / (size * (1.25 + 0.3 * gs)) : 0;
     const s = Math.min(1, gs / 1.6), run = Math.max(0, Math.min(1, (gs - 3.6) / 3.4)), sw = Math.sin(u.phase), sw2 = Math.cos(u.phase);
-    const air = to('air', st.air ? 1 : 0, st.air ? 9 : 16), land = to('land', st.land || 0, 20), rolling = st.roll > 0 && st.roll < 1;
+    const air = to('air', st.air ? 1 : 0, st.air ? 9 : 16), land = to('land', Math.max(st.land || 0, (st.crouch || 0) * 0.62), 20), rolling = st.roll > 0 && st.roll < 1;
     const A = (0.42 + 0.34 * run) * s * (1 - air), kn = (0.62 + 0.75 * run) * s * (1 - air), th = [], kk = [], tuck = to('tuck', rolling ? 1 : 0, 22);
     for (const i of [0, 1]) { const q = i ? 1 : -1; // the swinging leg folds, the standing leg is nearly straight
       th[i] = q * sw * A - 0.1 * run * s - air * (i ? 0.25 : 0.75) - land * 0.55; kk[i] = Math.max(0, -q * sw2) * kn + 0.07 * s + air * (i ? 0.45 : 0.95) + land * 1.05;
@@ -131,7 +131,7 @@ export function animate(model, dt, st) {
     // the hips ride at the height the longer leg gives them, so the standing foot stays on the ground
     const L2 = u.H * 0.235, stand = L2 * Math.max(Math.cos(th[0]) + Math.cos(th[0] + kk[0]), Math.cos(th[1]) + Math.cos(th[1] + kk[1]));
     const plant = 0.8 - 0.55 * run, hy = u.H * 0.462 + (stand - u.H * 0.462) * Math.max(plant, land * 0.9); // walking plants each foot; running floats between them
-    u.hips.position.y = (hy + (u.H * 0.47 - hy) * air) * (1 - tuck) + u.H * 0.27 * tuck + run * s * Math.abs(sw2) * 0.035 * u.H * (1 - air) - (st.crouch || 0) * 0.15;
+    u.hips.position.y = (hy + (u.H * 0.47 - hy) * air) * (1 - tuck) + u.H * 0.27 * tuck + run * s * Math.abs(sw2) * 0.035 * u.H * (1 - air);
     u.chest.rotation.x = (0.05 + 0.2 * run) * s + (st.hurt || 0) * -0.35 + to('acc', Math.max(-0.16, Math.min(0.2, (st.acc || 0) * 0.02)), 7) + land * 0.25 + tuck * 0.7;
     const strafe = to('strafe', st.strafe || 0, 9);
     u.chest.rotation.y = sw * (0.09 + 0.09 * run) * s - strafe * 0.85;
