@@ -28,7 +28,7 @@
     { id: 'dodge', name: 'Dodge', school: null, kind: 'move', mech: null, tier: 'self', needs: { punch: 2 }, teacher: 'guide', doing: { what: 'dodge-hit', count: 3, every: 1.5 },
       body: 'roll', fx: ['evade'], castMs: 350, what: 'a fast roll that carries your body out of where the blow will land' },
     { id: 'sense-mana', name: 'Sense mana', school: null, kind: 'sense', mech: null, tier: 'self', needs: { punch: 1 }, teacher: 'librarian', doing: { what: 'well-stand', count: 1, every: 20 },
-      hold: 1, mps: [0.004], sense: 'mana', castMs: 200, what: 'feel mana: souls, wells and caches within (10 + 2·mastery) m, through walls and fog' },
+      hold: 1, mps: [0.004], sense: 'mana', castMs: 200, what: 'feel mana within (10 + 2·mastery) m, through walls and fog: wells, caches, and souls as they really are, which is more dimensions than you have' },
     { id: 'mana-shield', name: 'Mana shield', school: null, kind: 'guard', mech: 'ward', tier: 'self', needs: { 'sense-mana': 5 }, teacher: 'spellwright',
       hold: 1, mps: [0.006], shield: 1, fx: ['shield'], castMs: 250, what: 'raw mana held at the skin absorbs energy: 1 mana per 50 J, more with mastery' },
     { id: 'push-off', name: 'Push off', school: 'Kinetic', kind: 'move', mech: 'haste', tier: 'self', needs: { punch: 3 }, teacher: 'guide', doing: { what: 'gap-jump', count: 1, every: 3 },

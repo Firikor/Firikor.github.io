@@ -3,8 +3,8 @@
    In a space: everything standing in it answers to it. Light that is given out blinds; light that is taken in leaves nothing to see. */
 import * as THREE from 'three';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), S = Math.sin, V = (x, y, z) => new THREE.Vector3(x, y, z);
-export function createLay({ scene, G, player, me, ground, MF, emit, hit, knock, entities, getTarget, techAgi, quake, keys, dieNow, remoteFoe }) {
-  const L = window.ELY_LAY, W = window.ELY_WEAVE, live = [], spaces = [], _v = V(0, 0, 0), _w = V(0, 0, 0);
+export function createLay({ scene, G, player, me, ground, MF, emit, hit, knock, entities, getTarget, techAgi, quake, keys, dieNow, remoteFoe, soul }) {
+  const L = window.ELY_LAY, W = window.ELY_WEAVE, live = [], spaces = [], _v = V(0, 0, 0), _w = V(0, 0, 0), _s = V(0, 0, 0), _s2 = V(0, 0, 0);
   const geo = new THREE.IcosahedronGeometry(1, 5), uT = { value: 0 };
   const skinM = (col, o = {}) => new THREE.ShaderMaterial({ uniforms: { uT, uC: { value: new THREE.Color(col) }, uA: { value: 0 }, uK: { value: o.k || 0 }, uD: { value: o.d || 0 } }, transparent: true, depthWrite: false, side: o.side == null ? THREE.DoubleSide : o.side, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending,
     vertexShader: 'uniform float uT, uK; varying vec3 vN, vV, vP; void main(){ vP = position; vec3 p = position * (1. + uK * (sin(position.x*7.+uT*5.)*sin(position.y*9.-uT*4.)*sin(position.z*8.+uT*3.))); vN = normalize(normalMatrix*normal); vec4 m = modelViewMatrix*vec4(p,1.); vV = normalize(-m.xyz); gl_Position = projectionMatrix*m; }',
@@ -25,9 +25,10 @@ export function createLay({ scene, G, player, me, ground, MF, emit, hit, knock, 
       for (let i = live.length - 1; i >= 0; i--) if (live[i].w.el === w.el && live[i].w.at === w.at && live[i].w.way === w.way) end(live[i], i); // the same thing again starts afresh
       if (w.el === 'glow' || w.el === 'dark' || w.at === 'blade' || w.el !== 'force') k.paint = paint(w.at === 'blade' ? arm() : player.model, w); if (w.at === 'me' && w.el !== 'dark') k.skin = shell(w.col, { k: 0.05, add: w.el !== 'force' });
       if (w.el === 'glow' || w.el === 'warm') k.lamp = takeLamp(k); if (w.way === 'up') { k.pool = w.pool; if (player.onGround) { player.vel.y = 5; player.onGround = false; player.jumped = true; } }
-      live.push(k); emit('sound', { k: 'chime', n: 2 }); return; }
-    const t = by ? by : w.at === 'there' ? getTarget() : player, p = t && (w.at === 'around' || t !== player) ? t.pos : _v.set(player.pos.x + S(player.yaw) * 8, 0, player.pos.z + Math.cos(player.yaw) * 8); k.x = p.x; k.z = p.z; k.y = ground(p.x, p.z) + 1; k.follow = w.at === 'around' ? t : null; if (w.flash) return burst(k);
-    k.m = shell(w.col, { d: w.el === 'dark' ? 1 : 0, k: w.el === 'force' ? 0.03 : 0.015, add: !/^(dark|force|venom)$/.test(w.el), side: w.el === 'dark' ? THREE.FrontSide : THREE.DoubleSide }); if (w.el === 'glow' || w.el === 'warm') k.lamp = takeLamp(k); k.n = 0; k.beat = 0; spaces.push(k); emit('sound', { k: w.el === 'dark' ? 'windup' : 'burst', fam: 'ents', pos: V(k.x, k.y, k.z) });
+      live.push(k); if (soul) soul(player, w.at === 'blade' ? () => MF.hand(player, _s) : () => _s2.set(player.pos.x, player.pos.y + (player.H || 1.8) * 0.58, player.pos.z), w.E, w.el + w.at, { live: () => live.includes(k), R: w.at === 'blade' ? 0.5 : (player.H || 1.8) * 0.62, dim: 0.55 }); emit('sound', { k: 'chime', n: 2 }); return; }
+    const t = by ? by : w.at === 'there' ? getTarget() : player, p = t && (w.at === 'around' || t !== player) ? t.pos : _v.set(player.pos.x + S(player.yaw) * 8, 0, player.pos.z + Math.cos(player.yaw) * 8); k.x = p.x; k.z = p.z; k.y = ground(p.x, p.z) + 1; k.follow = w.at === 'around' ? t : null; if (w.flash) { if (soul) soul(by || player, V(k.x, k.y + 0.6, k.z), w.E, null, { R: clamp(w.R * 0.45, 1, 7) }); return burst(k); }
+    k.m = shell(w.col, { d: w.el === 'dark' ? 1 : 0, k: w.el === 'force' ? 0.03 : 0.015, add: !/^(dark|force|venom)$/.test(w.el), side: w.el === 'dark' ? THREE.FrontSide : THREE.DoubleSide }); if (w.el === 'glow' || w.el === 'warm') k.lamp = takeLamp(k); k.n = 0; k.beat = 0; spaces.push(k); if (soul) soul(by || player, () => V(k.x, k.y + 0.5, k.z), w.E, null, { live: () => spaces.includes(k), R: w.R * 0.9, dim: w.el === 'dark' ? 1 : 0.6 }); // the soul fills the space it is working in
+     emit('sound', { k: w.el === 'dark' ? 'windup' : 'burst', fam: 'ents', pos: V(k.x, k.y, k.z) });
   }
   function end(k, i) { if (k.paint) k.paint(); drop(k.skin); drop(k.m); freeLamp(k); (k.m ? spaces : live).splice(i, 1); }
   /* one instant of light: what reaches an eye falls with the cube of the distance */
