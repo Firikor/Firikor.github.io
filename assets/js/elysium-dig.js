@@ -106,6 +106,7 @@
     if (Math.max(Math.abs(x), Math.abs(z)) > g.EDGE - 30) return { ok: false, why: 'These are the mountains’ roots: solid rock, and no end to it.' };
     var zone = g.zoneAt(x, z), h = g.height(x, z), prof;
     if (h < 0.15) return { ok: false, why: 'Water. You cannot dig a hole in a river.' };
+    if (g.onStair && g.onStair(x, z)) return { ok: false, why: 'This is the great stair. It is all stone, and somebody would notice.' };
     if (zone === 'city') {
       var tp = g.place && g.place('training');
       if (!tp || Math.hypot(x - tp.x, z - tp.z) > 12) return { ok: false, why: 'The City is paved with basalt. The only earth inside the walls is the training yard.' };

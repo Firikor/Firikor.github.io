@@ -21,7 +21,14 @@ G.SIZE = 1700;                 // the playable square, centred on the origin
 G.EDGE = 780;                  // beyond this the world walls itself in with mountains
 G.CITY = { x: -480, z: 0, r: 118, top: 58 };          // the City of Monks: a basalt plateau above the forest
 G.PEAK = { x: -480, z: -96, top: 128 };                // Azarius's mountain, the pagoda on top
-G.RAMP = { x0: -362, x1: -270, z: 0, w: 7 };           // the great stair down to the forest
+G.RAMP = { x0: -366, x1: -248, z: 0, w: 6, wall: 7.2, top: 58, foot: 5, flights: 5, land: 5, slab: 11 }; // the great stair down to the forest: five flights, four landings, a stone apron at each end
+/* its height under your feet: a smooth line through the middle of every step (the steps themselves are drawn by the world) */
+G.rampY = function (x) {
+  const R = G.RAMP, run = (R.x1 - R.x0 - (R.flights - 1) * R.land) / R.flights, rise = (R.top - R.foot) / R.flights, u = x - R.x0;
+  if (u <= 0) return R.top; if (x >= R.x1) return R.foot;
+  const i = Math.floor(u / (run + R.land)), v = Math.min(run, u - i * (run + R.land)); return R.top - rise * (i + v / run);
+};
+G.onStair = function (x, z) { const R = G.RAMP; return Math.abs(z - R.z) <= R.wall && x >= R.x0 - R.slab && x <= R.x1 + R.slab; };
 G.TREE = { x: 640, z: 0, r: 26, h: 150 };              // the world-tree at the Heart: the landmark you see from everywhere
 G.RIVER = function (x) { return 205 + 55 * Math.sin(x / 95) + 18 * Math.sin(x / 31); };
 G.BONES = { x: -30, z: -300 };                          // the ribs of something vast, half sunk in the Hollows
@@ -83,11 +90,11 @@ function rawHeight(x, z) {
     h = Math.max(h, G.CITY.top + (G.PEAK.top - G.CITY.top) * t);
   }
   // the great stair down to the forest
-  if (Math.abs(z - G.RAMP.z) < G.RAMP.w && x > G.RAMP.x0 - 6 && x < G.RAMP.x1) {
-    const ground = zoneHeight('edge', G.RAMP.x1, G.RAMP.z) * 0 + 4, t = sst(G.RAMP.x0 - 6, G.RAMP.x1, x);
-    const stair = lerp(G.CITY.top, ground, t), k = 1 - sst(G.RAMP.w - 2, G.RAMP.w, Math.abs(z - G.RAMP.z));
-    h = lerp(h, Math.floor(stair * 2) / 2, k);
-  }
+  { const R = G.RAMP, dz = Math.abs(z - R.z); // the spur of earth it is laid on: a little lower than the stone, falling away at the sides
+    if (dz < 60 && x > R.x0 - 24 && x < R.x1 + 30) {
+      const bed = G.rampY(x) - (x > R.x0 && x < R.x1 + 1 ? 1.3 : 0.12), side = 1 - sst(10.5, 10.5 + Math.max(6, Math.abs(h - bed) * 0.75), dz);
+      h = lerp(h, bed, side * sst(R.x0 - 24, R.x0 - 12, x) * (1 - sst(R.x1 + 13, R.x1 + 30, x)));
+    } }
   // the world-tree's mound
   // mountains at the world's edge
   h += Math.pow(sst(G.EDGE - 80, G.EDGE + 60, e), 2) * 140 * (0.7 + 0.3 * fbm(x * 0.01, z * 0.01, 3));
@@ -96,7 +103,8 @@ function rawHeight(x, z) {
 /* levelled ground (v22): the hamlet of Lastlight, where the story begins, and the old ent's glade by the Sapling shrine */
 G.LASTLIGHT = { x: -212, z: 128, r: 24 }; G.GLADE = { x: -276, z: -124, r: 17 };
 const FLAT = [G.LASTLIGHT, G.GLADE];
-G.height = function (x, z) {
+G.height = function (x, z) { return G.onStair(x, z) ? G.rampY(x) : G.bed(x, z); };
+G.bed = function (x, z) { // the earth itself, without the stone laid on it
   let h = rawHeight(x, z);
   for (const f of FLAT) { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r + 12) { if (f.y == null) f.y = Math.max(3, rawHeight(f.x, f.z)); h = lerp(h, f.y + fbm(x * 0.09, z * 0.09, 2) * 0.12, 1 - sst(f.r, f.r + 12, d)); } }
   return h;

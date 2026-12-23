@@ -52,7 +52,7 @@
     var k = SYS.kit(me());
     W = mod.createWorld({ container: worldEl, me: me(), mode: 'play', quality: localStorage.getItem('ely.q') || (phone ? 'low' : 'high'), spawnAt: k.tut >= 1 ? 'well' : 'arrival', hooks: hooks });
     buildHud();
-    if (X.realm().worldRoom) room = X.realm().worldRoom(me(), { onSync: function (l) { present = l; if (panel && panel.dataset.v === 'guild') guildHub(panel.dataset.t || 'room'); }, onPos: function (p) { if (W) W.setRemote(p); }, onPvp: function (m) { if (W) W.pvp(m); }, onSay: onSay });
+    if (X.realm().worldRoom) room = X.realm().worldRoom(me(), { onSync: function (l) { present = l; if (W && W.present) W.present(l.map(function (p) { return p.id; })); if (panel && panel.dataset.v === 'guild') guildHub(panel.dataset.t || 'room'); }, onPos: function (p) { if (W) W.setRemote(p); }, onPvp: function (m) { if (W) W.pvp(m); }, onSay: onSay });
     if (window.ELY_SAGA && window.ELY_SAGA.should()) window.ELY_SAGA.begin(W); else if (window.ELY_STORYUI && window.ELY_STORYUI.pending()) window.ELY_STORYUI.resume(W); else tutorial.show();
     if (!first && W.arrive && !calm) W.arrive(3600);
     await curtainUp(); if (!first && window.ELY_SOUND) window.ELY_SOUND.play('chime', { n: 1 });
@@ -634,7 +634,7 @@
       if (ST) return preview(true); if (!ck || !ck.ok || blocked()) return; if (window.ELY_SAGA) window.ELY_SAGA.did('attempt'); tutorial.did('attempt'); tutorial.did('improv');
       var sp = PHYS.toSpell(nameOf(), weaveText, ck); closeSpell(); W.castSpell(JSON.parse(JSON.stringify(sp)));
     }
-    H.spell.append(h('div', { class: 's-head' }, h('b', null, 'Weave'), h('small', { class: 'note' }, ST ? ' nothing here costs or counts' : ' what you read back is what happens'), h('button', { class: 'linkish', onclick: function () { weaveText = ''; weaveR = weaveMeta = null; weaveEdit = -1; ta.value = ''; draw(); ta.focus(); } }, 'clear'), ST ? h('button', { class: 'linkish', onclick: leaveStudio }, 'leave') : h('button', { class: 'linkish w-space', title: 'Try it where nothing counts (O)', onclick: openStudio }, 'weaving space'), ST ? null : h('button', { class: 'linkish', onclick: closeSpell }, 'close')), ta, stage(), read, res, btns);
+    H.spell.append(h('div', { class: 's-head' }, h('b', null, 'Weave'), h('small', { class: 'note' }, ST ? ' nothing here costs or counts' : ' what you read back is what happens'), h('button', { class: 'linkish', onclick: function () { weaveText = ''; weaveR = weaveMeta = null; weaveEdit = -1; ta.value = ''; draw(); ta.focus(); } }, 'clear'), ST ? h('button', { class: 'linkish', onclick: leaveStudio }, 'leave') : h('button', { class: 'linkish w-space', title: 'Try it where nothing counts (O)', onclick: openStudio }, 'weaving space'), ST ? null : h('button', { class: 'linkish', onclick: closeSpell }, 'close')), ta, stage() || '', read, res, btns);
     draw(); setTimeout(function () { ta.focus(); }, 30);
   }
 

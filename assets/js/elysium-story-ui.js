@@ -145,7 +145,8 @@
     talk: talk, event: event, fought: fought, azarius: function () { if (cur !== 'king') return false; azarius(); return true; },
     art: function (a) { if (cur === 'arms' && armed()) { moves[a.on] = 1; card(); } },
     fell: function () { if (!cur) return null; falls++; if (cur === 'wren') return { x: P.FIELD.x + 10, z: P.FIELD.z - 14 }; if (cur === 'ent') { setTimeout(function () { P.wakeAgain(); }, 3600); return { x: -230, z: -80 }; } if (cur === 'road') setTimeout(function () { seen.stray = 0; }, 6000); return { x: -213, z: 114 }; },
-    dragon: function (o) { say('Azarius', o.mine ? 'Twenty years of work stand between you. Find someone who can hit you back.' : 'Enough. You are brave. You are also lunch.', 4600); },
+    dragon: function (o) { var L = { come: ['Twenty levels stand between you and ' + (o.foe || 'them') + '. Not in my City. Leave it, or lie down in it.', 'The dragon is coming. Run for the great stair.'], once: ['I see you. Out there it is your own business. Do not bring it home.'], left: ['Good. Come back when you are calmer.'], down: ['Get up. Go and do something kind.'], warned: ['He has gone back to his mountain.'], yours: ['Stay behind me.'] }[o.k]; if (!L) return;
+      if (o.k === 'warned') return; say('Azarius', L[0], 4800); if (o.k === 'come') { ui().banner('Azarius', 'get out of the City, or go down in it', 'lose'); } },
     say: say, sys: sys, _seen: function () { return seen; }
   };
 })();

@@ -127,6 +127,8 @@
     if ((k.smithed || 0) >= 25) out.push({ id: 'smith2', name: 'Master Smith', buff: { stat: 'might', v: .03 }, sp: 2 });
     else if ((k.smithed || 0) >= 5) out.push({ id: 'smith', name: 'Smith', sp: 1 });
     if (k.story && k.story.failed) out.push({ id: 'failed-tutorial', name: 'The One Who Failed the Tutorial', buff: { stat: 'vitality', v: .03 }, sp: 1 });
+    if (k.clear && k.clear.d === 'hell') out.push({ id: 'hell', name: 'Asked For Hell', sp: 1 });
+    if (k.clear && k.clear.saved) out.push({ id: 'wentback', name: 'Went Back For Someone', sp: 1 });
     if (k.deviant) out.push({ id: 'deviant', name: 'Deviant', sp: 0 });
     if (k.gifts.eden) out.push({ id: 'eden', name: 'Blessing of Eden', buff: { allXp: .25 }, sp: 0 });
     return out;

@@ -412,7 +412,7 @@
       }
       case 'engage': {
         rest(c, now);
-        cool(c, 'engage', now);
+        if (!(a.kind === 'duel' && a.live)) cool(c, 'engage', now); // somebody hitting you does not wait for you to be ready
         var kind = a.kind, foe = null, ez = null;
         if (kind === 'hunt') {
           var spn = ((k.scout || {}).list || []).filter(function (x) { return x.id === a.spawn && !x.used; })[0]; if (!spn) fail('That beast is gone.');
@@ -433,7 +433,7 @@
         var result = ['win', 'lose', 'flee', 'tamed'].indexOf(a.result) >= 0 ? a.result : 'flee';
         var casts = Array.isArray(a.casts) ? a.casts.slice(0, 800) : [], dur = clamp(+a.dur || 0, 0, now - e.at + 3000);
         var chk = checkFight(c, e, casts, dur, !!a.pet, a.world, a.woven && typeof a.woven === 'object' ? a.woven : null);
-        if ((result === 'win' || result === 'tamed') && !owner && chk.dmg < chk.foeHp * (e.kind === 'spar' ? 0.45 : e.kind === 'story' ? root.ELY_STORY.need(e.foe) : e.live ? 0.3 : 0.8)) fail('That fight does not add up: your casts could not have done ' + Math.round(chk.foeHp) + ' damage.');
+        if ((result === 'win' || result === 'tamed') && !owner && chk.dmg < chk.foeHp * (e.kind === 'spar' ? 0.45 : e.kind === 'story' ? root.ELY_STORY.need(e.foe) : e.live ? 0.12 : 0.8)) fail(e.live ? 'They were already on their knees when you struck. That one does not count.' : 'That fight does not add up: your casts could not have done ' + Math.round(chk.foeHp) + ' damage.');
         k.enc = null;
         if (!owner) wearFrom(c, chk.blows);
         if (!owner && root.ELY_ARTS) { res.arts = {}; Object.keys(chk.arts).forEach(function (st) { var up = root.ELY_ARTS.gain(c, st, Math.min(60, chk.arts[st])); res.arts[st] = { lv: root.ELY_ARTS.level(c, st), ups: up }; }); }
@@ -455,7 +455,7 @@
         } else if (e.kind === 'story') { r3 = root.ELY_STORY.after(c, k, e, result, chk, now, owner); if (!owner) fightXp(c, chk.used, 14);
         } else if (e.kind === 'duel') {
           var gn = result === 'win' ? 30 + Math.min(e.foe.level, 998) * 5 : 8; if (!owner) { SYS.addXp(c, gn); masteryFrom(c, out2); fightXp(c, chk.used, 14); } r3 = { xp: gn };
-          c.wins = (c.wins || 0) + (result === 'win' ? 1 : 0); c.losses = (c.losses || 0) + (result === 'win' ? 0 : 1);
+          c.wins = (c.wins || 0) + (result === 'win' ? 1 : 0); c.losses = (c.losses || 0) + (result === 'win' || (e.live && result === 'flee') ? 0 : 1); // between people, walking away or losing the line is nobody's loss
         } else if (e.kind === 'storm') { k.stormSeen = world.count; if (!owner) fightXp(c, chk.used, 14); if (result === 'win') { SYS.stormSurvived(c); dropFrom(c, e.foe, rnd, r3); } }
         var d2 = k.dmg = k.dmg || { dealt: 0, taken: 0, best: 0 };
         d2.dealt += Math.round(Math.min(chk.dmg, chk.foeHp)); d2.taken += Math.round(clamp(+a.taken || 0, 0, stt.hp * 3)); d2.best = Math.max(d2.best, Math.round(chk.best));

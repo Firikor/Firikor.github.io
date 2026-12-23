@@ -216,7 +216,7 @@
     };
   }
 
-  var realm = (CFG.url && CFG.key && window.supabase) ? new OnlineRealm(window.supabase.createClient(CFG.url, CFG.key)) : new OfflineRealm();
+  var realm = (CFG.url && CFG.key && window.supabase) ? new OnlineRealm(window.supabase.createClient(CFG.url, CFG.key, { realtime: { params: { eventsPerSecond: 40 } } })) : new OfflineRealm();
 
   /* ───────────── tiny DOM helper ───────────── */
   function h(tag, attrs) {

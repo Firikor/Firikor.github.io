@@ -31,7 +31,7 @@ export function createLife({ scene, G, player, HQ, ground, inter, emit, combat, 
       const a = ci + i, b = cj + j, r1 = G.hash2(a, b), r2 = G.hash2(a + 5113, b), r3 = G.hash2(a, b + 7919);
       const x = (a + r1 - 0.5) * STEP, z = (b + r2 - 0.5) * STEP, zn = G.zoneAt(x, z), dn = DENS[zn]; if (!dn || r3 > dn) continue;
       const pd = G.pathDist(x, z); if (pd < 2.6 || (pd < 4 && r2 < 0.5)) continue;
-      const y = ground(x, z); if (y < 0.5) continue;
+      if (G.onStair(x, z)) continue; const y = ground(x, z); if (y < 0.5) continue;
       const e = 0.8, sl = Math.abs(ground(x + e, z) - y) + Math.abs(ground(x, z + e) - y); if (sl > 0.9) continue;
       const s = (0.7 + r2 * 0.8) * (1 - Math.max(0, d2 - 0.6) * 2.2); if (s < 0.12) continue; // it thins out before it ends
       D.position.set(x, y - 0.03, z); D.rotation.set(0, r1 * 6.28, 0); D.scale.set(s, s * (0.8 + r3), s); D.updateMatrix();

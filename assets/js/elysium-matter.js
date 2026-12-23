@@ -35,6 +35,7 @@
   function base(i, j) {
     var x = i + 0.5, z = j + 0.5, zone = G().zoneAt(x, z), y = G().height(x, z), o = { soil: 'stone', y: y, W: 0, ice: 0, F: 0, F0: 0, fuel: 'grass', wet: 0, fi: 0, H: 0, dug: 0, T: T0, ash: 0, paved: 0 };
     if (zone === 'city') { var tp = G().place('training'); if (tp && Math.hypot(x - tp.x, z - tp.z) < 12) { o.soil = 'sand'; return o; } o.paved = 1; return o; }
+    if (G().onStair && G().onStair(x, z)) { o.paved = 1; return o; }
     var D = root.ELY_DIG, gr = D && D.ground(x, z); if (gr && gr.ok) o.soil = SOIL[D.layers(gr)[0].soil] || 'loam'; else if (y < 0.15) o.soil = 'sand';
     var cap = MAT[o.soil].hold * 100; // kg in the top 10 cm
     if (y < 0) { o.W = cap + clamp(-y, 0.02, 3) * 1000; return o; }
@@ -50,11 +51,11 @@
   function rain(now) { var q = now / 6e5, i = Math.floor(q), f = q - i, a = h2(i % 100003, 417), b = h2((i + 1) % 100003, 417); f = f * f * (3 - 2 * f); return clamp((a + (b - a) * f - 0.66) / 0.24, 0, 1); } // 0 to 1; 1 is a downpour, 30 mm an hour
   function damp(now) { var w = 0; for (var k = 0; k < 9; k++) w += rain(now - k * 3e5) * Math.exp(-k / 3.5) * 0.16; return Math.min(0.9, w); } // kg of water in a kg of dead grass: it dries again in half an hour
   /* one fallen log to some squares of 14 m, one loose rock to some squares of 11 m */
-  function log(a, b) { if (h2(a * 7 + 5, b * 13 + 1) > 0.3) return null; var x = a * 14 + 3 + Math.floor(h2(a, b * 3) * 8), z = b * 14 + 3 + Math.floor(h2(a * 3, b) * 8), zone = G().zoneAt(x, z); if (zone === 'city' || zone === 'hollows' || G().height(x, z) < 0.6 || G().pathDist(x, z) < 4) return null; return { x: x, z: z, kg: 25 + 60 * h2(a + 9, b), rot: h2(a, b + 4) * 6.283 }; }
+  function log(a, b) { if (h2(a * 7 + 5, b * 13 + 1) > 0.3) return null; var x = a * 14 + 3 + Math.floor(h2(a, b * 3) * 8), z = b * 14 + 3 + Math.floor(h2(a * 3, b) * 8), zone = G().zoneAt(x, z); if (zone === 'city' || zone === 'hollows' || G().height(x, z) < 0.6 || G().pathDist(x, z) < 4 || (G().onStair && G().onStair(x, z))) return null; return { x: x, z: z, kg: 25 + 60 * h2(a + 9, b), rot: h2(a, b + 4) * 6.283 }; }
   var RP = { hollows: 0.62, edge: 0.3, grove: 0.24, heart: 0.26, jungle: 0.12 };
   function rockAt(a, b) {
     var x = a * 11 + 1.5 + h2(a * 5 + 2, b) * 8, z = b * 11 + 1.5 + h2(a, b * 5 + 2) * 8, zone = G().zoneAt(x, z); if (!(h2(a * 11 + 3, b * 17 + 7) < (RP[zone] || 0)) || G().height(x, z) < 0.4 || Math.max(Math.abs(x), Math.abs(z)) > 740) return null;
-    if (G().pathDist(x, z) < 3.5 || G().allPlaces().some(function (p) { return Math.hypot(p.x - x, p.z - z) < 11; })) return null;
+    if (G().pathDist(x, z) < 3.5 || (G().onStair && G().onStair(x, z)) || G().allPlaces().some(function (p) { return Math.hypot(p.x - x, p.z - z) < 11; })) return null;
     var r = 0.17 + 0.6 * Math.pow(h2(a + 31, b - 17), 2.4), crack = Math.pow(h2(a - 5, b + 77), 2) * 0.85;
     return { id: a + ',' + b, x: x, z: z, y: G().height(x, z), r: r, m: 4 / 3 * Math.PI * r * r * r * MAT.stone.rho, vx: 0, vz: 0, vy: 0, seat: r * (0.03 + 0.12 * h2(a, b + 200)), crack: crack, live: 0, hit: {} };
   }

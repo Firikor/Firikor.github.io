@@ -12,6 +12,7 @@ import { createMatter } from './matter3d.js'; // v13: the God of Games' board
 import { createForms } from './forms3d.js';
 import { createGesture } from './gesture3d.js';
 import { createAttacks } from './attacks3d.js';
+import { createDragon } from './dragon3d.js';
 import { createHamlet } from './hamlet.js'; // v22: Lastlight, where the story begins
 import { createArts } from './arts3d.js'; // v21: weapon arts, and what is thrown
 import { createStudio } from './studio3d.js';
@@ -115,7 +116,7 @@ export function createWorld(opt) {
   const EARTH = new THREE.Color('#5a4632');
   const ZC = { city: '#3b3743', edge: '#3a5a3a', hollows: '#5a5262', jungle: '#2a5e4c', grove: '#3a5534', heart: '#2f5a52' };
   for (let i = 0; i < tp.count; i++) {
-    const x = tp.getX(i), z = tp.getZ(i), y = G.height(x, z); tp.setY(i, y);
+    const x = tp.getX(i), z = tp.getZ(i), y = G.bed(x, z); tp.setY(i, y);
     const zn = G.zoneAt(x, z), nrm = G.normal(x, z), slope = 1 - nrm[1];
     C.set(ZC[zn]);
     const v = G.fbm(x * 0.05, z * 0.05, 3); C.offsetHSL(0, 0, v * 0.05);
@@ -203,7 +204,7 @@ export function createWorld(opt) {
       const zn = G.zoneAt(x, z); if (!zones[zn]) continue;
       if (rng(k * 3 + 2 + spec.seed) > zones[zn]) continue;
       const y = G.height(x, z); if (y < 0.4) continue;
-      if (Math.abs(z - G.RAMP.z) < 12 && x > G.RAMP.x0 - 10 && x < G.RAMP.x1 + 30) continue;
+      if (Math.abs(z - G.RAMP.z) < 15 && x > G.RAMP.x0 - 10 && x < G.RAMP.x1 + 26) continue;
       if (Math.max(Math.abs(x), Math.abs(z)) > G.EDGE + 10) continue;
       if (G.allPlaces().some((p) => Math.hypot(p.x - x, p.z - z) < (p.clear || 9))) continue;
       if (Math.hypot(x - G.TREE.x, z - G.TREE.z) < G.TREE.r + 12) continue;
@@ -261,6 +262,22 @@ export function createWorld(opt) {
     }
   }
   function put(obj, x, z, rotY = 0, yOff = 0) { obj.position.set(x, G.height(x, z) + yOff, z); obj.rotation.y = rotY; scene.add(obj); statics.push(obj); return obj; }
+  /* the great stair (v23): stone steps you can count, a wall to lean on, a landing with lamps every ten metres down, a gate at each end */
+  function greatStair() {
+    const R = G.RAMP, run = (R.x1 - R.x0 - (R.flights - 1) * R.land) / R.flights, n = 34, rn = run / n, stone = M.mat('#8b8391', { roughness: 0.92 }), wallM = M.mat(M.COLOURS.BASALT2), cap = M.mat('#a79f98', { roughness: 0.85 }), D = new THREE.Object3D(), C = new THREE.Color();
+    const st = new THREE.InstancedMesh(new THREE.BoxGeometry(rn + 0.05, 0.9, R.w * 2), M.mat('#ffffff', { roughness: 0.92 }), n * R.flights); st.receiveShadow = true; let k = 0;
+    const flat = (a, b, y) => { const o = new THREE.Mesh(new THREE.BoxGeometry(b - a, 1.6, R.wall * 2), stone); o.receiveShadow = true; o.position.set((a + b) / 2, y - 0.8, R.z); scene.add(o); statics.push(o); const l = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, R.w * 2 - 1), cap); for (const x of [a + 0.7, b - 0.7]) { const q = l.clone(); q.position.set(x, y + 0.01, R.z); scene.add(q); statics.push(q); } };
+    for (let f = 0; f < R.flights; f++) { const x0 = R.x0 + f * (run + R.land); for (let i = 0; i < n; i++) { const x = x0 + (i + 0.5) * rn; D.position.set(x, G.rampY(x) - 0.45, R.z); D.updateMatrix(); st.setMatrixAt(k, D.matrix); st.setColorAt(k++, C.set('#8b8391').offsetHSL(0, 0, (G.hash2(f * 40 + i, 5) - 0.5) * 0.07 + (i % 2 ? 0.012 : -0.012))); }
+      if (f < R.flights - 1) flat(x0 + run, x0 + run + R.land, G.rampY(x0 + run + 1)); }
+    st.instanceMatrix.needsUpdate = true; st.computeBoundingSphere(); scene.add(st); flat(R.x0 - R.slab, R.x0, R.top); flat(R.x1, R.x1 + R.slab, R.foot);
+    // the walls follow the steps: one long shape for each side, a paler stone along the top
+    const pts = [R.x0]; for (let f = 0; f < R.flights; f++) { const x0 = R.x0 + f * (run + R.land); pts.push(x0 + run); if (f < R.flights - 1) pts.push(x0 + run + R.land); }
+    const band = (up, dn, d, m, z) => { const s = new THREE.Shape(); pts.forEach((x, i) => s[i ? 'lineTo' : 'moveTo'](x, G.rampY(x) + up)); pts.slice().reverse().forEach((x) => s.lineTo(x, G.rampY(x) - dn)); const o = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }), m); o.castShadow = o.receiveShadow = true; o.position.z = z - d / 2; scene.add(o); statics.push(o); };
+    for (const sd of [-1, 1]) { const z = R.z + sd * (R.w + 0.6); band(0.95, 3.4, 1, wallM, z); band(1.14, -0.94, 1.3, cap, z);
+      for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], m = Math.ceil((b - a) / 5); for (let j = 0; j < m; j++) { const x = a + (b - a) * (j + 0.5) / m; addCollider({ x, z, w: (b - a) / m, d: 1.1, rot: 0, top: G.rampY(a + (b - a) * j / m) + 1.0 }); } }
+      pts.forEach((x, i) => { const y = G.rampY(x), p = new THREE.Mesh(new THREE.BoxGeometry(1.5, 5, 1.5), wallM), t = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.25, 1.8), cap); p.position.set(x, y - 0.75, z); t.position.set(x, y + 1.85, z); p.castShadow = true; scene.add(p, t); statics.push(p, t); addCollider({ x, z, w: 1.5, d: 1.5, rot: 0, top: y + 1.75 }); const l = M.lantern(); l.scale.setScalar(0.62); put(l, x, z); l.position.y = y + 1.95; if (i % 4 === 1) { const b = M.banner(i % 8 === 1 ? '#5e1d24' : '#1f3e4a'); put(b, x + R.land / 2, R.z + sd * (R.w + 2.1), Math.PI / 2); b.position.y = G.rampY(x + 1) - 0.8; } }); }
+    for (const [x, h] of [[R.x0 - 4, 11], [R.x1 + 5, 9.5]]) { put(M.torii(R.w * 2 + 0.6, h), x, R.z, Math.PI / 2); for (const sd of [-1, 1]) addCollider({ x, z: R.z + sd * (R.w + 0.3), r: 0.7 }); }
+  }
   const facing = (x, z) => Math.atan2(G.CITY.x + 20 - x, G.CITY.z - z);
   for (const p of G.CITY_PLACES) {
     if (p.w) {
@@ -271,12 +288,11 @@ export function createWorld(opt) {
   }
   const pg = M.pagoda(5, 20); put(pg, G.PEAK.x, G.PEAK.z, 0); addCollider({ x: G.PEAK.x, z: G.PEAK.z, w: 24, d: 24 });
   const drag = M.dragon(17, 40); drag.position.set(G.PEAK.x, G.height(G.PEAK.x, G.PEAK.z) + 6, G.PEAK.z); scene.add(drag);
-  const tor = M.torii(12, 11); put(tor, G.RAMP.x0 + 2, G.RAMP.z, Math.PI / 2);
-  addCollider({ x: G.RAMP.x0 + 2, z: G.RAMP.z - 6, r: 0.7 }); addCollider({ x: G.RAMP.x0 + 2, z: G.RAMP.z + 6, r: 0.7 });
+  greatStair();
   // a parapet round the cliff edge, broken by the gate
   for (let i = 0; i < 64; i++) {
     const a = i / 64 * Math.PI * 2, x = G.CITY.x + Math.cos(a) * (G.CITY.r - 4), z = G.CITY.z + Math.sin(a) * (G.CITY.r - 4);
-    if (Math.abs(z - G.RAMP.z) < 9 && x > G.CITY.x) continue;
+    if (Math.abs(z - G.RAMP.z) < 13 && x > G.CITY.x) continue;
     if (Math.hypot(x - G.PEAK.x, z - G.PEAK.z) < 60) continue;
     const seg = new THREE.Mesh(new THREE.BoxGeometry(11.2, 1.3, 1.1), M.mat(M.COLOURS.BASALT2)); seg.castShadow = seg.receiveShadow = true;
     put(seg, x, z, -a + Math.PI / 2, 0.55); addCollider({ x, z, w: 11.2, d: 1.6, rot: a - Math.PI / 2, top: G.CITY.top + 1.3 });
@@ -574,6 +590,7 @@ export function createWorld(opt) {
   let BOARD = null; const boarded = () => !!(BOARD && BOARD.on);
   function groundAt(x, z) {
     if (BOARD && BOARD.on) { const b = BOARD.ground(x, z); if (b != null) return b; }
+    if (G.onStair(x, z)) return G.rampY(x);
     if (Math.abs(x - G.PEAK.x) < 5 && z < -21 && z > G.PEAK.z) return G.height(x, z);
     const fi = (x + G.SIZE / 2) / GS, fj = (z + G.SIZE / 2) / GS, i = Math.floor(fi), j = Math.floor(fj); if (i < 0 || j < 0 || i >= SEG || j >= SEG) return G.height(x, z);
     const u = fi - i, v = fj - j, k = j * GW + i, hb = tp.getY(k + GW), hd = tp.getY(k + 1);
@@ -783,20 +800,21 @@ export function createWorld(opt) {
   }
   refreshSkills();
   function setTarget(t) { locked = t; emit('target', t ? targetInfo(t) : null); if (t && t.kind === 'monster' && !t.engaged && !t.dead && !t.practice) engage(t); }
-  function cycleTarget() {
+  function cycleTarget(auto) { // auto: something was thrown with nothing chosen. It never picks a person for you, unless they are right in front of you
     const dOf = (e) => e.pos.distanceTo(player.pos) + (e.kind === 'remote' && !e.engaged ? 200 : 0); // people come last, unless you are already fighting one
-    const list = entities.filter((e) => ((e.kind === 'monster' || e.kind === 'foe') && e.pos.distanceTo(player.pos) < 140 || e.kind === 'remote' && e.pos.distanceTo(player.pos) < 30) && !e.dead && e.model.visible)
+    const list = entities.filter((e) => ((e.kind === 'monster' || e.kind === 'foe') && e.pos.distanceTo(player.pos) < 140 || e.kind === 'remote' && (auto && !e.engaged ? flatDist(e, player) < 3 && Math.abs(angDiff(player.yaw, Math.atan2(e.pos.x - player.pos.x, e.pos.z - player.pos.z))) < 0.9 : e.pos.distanceTo(player.pos) < 30)) && !e.dead && e.model.visible)
       .sort((a, b) => dOf(a) - dOf(b));
     if (!list.length) { setTarget(null); return; }
     const i = list.indexOf(locked); setTarget(list[(i + 1) % list.length]);
   }
   function targetInfo(t) { return { name: t.name, level: t.level, type: t.type, hp: Math.max(0, Math.round(t.hp)), maxHp: t.maxHp, dist: Math.round(t.pos.distanceTo(player.pos)), status: Object.keys(t.status).filter((k) => t.status[k] > 0), charging: !!t.windup && t.windup.heavy, engaged: !!t.engaged, fam: t.fam, mass: t.mass }; }
+  let person = 0;
   async function engage(t) {
-    if (enc || t.engaging || t.dead) return;
-    t.engaging = true;
+    if (enc || t.engaging || t.dead || (t.kind !== 'remote' && gms < person)) return; if (t.kind === 'remote') person = gms + 2500; // beasts wait their turn
+    t.engaging = true; if (settling) { try { await settling; } catch (e) { /* it was refused; go on */ } if (enc) { t.engaging = false; return false; } }
     const r = await emit('engage', t.spawn ? { kind: 'hunt', spawn: t.spawn.id } : t.engageArgs);
     t.engaging = false;
-    if (r && r.dragon) { t.cool = 6; const w = r.dragon.weaker === me.id ? player : t; dragonDown(w.pos.x, w.pos.z, w !== player); emit('pvp', { k: 'dragon', to: t.id, x: w.pos.x, z: w.pos.z }); return false; }
+    if (r && r.dragon) { t.cool = 6; wrath(t); return false; }
     if (!r || !r.foe) { t.cool = 6; return false; }
     if (enc || entities.indexOf(t) < 0) return false;
     enc = { id: r.enc, t0: performance.now(), casts: [], taken: 0, foe: t, pet: !!pet };
@@ -831,7 +849,7 @@ export function createWorld(opt) {
     if (n.tech === 'dodge') { roll(); return true; }
     const selfish = s.weapon ? false : n.tier === 'self' || !!s.self || n.kind === 'move' || (n.kind === 'heal' && !(s.ally && locked && locked.kind === 'remote')) || n.tier === 'field';
     let tgt = selfish ? (n.tier === 'field' ? locked : player) : null;
-    if (!selfish) { if (!locked || locked.dead) cycleTarget(); tgt = locked; }
+    if (!selfish) { if (!locked || locked.dead) cycleTarget(true); tgt = locked; }
     if (!s.weapon && !selfish && n.tier === 'touch' && (!tgt || flatDist(tgt, player) - (tgt.r || 0.5) > touchR(s) + 0.3)) { const q = postNear(touchR(s) + 0.4); if (q) tgt = q; }
     if (s.weapon && (!tgt || flatDist(tgt, player) - (tgt.r || 0.5) > s.reach)) { const q = postNear(s.reach + 0.3); if (q) tgt = q; }
     if (!selfish && !tgt && n.kind !== 'strike' && !s.weapon && !s.recipe) { emit('toast', 'No target. Press Tab, or tap one.'); return false; }
@@ -1059,7 +1077,7 @@ export function createWorld(opt) {
     if (def.dead || def.ghost) return null; if (def.kind === 'remote') return atk === player && !s.self ? pvpHit(def, s, k, o) : null;
     const J = o.J ? ' · ' + fmtJ(o.J) + (o.extra ? ' · ' + o.extra : '') : '';
     if (def.studio) { const h = SYS().expectedHit(me, s, def.src, { terrain: terrainHere(def.pos) }) * k * (s._q != null ? s._q : 0.95); STUDIO.took(h); emit('float', { text: (h >= 1 ? Math.round(h) : h.toFixed(1)) + J, pos: def.pos.clone().setY(def.pos.y + (def.H || 1.8)), col: '#fff2c8' }); def.hurt = 0.2; def.hitDir = dirTo(atk, def, new THREE.Vector3()); emit('sound', { k: 'hit', pos: def.pos, kk: 0.3 }); for (const f of (s.fx || [])) if (/^(stun|freeze|slow|shock)$/.test(f)) def.status[f] = 1.4; return { landed: true, dmg: h }; }
-    if (def.practice) { if (practice && atk === player) { practice.hits++; emit('practice', practice); } if (!o.quiet || J) emit('float', { text: 'hit' + J, pos: def.pos.clone().setY(def.pos.y + 2), col: '#ffd98a' }); return { landed: true, dmg: 0 }; }
+    if (def.practice) { if (def.onHit && atk === player) def.onHit(s); if (practice && atk === player) { practice.hits++; emit('practice', practice); } if (!o.quiet || J) emit('float', { text: 'hit' + J, pos: def.pos.clone().setY(def.pos.y + 2), col: '#ffd98a' }); return { landed: true, dmg: 0 }; }
     const atkSrc = atk === player ? me : atk.src, defSrc = def === player ? me : def.src;
     if ((!atkSrc && o.fixed == null) || !defSrc) return null;
     // (no invulnerable frames: a dodge works only by your body not being where the blow or the thrown thing arrives)
@@ -1134,13 +1152,14 @@ export function createWorld(opt) {
     if (locked.hp / locked.maxHp > 0.25) { emit('toast', 'Wear it down below a quarter of its health first.'); return; }
     finish('tamed');
   }
+  let settling = null; // the last fight has to be written down before the next one begins
   async function finish(result) {
     const e = enc; if (!e) return; enc = null; queued = null;
     if (e.foe && e.foe.kind === 'foe') { const f = e.foe; setTimeout(() => endBout(f), 2200); } // a sparring partner bows out; the monk goes back to his place
     const log = { enc: e.id, result, casts: e.casts, taken: Math.round(e.taken), dur: Math.round(performance.now() - e.t0), pet: e.pet, world: MATT ? MATT.record(e) : null, woven: e.woven };
-    if (e.foe) { e.foe.engaged = false; if (result !== 'win') { e.foe.cool = 8; if (result === 'tamed') { e.foe.dead = true; e.foe.hidden = true; e.foe.model.visible = false; } } }
+    if (e.foe) { e.foe.engaged = false; if (result !== 'win') { e.foe.cool = e.foe.kind === 'remote' ? 4 : 8; if (result === 'tamed') { e.foe.dead = true; e.foe.hidden = true; e.foe.model.visible = false; } } }
     emit('combat', { on: false });
-    const r = await emit('resolve', log);
+    const settle = Promise.resolve(emit('resolve', log)); settling = settle; const r = await settle; if (settling === settle) settling = null;
     if (result === 'tamed' && r && r.tamedFailed && e.foe) { e.foe.dead = true; }
     if (r && r.me) { Object.assign(me, r.me); refreshSkills(); refreshPet(); }
   }
@@ -1388,32 +1407,32 @@ export function createWorld(opt) {
   function armLite() { const I = window.ELY_ITEMS; if (!I) return undefined; const q = (i) => (i ? { form: i.form, mat: i.mat, L: i.L, w: i.w, t: i.t } : null), m = I.equipped(me, 'main'), o = I.equipped(me, 'off'); return m || o ? [q(m), q(o)] : undefined; }
   function pvpHit(def, s, k, o) {
     if (def.party && me.kit && me.kit.party && def.party === me.kit.party.id) return null; // not your own party
-    def.hurt = 0.25; def.hitDir = dirTo(player, def, new THREE.Vector3()); if (!def.engaged) { if (!enc && !(def.cool > 0)) { emit('toast', 'You strike at ' + def.name + '.'); engage(def); } return { landed: true, dmg: 0 }; }
+    def.hurt = 0.25; def.hitDir = dirTo(player, def, new THREE.Vector3()); if (!def.engaged) { if (enc && enc.foe.kind !== 'remote') { if (locked !== def) return null; finish('flee'); } // a wide swing at a beast is not a declaration of war; choosing a person is
+      if (!enc && def.cool > 0 && gms - (def.saidT || -1e9) > 1500) { def.saidT = gms; emit('toast', 'It is only just over. Again in ' + Math.ceil(def.cool) + ' s.'); }
+      if (!enc && !(def.cool > 0) && !def.engaging) { emit('toast', 'You strike at ' + def.name + '.'); engage(def).then((ok) => { if (ok && remotes.get(def.id) === def) pvpHit(def, s, k, o); }); } else if (enc && gms - (def.saidT || -1e9) > 4000) { def.saidT = gms; emit('toast', 'You are already fighting ' + enc.foe.name + '.'); } return { landed: true, dmg: 0 }; }
     if (!enc || enc.foe !== def) return null; const dmg = Math.max(1, Math.round(SYS().expectedHit(me, s, def.src, { terrain: terrainHere(def.pos) }) * k * (player.status.weaken > 0 ? 0.75 : 1) * (s._q != null ? s._q : s.recipe ? 0.85 : 1)));
     emit('pvp', { k: 'hit', to: def.id, d: dmg, J: Math.round(o.J || 0), fx: (s.fx || []).slice(0, 3), n: s.label || s.name }); emit('sound', { k: 'hit', pos: def.pos, kk: dmg / Math.max(1, def.maxHp) }); def.hp = Math.max(1, def.hp - dmg); MF.wound(def, dmg / Math.max(1, def.maxHp));
     emit('float', { text: String(dmg) + (o.J ? ' · ' + fmtJ(o.J) : ''), pos: def.pos.clone().setY(def.pos.y + 1.9), col: '#fff2c8' }); return { landed: true, dmg };
   }
   function pvp(m) { // what someone else's body says to yours
-    if (!m) return; const r = remotes.get(m.id); if (m.k === 'dragon') { if (m.to === me.id || Math.hypot(m.x - player.pos.x, m.z - player.pos.z) < 90) dragonDown(+m.x || 0, +m.z || 0, false); return; } if (!r) return;
+    if (!m) return; const r = remotes.get(m.id); if (m.k === 'dragon') { if (r && !DRG.mine) DRG.wake(r, false, +m.on === 2); if (r && m.to === me.id) emit('dragon', { k: 'yours', foe: r.name }); return; } if (!r) return;
     if (m.k === 'act') { const ms = clamp(+m.ms || 400, 120, 4000); if (m.shape && r.model.userData.arms) { r.arts = r.arts || createArts({ scene, player: r, ground: groundAt, solidAt, entities: [], emit: () => {}, me: {}, land: () => {}, lost: () => {} }); r.arts.begin({ shape: String(m.shape), castMs: ms }); setTimeout(() => r.arts.hit(), ms); } else r.st.cast = 0.4; emit('sound', { k: 'whoosh', pos: r.pos }); return; }
     if (m.to !== me.id) return;
     if (m.k === 'hit') {
       const now = performance.now(); if (boarded() || player.dead || now - lastPvp < 110 || Math.abs((r.level || 1) - (me.level || 1)) >= 20 || flatDist(r, player) > 60) return; lastPvp = now; if (paused) emit('attacked', r);
-      if (!enc) { emit('toast', r.name + ' attacks you.'); engage(r); } if (player.rollT > 0) { emit('float', { text: 'dodged', pos: player.pos.clone().setY(player.pos.y + 1.9), col: '#9fe0ff' }); return; }
+      if (enc && enc.foe.kind !== 'remote') finish('flee'); if (!enc) { if (!r.engaging) emit('toast', r.name + ' attacks you.'); engage(r); } if (player.rollT > 0) { emit('float', { text: 'dodged', pos: player.pos.clone().setY(player.pos.y + 1.9), col: '#9fe0ff' }); return; }
       applyHit(r, player, { id: 'pvp', name: String(m.n || 'blow').slice(0, 30), p: 1, mp: 0, phys: 1, fx: (Array.isArray(m.fx) ? m.fx : []).filter((f) => /^(stun|slow|shock|burn|bleed|weaken|blind|freeze)$/.test(f)).slice(0, 3) }, 1, { fixed: clamp(+m.d || 0, 0, player.maxHp * 0.5), J: clamp(+m.J || 0, 0, 1e7) });
       knock(player, dirTo(r, player, new THREE.Vector3()), 2.4); emit('pvp', { k: 'hp', to: r.id, hp: +(player.hp / player.maxHp).toFixed(3) });
     } else if (m.k === 'hp') { r.hpK = clamp(+m.hp || 0, 0, 1); if (r.maxHp) r.hp = Math.max(1, Math.round(r.maxHp * r.hpK)); } else if (m.k === 'yield') { r.hpK = 0.4; if (enc && enc.foe === r) { emit('float', { text: 'yields', pos: r.pos.clone().setY(r.pos.y + 2.2), col: '#ffd98a' }); finish('win'); } }
     else if (m.k === 'parry') { player.status.stun = Math.max(player.status.stun || 0, 0.9); emit('float', { text: 'turned aside', pos: player.pos.clone().setY(player.pos.y + 2), col: '#ffe9b0' }); castState = null; }
   }
-  /* Azarius: he comes down around whoever would have lost */
-  let DRG = null;
-  function dragonDown(x, z, mine) {
-    if (DRG) return; const g = M.dragon(16, 34); g.scale.setScalar(0.3); scene.add(g); DRG = { g, x, z, t: 0, hit: 0, mine }; if (enc && enc.foe.kind === 'remote') finish('flee'); queued = null; castState = null; emit('sound', { k: 'growl', pos: new THREE.Vector3(x, 0, z), fam: 'wyverns' }); emit('dragon', { mine });
-  }
-  function dragonTick(dt) {
-    const d = DRG; if (!d) return; d.t += dt; const y = groundAt(d.x, d.z), a = clamp(d.t / 0.75, 0, 1), up = clamp((d.t - 5.2) / 1.6, 0, 1); d.g.position.set(d.x, y + 0.4 + (1 - a * a) * 70 + up * up * 110, d.z); d.g.rotation.y = d.t * (d.t < 0.75 ? 6 : up > 0 ? 3 : 0.35);
-    if (a >= 1 && !d.hit) { d.hit = 1; MF.quake(d.x, d.z, 20000, 8); shake = Math.max(shake, 0.9); emit('sound', { k: 'thunder', pos: new THREE.Vector3(d.x, y, d.z) }); const q = Math.hypot(player.pos.x - d.x, player.pos.z - d.z); if (d.mine || (q > 1.5 && q < 9)) { const v = new THREE.Vector3(player.pos.x - d.x, 0, player.pos.z - d.z); if (v.lengthSq() < 0.01) v.set(1, 0, 0); knock(player, v.normalize(), 11); player.status.stun = 1.6; } } // whoever would have won is set down elsewhere
-    if (d.t > 7) { freeModel(d.g); DRG = null; }
+  /* Azarius (world/dragon3d.js): whoever broke his rule in the City has him to deal with. Outside it he comes past once, to be sure you noticed. */
+  const DRG = createDragon({ scene, G, perch: drag, ground: groundAt, player, MF, emit, quake: (x, z) => { MF.quake(x, z, 14000, 5); shake = Math.max(shake, 0.6); },
+    hit(k, id, from) { const e = { kind: 'azarius', name: 'Azarius', pos: from.clone(), status: {}, mass: 9000, H: 3, yaw: Math.atan2(player.pos.x - from.x, player.pos.z - from.z), st: {} };
+      const o = applyHit(e, player, { id: 'azarius', name: 'Azarius', p: 1, mp: 0, phys: 1, fx: [] }, 1, { fixed: player.maxHp * k * (0.9 + Math.random() * 0.2) }); shake = Math.max(shake, 0.6); if (!player.dead && o && o.landed) { const v = new THREE.Vector3(player.pos.x - from.x, 0, player.pos.z - from.z); if (v.lengthSq() < 0.01) v.set(1, 0, 0); knock(player, v.normalize(), 6.5); player.vel.y = 3; player.onGround = false; player.slide = 0.35; } } });
+  function wrath(t) { // you struck across twenty levels
+    const inCity = G.zoneAt(player.pos.x, player.pos.z) === 'city'; queued = null; castState = null; if (DRG.mine) return; if (enc && enc.foe.kind === 'remote') finish('flee');
+    DRG.wake(player, true, !inCity); emit('dragon', { k: inCity ? 'come' : 'once', foe: t && t.name }); emit('pvp', { k: 'dragon', to: t && t.id, on: inCity ? 1 : 2 });
   }
   /* ───── remote players (live presence) ───── */
   function setRemote(p) {
@@ -1423,7 +1442,8 @@ export function createWorld(opt) {
     r.target.set(p.x, p.y, p.z); r.yawT = p.yaw; r.level = p.level; r.species = p.species; r.anim = p.anim; r.seen = performance.now(); r.party = p.party || null; if (p.hp != null) { r.hpK = clamp(+p.hp || 0, 0, 1); if (r.maxHp) r.hp = Math.max(1, Math.round(r.maxHp * r.hpK)); } r.st.guard = p.g ? 1 : 0;
     const ak = JSON.stringify(p.arm || null); if (ak !== r.armK && ak.length < 400) { r.armK = ak; const ok = (q) => (q && window.ELY_ITEMS && window.ELY_ITEMS.FORMS[q.form] && window.ELY_ITEMS.MAT[q.mat] ? { form: q.form, mat: q.mat, L: clamp(+q.L || 1, 0.1, 4), w: clamp(+q.w || 0, 0, 0.4), t: clamp(+q.t || 0.01, 0.002, 0.2) } : null); try { I3.attach(r.model, ok((p.arm || [])[0]), ok((p.arm || [])[1])); } catch (e) { /* bare hands */ } }
   }
-  function dropRemote(id) { const r = remotes.get(id); if (!r) return; freeModel(r.model); entities.splice(entities.indexOf(r), 1); remotes.delete(id); }
+  let here = new Set(); // who the channel says is still connected, even if their window is hidden for a moment
+  function dropRemote(id) { const r = remotes.get(id); if (!r) return; if (enc && enc.foe === r) { emit('toast', r.name + ' is gone.'); finish('flee'); } if (locked === r) setTarget(null); DRG.lost(r); freeModel(r.model); entities.splice(entities.indexOf(r), 1); remotes.delete(id); }
 
   /* ───────────── camera ───────────── */
   let shake = 0, camHit = 1;
@@ -1543,6 +1563,7 @@ export function createWorld(opt) {
     if (player.stamina <= 1 && CTL.run === 'toggle') runToggle = false;
     const guarding = holding && holding.pose, sprint = (wantRun || joy.sprint) && want.lengthSq() > 0.1 && player.stamina > 1 && !guarding;
     let grade = 0; if (want.lengthSq() > 0.01 && player.onGround && !player.swim) { const wl = Math.sqrt(want.lengthSq()); grade = (G.height(player.pos.x + want.x / wl, player.pos.z + want.z / wl) - G.height(player.pos.x, player.pos.z)); }
+    if (G.onStair(player.pos.x, player.pos.z)) grade *= 0.35; // that is what steps are for
     const slopeK = grade > 0 ? clamp(1 - grade * 2.2, 0.3, 1) : clamp(1 - grade * 0.4, 1, 1.12); // Tobler-like: a 1-in-4 climb roughly halves your pace
     player.grade = grade;
     if (sneaking && (sprint || enc && player.st.speed > 5)) sneaking = false; player.st.crouch = CAMP.resting ? 1 : player.st.crouch > 0.9 && !sneaking ? player.st.crouch : sneaking ? 0.85 : 0;
@@ -1625,7 +1646,7 @@ export function createWorld(opt) {
     DIG.tick(dt); // digging, and the weight of the pack on your breath
     if (!boarded()) CAMP.tick(dt); // v6-camp: heat, food, fires
     if (MATT && !boarded() && !(BOARD && BOARD.falling)) MATT.tick(dt);
-    if (HAMLET && !boarded()) HAMLET.tick(dt); dragonTick(dt);
+    if (HAMLET && !boarded()) HAMLET.tick(dt); DRG.tick(dt);
     STUDIO.tick(dt); if (ART3) ART3.tick(dt); if (FORMS3) FORMS3.tick(dt);
     if (!boarded() && !(BOARD && BOARD.falling)) LIFE.tick(dt); tellTick(); ATTK.show(enc && enc.foe, dt, camera); reticleTick();
     if (enc && entities.indexOf(enc.foe) < 0) finish('flee'); // never fight something that is not there
@@ -1649,7 +1670,7 @@ export function createWorld(opt) {
     objT -= dt; if (objT <= 0) { objT = 0.5; updateRoute(); }
     // the HUD, ten times a second
     hudT -= dt; if (hudT <= 0) { hudT = 0.1; emit('hud', hud()); }
-    presenceT -= dt; if (presenceT <= 0) { presenceT = enc && enc.foe.kind === 'remote' ? 0.14 : 0.25; emit('presence', { hp: +(player.hp / player.maxHp).toFixed(2), g: holding && holding.pose ? 1 : 0, party: me.kit && me.kit.party ? me.kit.party.id : undefined, arm: armLite(), x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), yaw: +player.yaw.toFixed(2), anim: player.st.speed > 4 ? 'run' : player.st.speed > 0.5 ? 'walk' : 'idle' }); }
+    presenceT -= dt; if (presenceT <= 0) { presenceT = enc && enc.foe.kind === 'remote' ? 0.14 : 0.25; for (const q of [...remotes.values()]) { const gone = performance.now() - q.seen; if (gone > (here.has(q.id) ? 60000 : 9000)) dropRemote(q.id); } emit('presence', { level: me.level, hp: +(player.hp / player.maxHp).toFixed(2), g: holding && holding.pose ? 1 : 0, party: me.kit && me.kit.party ? me.kit.party.id : undefined, arm: armLite(), x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), yaw: +player.yaw.toFixed(2), anim: player.st.speed > 4 ? 'run' : player.st.speed > 0.5 ? 'walk' : 'idle' }); }
   }
   function petTick(p, dt) {
     const tgt = enc && locked && !locked.dead ? locked : null;
@@ -1725,7 +1746,7 @@ export function createWorld(opt) {
     renderer, scene, camera, player, dig: DIG, camp: CAMP,
     get state() { return hud(); }, life: LIFE,
     get board() { return BOARD; }, matter: MATT, trees: TREES, forms: FORMS3, attacks: ATTK, studio: STUDIO, gesture: GEST,
-    makeBoard() { if (!BOARD) BOARD = createBoard({ scene, G, player, HQ, emit, MF, setTarget, makeEntity, dropEntity(e) { if (locked === e) setTarget(null); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); freeModel(e.model); }, setView(y, p) { yawCam = y; pitch = p; lastLook = performance.now(); } }); return BOARD; },
+    makeBoard() { if (!BOARD) BOARD = createBoard({ scene, G, player, HQ, emit, MF, setTarget, getTarget: () => locked, makeEntity, dropEntity(e) { if (locked === e) setTarget(null); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); freeModel(e.model); }, setView(y, p) { yawCam = y; pitch = p; lastLook = performance.now(); } }); return BOARD; },
     radar(R) { const o = []; for (const e of entities) if (e !== player && !e.dead && !e.hidden && !e.practice && e.kind !== 'npc' && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < R) o.push([e.pos.x, e.pos.z, e.kind, e.type]); return o; },
     setMode(m) { opt.mode = m; enabled = m !== 'flyover'; },
     pause(p) { paused = !!p; for (const k in keys) keys[k] = false; if (p) holdEnd(); if (p && document.pointerLockElement) document.exitPointerLock(); },
@@ -1743,7 +1764,7 @@ export function createWorld(opt) {
     setControls(o) { Object.assign(CTL, o || {}); try { localStorage.setItem('ely.ctl', JSON.stringify(CTL)); } catch (e) {} if (CTL.cam !== 'mouse' && document.pointerLockElement) document.exitPointerLock(); if (CTL.move !== 'click') { moveTo = null; moveMark.visible = false; } },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
     jump, roll, interact, cast, cycleTarget, tame, strike: strikeKey, get hotbar() { return skills; },
-    get _scene() { return scene; }, get bodies() { return entities; }, get story() { return HAMLET; }, pvp, dragonDown, get dragon() { return !!DRG; }, place(x, z, yaw) { player.pos.set(x, G.height(x, z) + 0.1, z); player.vel.set(0, 0, 0); if (yaw != null) { player.yaw = yaw; yawCam = yaw + Math.PI; } },
+    get _scene() { return scene; }, get bodies() { return entities; }, get story() { return HAMLET; }, pvp, wrath, get dragon() { return DRG.on; }, azarius: DRG, sky: SKY, place(x, z, yaw) { player.pos.set(x, G.height(x, z) + 0.1, z); player.vel.set(0, 0, 0); if (yaw != null) { player.yaw = yaw; yawCam = yaw + Math.PI; } },
     stats() { const i = renderer.info; return { lvl, viewFar: Math.round(viewFar), fps: Math.round(fps), tickMs: +perf.tick.toFixed(2), renderMs: +perf.render.toFixed(2), frameMs: +perf.frame.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs ? i.programs.length : 0, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }; },
     fizzle(mpLost, hpLost, why) { // a cast your soul could not hold: the mana is spent and part of it comes back as heat in you
       player.mp = Math.max(0, player.mp - mpLost); player.hp = Math.max(1, player.hp - hpLost);
@@ -1769,7 +1790,7 @@ export function createWorld(opt) {
     setSpawns(list) { clearMonsters((e) => e.engaged || list.some((s) => s.id === e.id)); list.forEach((s) => { if (HAMLET && HAMLET.step && s.x > -350 && Math.abs(s.z) < 240) return; /* the story has its own beasts */ if (!s.used && !CAMP.nearFire(s.x, s.z, 30)) addMonster(s); }); }, // v6-camp: nothing settles near a fire
     spawnFoe(src, kind, args) { const e = spawnFoe(src, kind, args); return e; }, startBout, engageFoe: bout, cycleAim, get aim() { return aimSel; }, letGo, npc: (id) => npcs.find((x) => x.id === id) || null, get wounds() { return player.wounds; },
     removeFoe(e) { if (!e || e.gone) return; if (e.stands) return endBout(e); freeModel(e.model); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); },
-    respawn, nearestWell, setRemote, dropRemote,
+    respawn, nearestWell, setRemote, dropRemote, setTarget, present(ids) { here = new Set(ids); },
     setView(y, p, d) { yawCam = y; pitch = p; if (d) dist = d; }, arrive(T) { arr = { t: 0, T }; },
     teleportTo(id) { const p = G.place(id); if (p) { player.pos.set(p.x, G.height(p.x, p.z) + 0.5, p.z); player.vel.set(0, 0, 0); } },
     stormLevel(v) { skyMat.uniforms.uStorm.value = v; },

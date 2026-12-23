@@ -311,6 +311,21 @@ export function pagoda(tiers = 5, base = 18) {
   return g;
 }
 /* Azarius: a dragon coiled about the pagoda's crown */
+export function dragonHead() {
+  const head = new THREE.Group(), skin = mat('#1f5c4e', { roughness: 0.45 }), dark = mat('#173f37'), horn = mat(GOLD, { metalness: 0.7, roughness: 0.35 }), bone = mat('#efe6cf', { roughness: 0.6 });
+  const wedge = (w, h, d, k) => { const g = box(w, h, d), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0) p.setXYZ(i, p.getX(i) * k, p.getY(i) * (k + 0.15), p.getZ(i)); g.computeVertexNormals(); return g; };
+  head.add(mesh(wedge(2.7, 2.1, 2.6, 0.82), skin, 0, 0.15, 0.6)); head.add(mesh(wedge(1.9, 1.05, 2.9, 0.62), skin, 0, 0.05, 3.1));
+  const jaw = new THREE.Group(); jaw.position.set(0, -0.65, 1.2); jaw.rotation.x = 0.24; jaw.add(mesh(wedge(1.7, 0.5, 3.4, 0.55), dark, 0, 0, 1.6)); head.add(jaw); head.userData.jaw = jaw;
+  for (const s of [-1, 1]) {
+    head.add(mesh(sph(0.34, 9, 7), glow('#ffd98a', 4, { fog: false }), s * 0.98, 0.72, 1.75)); const brow = mesh(box(0.95, 0.3, 1.3), dark, s * 0.95, 1.12, 1.6); brow.rotation.set(0.25, 0, s * 0.38); head.add(brow);
+    head.add(mesh(sph(0.16, 6, 5), dark, s * 0.38, 0.45, 4.45));
+    const h = mesh(new THREE.ConeGeometry(0.32, 3.6, 6), horn, s * 0.95, 1.9, -0.9); h.rotation.x = -1.0; h.rotation.z = -s * 0.25; head.add(h);
+    for (let i = 0; i < 4; i++) { const t = mesh(new THREE.ConeGeometry(0.12, i ? 0.42 : 0.75, 5), bone, s * (0.6 + (3 - i) * -0.0 + i * 0.07), -0.6, 4.2 - i * 0.62); t.rotation.x = Math.PI; head.add(t); }
+    for (let i = 0; i < 4; i++) { const m = mesh(new THREE.ConeGeometry(0.3, 2.2 - i * 0.25, 4), dark, s * (1.45 - i * 0.1), 0.9 - i * 0.6, -0.9); m.rotation.set(-1.35, 0, -s * (0.5 + i * 0.12)); head.add(m); }
+    const w = mesh(cyl(0.06, 0.02, 4.5), glow('#ffd98a', 1.5), s * 1.6, -0.2, 4.0); w.rotation.set(1.2, 0, s * 0.9); head.add(w);
+  }
+  return head;
+}
 export function dragon(radius = 16, height = 34) {
   const g = new THREE.Group(), pts = [];
   for (let i = 0; i <= 90; i++) { const t = i / 90, a = t * Math.PI * 5.2; pts.push(new THREE.Vector3(Math.cos(a) * (radius - t * 6), t * height, Math.sin(a) * (radius - t * 6))); }
@@ -327,11 +342,7 @@ export function dragon(radius = 16, height = 34) {
   // dorsal glow
   const fin = new THREE.TubeGeometry(curve, 240, 0.35, 5, false); const f = mesh(fin, glow('#ffd98a', 0.9)); f.position.y = 1.4; g.add(f);
   const end = curve.getPoint(1), dir = curve.getTangent(1);
-  const head = new THREE.Group(); head.position.copy(end); head.lookAt(end.clone().add(new THREE.Vector3(dir.x, 0.2, dir.z))); g.add(head);
-  head.add(mesh(box(2.6, 2, 4.6), mat('#1f5c4e', { roughness: 0.45 }), 0, 0, 1.8));
-  head.add(mesh(box(2, 0.8, 2.6), mat('#173f37'), 0, -0.9, 2.6));
-  for (const s of [-1, 1]) { head.add(mesh(sph(0.35, 8, 6), glow('#ffd98a', 4, { fog: false }), s * 0.9, 0.5, 3.6)); const h = mesh(new THREE.ConeGeometry(0.3, 3.2, 5), mat(GOLD, { metalness: 0.7 }), s * 0.9, 1.6, -0.2); h.rotation.x = -1.0; head.add(h); }
-  for (const s of [-1, 1]) { const w = mesh(cyl(0.06, 0.02, 4.5), glow('#ffd98a', 1.5), s * 1.2, -0.6, 4.4); w.rotation.set(1.2, 0, s * 0.6); head.add(w); }
+  const head = dragonHead(); head.position.copy(end); head.lookAt(end.clone().add(new THREE.Vector3(dir.x, 0.2, dir.z))); g.add(head);
   g.userData.head = head;
   return g;
 }

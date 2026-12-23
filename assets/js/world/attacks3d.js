@@ -27,9 +27,9 @@ const ATT = {
 };
 const SAY = { cone: 'step round it or back', line: 'step aside', circle: 'get out of it', low: 'jump it or back away', you: 'move off the spot' };
 
-export function createAttacks({ scene, player, ground, emit, MF, hit, knock, flatDist, throwAt, foresight, gap, gesture, stops, MATT, shakeIt, dodged, school, colOf }) {
-  /* the ground says where: one patch of soft mesh for each zone, laid over the land, the shape drawn in it */
-  const N = 14, zones = Array.from({ length: 4 }, () => { const g = new THREE.PlaneGeometry(1, 1, N, N).rotateX(-Math.PI / 2), base = g.attributes.position.array.slice(), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, uniforms: { uS: { value: new THREE.Vector4() }, uK: { value: 0 }, uL: { value: 0 }, uF: { value: 0 }, uE: { value: 1 } }, vertexShader: 'attribute vec2 q; varying vec2 vQ; void main(){ vQ = q; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+/* soft patches of mesh laid over the land, a shape drawn in each: what is about to be hit (v23: anything may borrow them) */
+export function createZones(scene, ground, n = 4) {
+  const N = 14, zones = Array.from({ length: n }, () => { const g = new THREE.PlaneGeometry(1, 1, N, N).rotateX(-Math.PI / 2), base = g.attributes.position.array.slice(), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, uniforms: { uS: { value: new THREE.Vector4() }, uK: { value: 0 }, uL: { value: 0 }, uF: { value: 0 }, uE: { value: 1 } }, vertexShader: 'attribute vec2 q; varying vec2 vQ; void main(){ vQ = q; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `uniform vec4 uS; uniform float uK, uL, uF, uE; varying vec2 vQ;
         void main(){ float d, f; float r = length(vQ), a = abs(atan(vQ.x, vQ.y));
           if (uS.x < .5) { d = max(r - uS.y, (a - uS.z) * r * .9); f = r / uS.y; } else if (uS.x < 1.5) { d = max(max(-vQ.y, vQ.y - uS.y), abs(vQ.x) - uS.z); f = vQ.y / uS.y; } else { d = r - uS.y; f = r / uS.y; }
@@ -37,8 +37,14 @@ export function createAttacks({ scene, player, ground, emit, MF, hit, knock, fla
           vec3 c = mix(vec3(1., .62, .18), vec3(1., .13, .08), uL); float al = .08 + .2 * fill + .75 * edge + .5 * front + uF * .5; gl_FragColor = vec4(c * (1. + edge * .5 + uF), al * uE); }` });
     g.setAttribute('q', new THREE.BufferAttribute(new Float32Array(base.length / 3 * 2), 2)); const q = new THREE.Mesh(g, m); q.visible = false; q.frustumCulled = false; q.renderOrder = 5; scene.add(q); return { q, g, m, base }; });
   function draw(z, b, k, lock, flash, fade) { const { g, base, m, q } = z, W = b.t === 'line' ? b.w + 0.2 : b.r + 0.2, z0 = b.t === 'line' ? -0.2 : -b.r - 0.2, z1 = (b.t === 'line' ? b.L : b.r) + 0.2, p = g.attributes.position, uv = g.attributes.q, s = S(b.y), c = C(b.y); for (let i = 0; i < p.count; i++) { const lx = base[i * 3] * 2 * W, lz = z0 + (0.5 - base[i * 3 + 2]) * (z1 - z0), x = b.x + lx * c + lz * s, zz = b.z - lx * s + lz * c; p.setXYZ(i, x, ground(x, zz) + 0.09, zz); uv.setXY(i, lx, lz); } p.needsUpdate = true; uv.needsUpdate = true; m.uniforms.uS.value.set(b.t === 'cone' ? 0 : b.t === 'line' ? 1 : 2, b.t === 'line' ? b.L : b.r, b.t === 'line' ? b.w : b.a || 0, 0); m.uniforms.uK.value = k; m.uniforms.uL.value = lock; m.uniforms.uF.value = flash; m.uniforms.uE.value = fade; q.visible = true; }
-  const local = (b, x, z) => { const dx = x - b.x, dz = z - b.z; return [dx * C(b.y) - dz * S(b.y), dx * S(b.y) + dz * C(b.y)]; };
-  function inside(b, x, z, pad) { const [lx, lz] = local(b, x, z), r = Math.hypot(lx, lz); if (b.t === 'line') return lz > -0.3 && lz < b.L + pad && Math.abs(lx) < b.w + pad; if (b.t === 'circle') return r < b.r + pad; return r < b.r + pad && (r < 0.7 || Math.abs(Math.atan2(lx, lz)) < b.a + pad / Math.max(0.6, r)); }
+  return { zones, draw, hide() { zones.forEach((z) => { z.q.visible = false; }); } };
+}
+const local = (b, x, z) => { const dx = x - b.x, dz = z - b.z; return [dx * C(b.y) - dz * S(b.y), dx * S(b.y) + dz * C(b.y)]; };
+export function inside(b, x, z, pad) { const [lx, lz] = local(b, x, z), r = Math.hypot(lx, lz); if (b.t === 'line') return lz > -0.3 && lz < b.L + pad && Math.abs(lx) < b.w + pad; if (b.t === 'circle') return r < b.r + pad; return r < b.r + pad && (r < 0.7 || Math.abs(Math.atan2(lx, lz)) < b.a + pad / Math.max(0.6, r)); }
+
+export function createAttacks({ scene, player, ground, emit, MF, hit, knock, flatDist, throwAt, foresight, gap, gesture, stops, MATT, shakeIt, dodged, school, colOf }) {
+  /* the ground says where: one patch of soft mesh for each zone, laid over the land, the shape drawn in it */
+  const { zones, draw } = createZones(scene, ground, 4);
   /* the glint: the instant it commits */
   const glintM = new THREE.MeshBasicMaterial({ color: '#fff3d8', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false }), glint = new THREE.Group(); for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.05), glintM); m.rotation.z = i * Math.PI / 2; m.renderOrder = 9; glint.add(m); } glint.visible = false; scene.add(glint); let glT = 0;
   const eyes = (e) => V(e.pos.x + S(e.yaw) * (e.r || 0.5) * 1.3, e.model.position.y + (e.H || 1.6) * (e.fam === 'humanoid' ? 0.92 : 0.95), e.pos.z + C(e.yaw) * (e.r || 0.5) * 1.3);
