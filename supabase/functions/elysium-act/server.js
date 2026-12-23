@@ -10,25 +10,25 @@
 // (default: Groq's free tier, https://console.groq.com). Without them the rules reader and the physics check still work.
 //
 // To update the rules after changing the site's game files: put the new commit in ENGINE below and redeploy.
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/world/geo.js";
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-data.js";
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-content.js";
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-sys.js";
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-phys.js";
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-body.js"; // bodies, weak points, study (v11)
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-items.js"; // arms and the smithy: load before elysium-act.js
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-arts.js"; // the arts of the hand (v21)
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-tech.js"; // techniques (v5): load before elysium-act.js
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-trade.js"; // Pell the trader (v5): load before elysium-act.js
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-dig.js"; // digging and the pack (v5): load before elysium-act.js
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-matter.js"; // what the world is made of (v14)
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/world/geo.js";
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-data.js";
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-content.js";
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-sys.js";
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-phys.js";
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-body.js"; // bodies, weak points, study (v11)
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-items.js"; // arms and the smithy: load before elysium-act.js
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-arts.js"; // the arts of the hand (v21)
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-tech.js"; // techniques (v5): load before elysium-act.js
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-trade.js"; // Pell the trader (v5): load before elysium-act.js
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-dig.js"; // digging and the pack (v5): load before elysium-act.js
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-matter.js"; // what the world is made of (v14)
 import "https:// energy put somewhere and kept there (v24): load before elysium-weave.js
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-weave.js"; // descriptions into parts (v16)
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-party.js"; // parties and the Rootwarden (v6): load before elysium-act.js
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-moves.js"; // moves of your own design (v6): load before elysium-act.js
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-camp.js"; // camping, cold and food (v6): load after elysium-dig.js, before elysium-act.js
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-story.js"; // Lastlight: how everyone begins (v22)
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-act.js";
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-weave.js"; // descriptions into parts (v16)
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-party.js"; // parties and the Rootwarden (v6): load before elysium-act.js
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-moves.js"; // moves of your own design (v6): load before elysium-act.js
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-camp.js"; // camping, cold and food (v6): load after elysium-dig.js, before elysium-act.js
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-story.js"; // Lastlight: how everyone begins (v22)
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@b5def79a22537ad08f36d2c833a900d609e32aa7/assets/js/elysium-act.js";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const ACT = globalThis.ELY_ACT, PHYS = globalThis.ELY_PHYS, SYS = globalThis.ELY_SYS, D = globalThis.ELY_DATA;
