@@ -106,7 +106,7 @@ export function createLife({ scene, G, player, HQ, ground, inter, emit, combat, 
   function drop(a) { scene.remove(a.model); a.model.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); all.splice(all.indexOf(a), 1); }
   const entry = { kind: 'creature', x: 0, z: 0, r: 2.3, label: null, act: () => {
     const a = entry.of; if (!a) return; a.love = 2.6; a.trust = 1; petted++; emit('did', 'stroke');
-    player.stamina = 100; emit('float', { text: '♥', pos: new THREE.Vector3(a.x, a.y + 0.9 * a.size, a.z), col: '#ff9ab0' });
+    player.stamina = player.maxSta || 100; emit('float', { text: '♥', pos: new THREE.Vector3(a.x, a.y + 0.9 * a.size, a.z), col: '#ff9ab0' });
     emit('toast', { deer: 'It leans its warm neck into your hand.', rabbit: 'It goes still, nose twitching, and lets you.', fox: 'It thinks about it, then lies against your boot.', capybara: 'It does not mind at all. It has never minded anything.', cat: 'It purrs like a small mill.' }[a.kind] + ' You catch your breath.');
   } };
   if (inter) inter.push(entry);

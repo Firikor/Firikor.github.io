@@ -51,13 +51,13 @@
   function fromPreset(p, side) {
     var d = { n: null, name: p.name, part: p.part, side: 'r', hit: p.hit, keys: clone(p.keys) };
     if (side === 'l') mirror(d);
-    return d;
+    return MV().ease(me(), d, lvOfDraft(d));
   }
   function mirror(d) {
     d.side = d.side === 'l' ? 'r' : 'l';
     d.keys.forEach(function (k) { var j = k.j, o = {}; o.sx = j.sx; o.sy = -j.sy; ['s', 'a', 'e', 'h', 'k'].forEach(function (x) { o['r' + x] = j['l' + x]; o['l' + x] = j['r' + x]; }); k.j = o; });
   }
-  function lvOfDraft() { var m = me(); if (SYS.isOwner(m)) return 100; if (draft.n == null) return 1; var x = MV().find(m, draft.n); return x ? x.lv || 1 : 1; }
+  function lvOfDraft(d) { d = d || draft; var m = me(); if (SYS.isOwner(m)) return 100; if (d.n == null) return 1; var x = MV().find(m, d.n); return x ? x.lv || 1 : 1; }
   function analyse() { try { lastA = MV().analyse(me(), draft, lvOfDraft()); } catch (e) { lastA = null; } return lastA; }
 
   /* ───── the panel ───── */
@@ -86,35 +86,37 @@
     var a = analyse();
     // the stage
     var canvas = h('canvas', { width: 640, height: 400 }), time = h('div', { class: 'mm-time' }, '');
-    var stageEl = h('div', { class: 'mm-stage' }, canvas, time, h('div', { class: 'mm-hint' }, 'drag a joint (gold) to bend it · drag elsewhere to turn the view'));
+    var stageEl = h('div', { class: 'mm-stage' }, canvas, time, h('div', { class: 'mm-hint' }, 'drag a hand or a foot to place it, or a joint (gold) to bend it · drag elsewhere to turn the view'));
     var keysEl = h('div', { class: 'mm-keys' });
     var left = h('div', null, stageEl, keysEl,
       h('div', { class: 'mm-row' },
         h('button', { class: 'btn', onclick: function () { if (stage) stage.play(); } }, '▶ Play'),
-        h('button', { class: 'btn ghost', disabled: draft.keys.length >= 4, onclick: function () { var k = clone(draft.keys[curKey]); draft.keys.splice(curKey + 1, 0, k); if (draft.hit > curKey) draft.hit++; curKey++; render(body); } }, '+ keyframe'),
+        h('button', { class: 'btn ghost', disabled: draft.keys.length >= E.framesOf(m), onclick: function () { var k = clone(draft.keys[curKey]); draft.keys.splice(curKey + 1, 0, k); if (draft.hit > curKey) draft.hit++; curKey++; render(body); } }, '+ keyframe'),
         h('button', { class: 'btn ghost', disabled: draft.keys.length <= 2, onclick: function () { draft.keys.splice(curKey, 1); if (draft.hit >= draft.keys.length || draft.hit > curKey) draft.hit = Math.max(0, draft.hit - 1); curKey = Math.min(curKey, draft.keys.length - 1); render(body); } }, '− keyframe'),
         h('button', { class: 'btn ghost', onclick: function () { mirror(draft); render(body); } }, 'Mirror')));
     draft.keys.forEach(function (k, i) {
       var ph = a && a.phases[i];
       keysEl.append(h('button', { class: (i === curKey ? 'on' : '') + (i === draft.hit ? ' hit' : ''), onclick: function () { curKey = i; render(body); } },
-        h('b', null, (i + 1) + '. ' + (i === draft.hit ? 'Strike' : E.KEYNAMES[Math.min(i, 3)] === 'Strike' ? 'Key' : E.KEYNAMES[Math.min(i, 3)])),
+        h('b', null, (i + 1) + (i === draft.hit ? ' Strike' : '')),
         h('small', null, k.ms + ' ms' + (ph && ph.T > k.ms ? ' → ' + ph.T : ''))));
     });
     // the controls
-    var K = draft.keys[curKey];
+    var K = draft.keys[curKey], R = E.reach(m, draft, curKey, lvOfDraft());
+    function band(id) { var J = E.JBY[id], w = J.max - J.min, a0 = (R[id][0] - J.min) / w * 100, b0 = (R[id][1] - J.min) / w * 100; return 'linear-gradient(90deg, rgba(255,255,255,.07) ' + a0 + '%, rgba(233,182,92,.55) ' + a0 + '%, rgba(233,182,92,.55) ' + b0 + '%, rgba(255,255,255,.07) ' + b0 + '%) center/100% 5px no-repeat'; }
+    function put(id, v) { K.j[id] = Math.max(R[id][0], Math.min(R[id][1], Math.round(v))); if (sliders[id]) { sliders[id].value = K.j[id]; outs[id].textContent = K.j[id] + '°'; } }
     var nameIn = h('input', { type: 'text', value: draft.name, maxlength: 24, oninput: function (e) { draft.name = e.target.value; } });
     var partSel = h('select', { onchange: function (e) { draft.part = e.target.value; render(body); } }, Object.keys(E.PARTS).map(function (p) { return h('option', { value: p, selected: p === draft.part }, E.PARTS[p].name); }));
     var presetSel = h('select', { onchange: function (e) { var p = E.PRESETS.filter(function (x) { return x.id === e.target.value; })[0]; if (p) { var n = draft.n; draft = fromPreset(p); draft.n = n; curKey = draft.hit; render(body); } } },
       [h('option', { value: '' }, 'Start from…')].concat(E.PRESETS.map(function (p) { return h('option', { value: p.id }, p.name); })));
-    var stanceSel = h('select', { onchange: function (e) { var s = E.STANCES[e.target.value]; if (s) { K.j = clone(s.j); if (draft.side === 'l') { var t = { keys: [K], side: 'r' }; mirror(t); } render(body); } } },
+    var stanceSel = h('select', { onchange: function (e) { var s = E.STANCES[e.target.value]; if (s) { K.j = clone(s.j); if (draft.side === 'l') { var t = { keys: [K], side: 'r' }; mirror(t); } E.fit(m, draft, curKey, lvOfDraft()); render(body); } } },
       [h('option', { value: '' }, 'Set this keyframe to…')].concat(Object.keys(E.STANCES).map(function (id) { return h('option', { value: id }, E.STANCES[id].name); })));
-    var msIn = h('input', { type: 'number', min: E.MIN_MS, max: E.MAX_MS, step: 10, value: K.ms, style: { width: '76px' }, onchange: function (e) { K.ms = Math.max(E.MIN_MS, Math.min(E.MAX_MS, Math.round(+e.target.value || 0))); render(body); } });
+    var msIn = h('input', { type: 'number', min: E.MIN_MS, max: E.MAX_MS, step: 10, value: K.ms, style: { width: '76px' }, onchange: function (e) { K.ms = Math.max(E.MIN_MS, Math.min(E.MAX_MS, Math.round(+e.target.value || 0))); E.fit(m, draft, curKey, lvOfDraft()); render(body); } });
     var groups = [['Spine', ['sx', 'sy']], ['Right arm', ['rs', 'ra', 're']], ['Left arm', ['ls', 'la', 'le']], ['Right leg', ['rh', 'rk']], ['Left leg', ['lh', 'lk']]];
     var outs = {}, sliders = {};
     var joints = h('div', { class: 'mm-j' }, groups.map(function (g) {
       return [h('h4', null, g[0])].concat(g[1].map(function (id) {
         var J = E.JBY[id]; outs[id] = h('output', null, K.j[id] + '°');
-        sliders[id] = h('input', { type: 'range', min: J.min, max: J.max, step: 1, value: K.j[id], 'aria-label': J.name, oninput: function (e) { K.j[id] = +e.target.value; outs[id].textContent = K.j[id] + '°'; changed(); } });
+        sliders[id] = h('input', { type: 'range', min: J.min, max: J.max, step: 1, value: K.j[id], 'aria-label': J.name, style: { background: band(id) }, oninput: function (e) { put(id, +e.target.value); changed(); } });
         return [h('span', null, J.name.replace(/^(Right|Left) /, '')), sliders[id], outs[id]];
       }));
     }));
@@ -128,15 +130,14 @@
         joints),
       numsEl);
     body.append(h('section', { class: 'card' }, h('h3', null, 'Design a move'),
-      h('p', { class: 'note' }, 'Pose your body at each keyframe, give each a time, and choose what strikes and where it lands. Nothing here is free: the speed of the strike comes from how far and how fast your joints turn, the mass behind it from what they swing, and if your weight leaves your feet you will stagger or fall. A joint cannot turn faster than your body allows; ask for less time and the move simply takes longer.')),
+      h('p', { class: 'note' }, 'Your Dexterity gives you ' + E.framesOf(m) + ' frames. Pull the hands, feet and joints to where you want them in each one, and say how long you have to get there. Your Speed is how far you can move between one frame and the next: the gold part of each slider is what you can reach. Give a frame more time and you reach further, but the move is slower. If your weight leaves your feet you will stagger or fall.')),
       h('div', { class: 'mm-grid' }, left, right), savedCard(body));
     numbers(numsEl, a, body);
-    function changed() { analyse(); numbers(numsEl, lastA, body); if (stage) stage.pose(); }
+    function changed() { E.fit(m, draft, curKey + 1, lvOfDraft()); analyse(); numbers(numsEl, lastA, body); if (stage) stage.pose(); }
     // the puppet
     makeStage(canvas, time, function () { return draft.keys[curKey]; }, function (id, d) {
-      var J = E.JBY[id]; K.j[id] = Math.max(J.min, Math.min(J.max, Math.round(K.j[id] + d)));
-      if (sliders[id]) { sliders[id].value = K.j[id]; outs[id].textContent = K.j[id] + '°'; } changed();
-    });
+      if (id === 'all') { for (var q in d) put(q, d[q]); } else put(id, K.j[id] + d); changed();
+    }, function () { return curKey ? draft.keys[curKey - 1].j : E.GUARD; });
   }
   function numbers(el, a, body) {
     el.innerHTML = '';
@@ -147,7 +148,7 @@
     el.append(h('div', { class: 'cardhead' }, h('h3', null, 'What it does'), chip(fmtJ(a.E))),
       h('div', { class: 'kv' }, rows.map(function (r) { return [h('span', null, r[0]), h('b', { class: r[0] === 'Balance' ? (a.balance === 'steady' ? 'ok' : 'bad') : '' }, r[1])]; })),
       h('ul', { class: 'note' }, a.facts.map(function (f) { return h('li', null, f); })),
-      a.notes.length ? h('div', null, h('p', { class: 'note' }, 'Clamped by your body (Might, Reflex and this move’s mastery: ×' + a.limitF + '):'), h('ul', { class: 'note' }, a.notes.map(function (n) { return h('li', null, n); }))) : null,
+      a.notes.length ? h('div', null, h('p', { class: 'note' }, 'Clamped by your body (Speed, Might and this move’s mastery: ×' + a.limitF + '):'), h('ul', { class: 'note' }, a.notes.map(function (n) { return h('li', null, n); }))) : null,
       a.problems.length ? h('p', { class: 'note bad' }, a.problems.join(' ')) : null,
       h('div', { class: 'mm-row' },
         h('button', { class: 'btn', disabled: !!a.problems.length, onclick: function () { save(body); } }, draft.n != null ? 'Save changes' : 'Save move'),
@@ -162,7 +163,7 @@
           h('div', null, h('button', { class: 'mini', onclick: function () { draft = { n: x.n, name: x.name, part: x.part, side: x.side, hit: x.hit, keys: clone(x.keys) }; curKey = x.hit; render(body); } }, 'edit'), ' ',
             h('button', { class: 'mini del', onclick: function (e) { var b = e.currentTarget; if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'sure?'; return; } forget(x, body); } }, 'forget')));
       })) : h('p', { class: 'note' }, 'None yet. Saved moves go on your hotbar after your strikes, and grow stronger with use.'),
-      h('p', { class: 'note' }, 'You can keep one move at Punch ' + E.UNLOCK.punch + ', and one more for every 10 levels of Punch after that (at most ' + E.MAX_MOVES + '). Changing a move’s pose starts its mastery again; renaming keeps it.'));
+      h('p', { class: 'note' }, 'You can keep two moves at Punch ' + E.UNLOCK.punch + ', and one more for every 5 levels of Punch after that (at most ' + E.MAX_MOVES + '). Changing a move’s pose starts its mastery again; renaming keeps it.'));
   }
   async function save(body) {
     var r = await call('move-save', { n: draft.n, move: { name: draft.name, part: draft.part, side: draft.side, hit: draft.hit, keys: draft.keys } });
@@ -185,7 +186,7 @@
     var r = await Promise.all([import('three'), import(base + 'models.js'), import(base + 'moves3d.js')]);
     libs = { THREE: r[0], M: r[1], P: r[2] }; return libs;
   }
-  async function makeStage(canvas, timeEl, keyNow, onDrag) {
+  async function makeStage(canvas, timeEl, keyNow, onDrag, before) {
     var L = await loadLibs(), THREE = L.THREE, E = MV(), m = me();
     if (!canvas.isConnected) return;
     var renderer;
@@ -199,7 +200,7 @@
     var grid = new THREE.PolarGridHelper(H * 0.8, 8, 4, 40, '#4a4258', '#3a3448'); grid.position.y = 0.002; scene.add(grid);
     var god = SYS.isOwner(m), look = (m.kit && m.kit.look) || (window.ELY_LOOK ? window.ELY_LOOK.auto(m.alias || '?', m.species) : {});
     var puppet = L.M.humanoid(look, god ? 'God' : (m.species || 'Human'), { god: god }); scene.add(puppet);
-    var u = puppet.userData;
+    var u = puppet.userData, ghost = L.M.humanoid(look, god ? 'God' : (m.species || 'Human'), {}), gm = new THREE.MeshBasicMaterial({ color: '#8fb8ff', transparent: true, opacity: 0.13, depthWrite: false }); ghost.traverse(function (q) { if (q.isMesh) { q.material = gm; q.castShadow = false; } }); scene.add(ghost); // where the frame before left you
     // handles on the joints: gold beads drawn over the body
     var hm = new THREE.MeshBasicMaterial({ color: '#ffd98a', depthTest: false, transparent: true, opacity: 0.9 }), hot = new THREE.MeshBasicMaterial({ color: '#ff8a6a', depthTest: false, transparent: true, opacity: 0.95 });
     var bead = new THREE.SphereGeometry(0.026 * H, 10, 8), handles = [];
@@ -208,6 +209,7 @@
     ['r', 'l'].forEach(function (s, i) {
       handle(u.arms[i].sh, -0.05 * H, [s + 's', s + 'a'], 'shoulder'); handle(u.arms[i].el, 0, [s + 'e', null], 'elbow');
       handle(u.legs[i].thigh, -0.08 * H, [s + 'h', null], 'hip'); handle(u.legs[i].knee, 0, [s + 'k', null], 'knee');
+      var hb = handle(u.arms[i].el, -B.fa, [null, null], 'hand'), fb = handle(u.legs[i].knee, -B.legL / 2, [null, null], 'foot'); hb.scale.setScalar(1.5); fb.scale.setScalar(1.5); hb.userData.ik = { pt: s + 'Fist', js: [s + 's', s + 'a', s + 'e', 'sy', 'sx'] }; fb.userData.ik = { pt: s + 'Ball', js: [s + 'h', s + 'k', 'sx'] };
     });
     // the strike's path, the centre of mass over the ground, the feet's base of support
     var pathLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#ff9a7a' })); scene.add(pathLine);
@@ -225,7 +227,7 @@
       pathLine.geometry.dispose(); pathLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
     }
     function showPose(j) {
-      var F = E.fk(j, B); L.P.apply(u, j, F.hipY);
+      var F = E.fk(j, B); L.P.apply(u, j, F.hipY); ghost.visible = !play; if (!play) { var gj = before(); L.P.apply(ghost.userData, gj, E.fk(gj, B).hipY); }
       comDot.position.x = F.com[0]; comDot.position.z = F.com[2];
       var sp = E.support(F, B), ok = sp.margin >= 0;
       comDot.material.color.set(ok ? '#7dffb0' : '#ff8a6a'); baseLine.material.color.set(ok ? '#7dffb0' : '#ff8a6a');
@@ -246,11 +248,18 @@
     canvas.addEventListener('pointermove', function (e) {
       if (!drag) { var b = pick(e); canvas.style.cursor = b ? 'pointer' : 'grab'; return; }
       var dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+      if (drag.b && drag.b.userData.ik) return pull(drag.b.userData.ik, dx, dy);
       if (drag.b) { var ids = drag.b.userData.ids, side = ids[0].charAt(0) === 'l' ? 1 : -1;
         if (ids[0]) onDrag(ids[0], -dy * 0.6);
         if (ids[1]) onDrag(ids[1], ids[1] === 'sy' ? dx * 0.4 : dx * 0.6 * side * (Math.cos(yaw) >= 0 ? 1 : -1));
       } else { yaw -= dx * 0.01; pitch = Math.max(-0.3, Math.min(1.2, pitch + dy * 0.006)); place(); }
     });
+    /* pull a hand or a foot: the joints behind it find their own way, a little at a time */
+    function pull(ik, dx, dy) {
+      var j = clone(keyNow().j), k = 2 * dist * Math.tan(cam.fov * Math.PI / 360) / (canvas.clientHeight || 400), rt = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), upv = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), leg = ik.pt.slice(1) === 'Ball', at = function (q) { var F = E.fk(q, B), p = F[ik.pt]; return leg ? [p[0], p[1] - F.hipY, p[2]] : p; }, p0 = at(j), T = [p0[0] + rt.x * dx * k - upv.x * dy * k, p0[1] + rt.y * dx * k - upv.y * dy * k, p0[2] + rt.z * dx * k - upv.z * dy * k];
+      for (var n = 0; n < 7; n++) ik.js.forEach(function (id, i) { var J = E.JBY[id], p = at(j), v = j[id]; j[id] = v + 2; var q = at(j), g = [(q[0] - p[0]) / 2, (q[1] - p[1]) / 2, (q[2] - p[2]) / 2], gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2]; j[id] = v; if (gg < 1e-9) return; var st = ((T[0] - p[0]) * g[0] + (T[1] - p[1]) * g[1] + (T[2] - p[2]) * g[2]) / gg * (i > 2 ? 0.12 : 0.6); j[id] = Math.max(J.min, Math.min(J.max, v + Math.max(-14, Math.min(14, st)))); });
+      var out = {}; ik.js.forEach(function (id) { out[id] = j[id]; }); onDrag('all', out);
+    }
     var up = function () { drag = null; canvas.style.cursor = 'grab'; };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('wheel', function (e) { dist = Math.max(H * 0.9, Math.min(H * 4, dist * (e.deltaY > 0 ? 1.08 : 0.93))); place(); e.preventDefault(); }, { passive: false });

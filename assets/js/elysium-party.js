@@ -234,11 +234,12 @@
 
   /* the browser's side: drop what checkFight would refuse (too fast, no mana) so one stray roll cannot void a whole fight */
   function trimLog(c, list) {
-    var st = SYS().stats(c), gcd = SYS().RT.gcdMs(st.agi), mp = st.mp, last = null, out = [], owner = isOwner(c);
+    var st = SYS().stats(c), gate = SYS().RT.gate(st.agi, 0.86), mp = st.mp, last = null, out = [], owner = isOwner(c);
     list.forEach(function (x) {
       var s = descOf(c, x); if (!s) return;
       var hold = s.hold ? (s.mps || 0) * clamp(+x.hold || 0, 0, 120000) / 1000 : 0, cost = s.soul ? 0 : (s.mp || 0) + hold, m2 = mp;
-      if (last !== null) { if (x.t - last.t < (gcd + SYS().RT.castMs(last.s)) * 0.86 || x.t - last.t < (gcd + SYS().RT.castMs(s)) * 0.86) return; m2 = Math.min(st.mp, mp + (x.t - last.t) / 1000 * SYS().RT.mpRegen(st.mp)); }
+      if (!gate(x.t, s)) return;
+      if (last !== null) { m2 = Math.min(st.mp, mp + (x.t - last.t) / 1000 * SYS().RT.mpRegen(st.mp)); }
       if (!owner && m2 + 0.5 < cost * 0.95) return;
       mp = m2 - cost; last = { t: x.t, s: s }; out.push(x);
     });

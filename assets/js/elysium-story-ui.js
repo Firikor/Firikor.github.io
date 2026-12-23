@@ -12,11 +12,11 @@
     arms: { name: 'Something to Hold', diff: 'F', clear: 'Take a weapon and make three different movements with it', time: 'None', reward: 'Dodge · Block', fail: 'None', par: 90, task: function () { return armed() ? 'Strike ' + K('(R)', '(the first slot)') + ' standing still, stepping forward, stepping back, and twice in a row. Different movements: ' + Math.min(3, Object.keys(moves).length) + ' of 3' : seen.dunstan ? 'Take a weapon ' + K('(Y)', '(Arms)') : 'Speak to Dunstan at the woodpile'; }, to: function () { return armed() ? null : P.dunstan; }, label: 'Dunstan' },
     road: { name: 'It Has Been Following You', diff: 'E', clear: 'Defeat the Raptorling', time: 'None', reward: '8 manicules', fail: 'Death', par: 45, task: function () { return 'Take the path north. When the ground turns red, do not be there. ' + K('Q dodges, X guards.', 'Roll dodges, Guard blocks.'); }, to: function () { return { x: -240, z: 40 }; }, label: 'The path' },
     ent: { name: 'The One Leaf', diff: 'D', clear: 'Take a leaf from Old Hollowbark', time: 'Before sunset', reward: 'Sacred leaf', fail: 'The child dies', par: 150, task: function () { return seen.entdown ? 'Pick up the leaf' : 'Follow the path to the glade at the Sapling shrine and wake the old ent'; }, to: function () { return P.leafAt || { x: P.SLEEP.x + 3, z: P.SLEEP.z + 5 }; }, label: 'The ent’s glade' },
-    leaf: { task: 'Take the leaf back to Maren', to: function () { return P.maren; }, label: 'Maren' },
+    leaf: { of: 'The One Leaf', task: 'Take the leaf back to Maren', to: function () { return P.maren; }, label: 'Maren' },
     storm: { name: '????', diff: '??', clear: 'Find Wren', time: '— — : — —', reward: '????', fail: '????', par: 60, bad: 1, task: 'Follow the red ribbon. Keep moving: where the ground lights up, the sky comes down.', to: function () { return P.target(); }, label: 'Wren?' },
     wren: { name: 'WREN', diff: '—', clear: '', time: '', reward: '', fail: '', bad: 1, task: 'She does not know you', to: function () { return P.FIELD; }, label: 'Wren' },
     road2: { name: 'The Road Up', diff: 'F', clear: 'Reach the City of Monks', time: 'None', reward: 'An audience', fail: 'None', task: function () { return seen.pellroad ? 'Up the great stair, straight on through the City' : 'There is a cart on the road north. It is going your way.'; }, to: function () { return seen.pellroad ? { x: -358, z: 0 } : { x: P.CART.x + 2.2, z: P.CART.z + 0.8 }; }, label: 'The cart' },
-    king: { task: 'Climb the stair behind the well plaza and speak to Azarius', to: function () { return null; }, label: 'Azarius' }
+    king: { of: 'The Road Up', task: 'Climb the stair behind the well plaza and speak to Azarius', to: function () { return null; }, label: 'Azarius' }
   };
   var moves = {};
   function armed() { return !!window.ELY_ITEMS.equipped(me(), 'main'); }
@@ -50,7 +50,7 @@
   /* ───── the card that stays on screen ───── */
   function card() {
     var H = ui().H; if (!H.tut || !cur) return; var s = SC[cur]; H.tut.hidden = false; H.tut.innerHTML = ''; H.tut.classList.toggle('bad', !!s.bad); H.tut.classList.add('sysc');
-    H.tut.append(h('small', null, s.name ? 'Scenario ' + (s.bad ? '#' : N[cur]) : 'Scenario ' + N[cur] + ', continued'), h('b', null, s.name || SC.ent.name), h('p', null, val(s.task)), h('button', { class: 'linkish', onclick: skip }, 'skip to the City'));
+    H.tut.append(h('small', null, s.name ? 'Scenario ' + (s.bad ? '#' : N[cur]) : 'Scenario ' + N[cur] + ', continued'), h('b', null, s.name || s.of), h('p', null, val(s.task)), h('button', { class: 'linkish', onclick: skip }, 'skip to the City'));
     var to = s.to(), o = to ? { x: to.pos ? to.pos.x : to.x, z: to.pos ? to.pos.z : to.z, label: s.label } : cur === 'king' ? { place: 'pagoda', label: 'Azarius' } : null; W.setObjective(o);
   }
   async function skip() { if (!confirmSkip()) return; await ui().call('story', { go: 'skip' }, true); end(); W.place(-392, 0, -Math.PI / 2); X.world3d.tutorial.show(); }
@@ -59,7 +59,7 @@
 
   async function finish(id, note, quiet) { // the chapter is over: say so, and turn the page
     if (busy) return; busy = true; var r = rank(id), res = await ui().call('story', { done: id, rank: SC[id].par ? r.r : undefined }); busy = false; if (!res) return false;
-    if (!quiet) { var g = got(res.got); await sys({ tag: SC[id].name || SC.ent.name, title: 'Scenario cleared', rows: [SC[id].par ? ['Rank', r.r] : null, SC[id].par ? ['Time', mmss(r.t)] : null, ['Reward', g || null]], note: note, btn: 'Continue' }); }
+    if (!quiet) { var g = got(res.got); await sys({ tag: SC[id].name || SC[id].of, title: 'Scenario cleared', rows: [SC[id].par ? ['Rank', r.r] : null, SC[id].par ? ['Time', mmss(r.t)] : null, ['Reward', g || null]], note: note, btn: 'Continue' }); }
     return res;
   }
   async function enter(id, resumed) {
@@ -93,7 +93,7 @@
     await says([['', 'The window is the wrong colour.', 2400]]); enter('storm');
   }
   async function ride() {
-    seen.pellroad = 1; var c = document.getElementById('curtain'); c.querySelector('p').textContent = 'Pell talks the whole way. By the foot of the stair you know the names of all eleven.'; c.classList.remove('up'); await wait(4200); W.place(-352, 1.5, -Math.PI / 2); P.set('king'); await wait(700); c.classList.add('up'); await arrive();
+    seen.pellroad = 1; var c = document.getElementById('curtain'); c.querySelector('p').textContent = 'Pell talks the whole way. By the foot of the stair you know the names of all eleven.'; c.classList.remove('up'); await wait(4200); W.place(-384, 1.5, -Math.PI / 2); P.set('king'); await wait(700); c.classList.add('up'); await arrive();
   }
   async function arrive() { if (cur !== 'road2') return; seen.pellroad = 1; ui().banner('The City of Monks', 'one straight avenue, and a dragon at the end of it', ''); var r = await finish('road2', null, true); if (r) enter('king'); }
 

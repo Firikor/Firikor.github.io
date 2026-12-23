@@ -448,7 +448,7 @@
       h('button', { class: 'gold', onclick: async function () { try { me = await realm.create(me.id, me.alias, pk.value()); render(); } catch (x) { msg.textContent = x.message; } } }, 'Arrive'), msg);
   }
   /* ───────────── character hub ───────────── */
-  var STAT_INFO = { might: ['Might', 'physical power', 'str'], reflex: ['Reflex', 'speed, crits, dodging', 'agi'], vitality: ['Vitality', 'health (+8 each)', 'hp'], capacity: ['Capacity', 'mana (+4 each)', 'mp'], control: ['Control', 'spell power', 'int'] };
+  var STAT_INFO = { might: ['Might', 'physical power', 'str'], reflex: ['Speed', 'pace, quicker blows, how far you move between frames', 'agi'], dexterity: ['Dexterity', 'frames in your own moves', 'dex'], endurance: ['Endurance', 'stamina (+4 each)', 'sta'], vitality: ['Vitality', 'health (+8 each)', 'hp'], capacity: ['Capacity', 'mana (+4 each)', 'mp'], control: ['Control', 'spell power', 'int'] };
   function subnav(key, items) {
     var cur = sub[key] || items[0][0];
     return h('nav', { class: 'subnav' }, items.map(function (x) { return h('button', { class: cur === x[0] ? 'on' : '', onclick: function () { sub[key] = x[0]; show(tab); } }, x[1]); }));
@@ -486,7 +486,7 @@
     }
     var statRows = SYS.STATS.map(function (x) {
       var inf = STAT_INFO[x], v = k.alloc[x] || 0;
-      return h('div', { class: 'srow' }, h('div', null, h('b', null, inf[0]), h('small', null, window.ELY_BODY ? window.ELY_BODY.explain(me)[x] : inf[1])), h('span', { class: 'sval' }, fmt(st[inf[2]])),
+      return h('div', { class: 'srow' }, h('div', null, h('b', null, inf[0]), h('small', null, window.ELY_BODY ? window.ELY_BODY.explain(me)[x] : inf[1])), h('span', { class: 'sval' }, fmt(st[inf[2]])), v ? h('div', { class: 'flesh', title: 'What your body has reached, of what your soul can sustain' }, h('i', { style: { width: Math.min(100, SYS.flesh(me, x) / v * 100) + '%' } }), h('small', null, SYS.flesh(me, x) >= v ? 'body at your soul’s limit' : 'body ' + SYS.flesh(me, x).toFixed(1) + ' of ' + v)) : null,
         h('div', { class: 'pm' }, h('button', { class: 'mini', disabled: v <= 0, onclick: async function () { if (await act('alloc', { stat: x, d: -1 })) show('sheet'); } }, '−'),
           h('span', null, '+' + v), h('button', { class: 'mini', disabled: SYS.pointsFree(me) <= 0 || v >= SYS.statCeiling(me), onclick: async function () { if (await act('alloc', { stat: x, d: 1 })) show('sheet'); } }, '+')));
     });
@@ -494,7 +494,7 @@
     return h('div', { class: 'stack' }, head, stormCard(), gatePanel(), firstSteps(), bountyCard(),
       h('div', { class: 'cols' },
         h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Body'), chip(sp.free + ' SP free', sp.free > 0 ? 'ok' : '')),
-          h('p', { class: 'note' }, 'One SP into your body becomes 5 points to spread. Ceiling per stat at your level: ' + SYS.statCeiling(me) + '.'),
+          h('p', { class: 'note' }, 'One SP becomes 5 points. A point raises what your soul can sustain; your body feels a little of it at once and has to be trained to the rest by using it: sprint and roll for Speed, strike for Might, cast for Capacity and Control, take and block blows for Vitality, vary your movements for Dexterity, run long for Endurance. It comes quickly at first and slowly near the limit. At your level a stat can hold ' + SYS.statCeiling(me) + '.'),
           h('div', { class: 'row' }, h('button', { class: 'btn', disabled: sp.free < 1, onclick: async function () { if (await act('body')) show('sheet'); } }, 'Put 1 SP into body'),
             chip(SYS.pointsFree(me) + ' points to place', SYS.pointsFree(me) > 0 ? 'ok' : '')),
           h('div', { class: 'srows' }, statRows)),

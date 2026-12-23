@@ -25,6 +25,7 @@
     var k = c.kit = c.kit || {};
     k.look = k.look || null;
     k.alloc = k.alloc || { might: 0, reflex: 0, vitality: 0, capacity: 0, control: 0 };
+    if (!k.flesh) k.flesh = Object.assign({}, k.alloc); // v22: alloc is what the soul can sustain; flesh is how much of it the body has been trained to. Whoever was here before keeps what they had
     k.bodySP = k.bodySP || 0;
     k.nodes = k.nodes || {};           // treeId -> number of nodes owned (in order)
     k.sk = k.sk || {};                 // skillId -> { lv, xp }
@@ -140,7 +141,19 @@
     var spent = k.bodySP + Object.keys(k.nodes).reduce(function (s, t) { var n = k.nodes[t]; for (var i = 0; i < n; i++) s += D.nodeRules[i].sp; return s; }, 0) + (k.forged || []).reduce(function (s, f) { return s + (+f.sp || 0); }, 0) + (root.ELY_ARTS ? root.ELY_ARTS.spent(k) : 0); // skills you made hold the points they cost; unmake one and they come back
     return { total: total, spent: spent, free: total - spent };
   }
-  var STATS = ['might', 'reflex', 'vitality', 'capacity', 'control'];
+  var STATS = ['might', 'reflex', 'vitality', 'capacity', 'control', 'dexterity', 'endurance'], STAT_NAME = { might: 'Might', reflex: 'Speed', vitality: 'Vitality', capacity: 'Capacity', control: 'Control', dexterity: 'Dexterity', endurance: 'Endurance' };
+  var FELT = 0.4; // a point put in is felt at once, a little; the rest of it is earned by using the body
+  function flesh(c, stat) { var k = kit(c); return Math.min(k.flesh[stat] || 0, k.alloc[stat] || 0); }
+  /* training: effort (seconds of honest work) closes the gap between the body and the soul's limit, slower the closer it gets */
+  function trainBody(c, stat, effort) {
+    var k = kit(c), cap = k.alloc[stat] || 0, b = flesh(c, stat); if (!(effort > 0) || b >= cap || isOwner(c)) return 0;
+    var r = 0.02 + 0.002 * cap, n = Math.min(60, Math.ceil(effort)), d = effort / n; for (var i = 0; i < n; i++) b += r * d * (0.08 + 0.92 * (cap - b) / cap); b = Math.min(cap, Math.round(b * 1000) / 1000); if (cap - b < 0.02) b = cap; var was = flesh(c, stat); k.flesh[stat] = b; return b - was;
+  }
+  var XA = root.ELY_ACT_EXT = root.ELY_ACT_EXT || {}, XC = root.ELY_ACT_COOL = root.ELY_ACT_COOL || {}; XC.exert = 8;
+  XA.exert = function (c, k, a, ctx, tl) { // what your body has been doing since it last said so
+    var room = Math.max(0, Math.min(180, (tl.now - (k.exertAt || tl.now - 30e3)) / 1000)) * 1.5, up = {}; k.exertAt = tl.now;
+    STATS.forEach(function (s) { var was = Math.floor(flesh(c, s)), d = trainBody(c, s, Math.min(room, Math.max(0, +((a.e || {})[s]) || 0))); if (d > 0 && Math.floor(flesh(c, s)) > was) up[s] = [Math.floor(flesh(c, s)), k.alloc[s]]; }); return { up: up };
+  };
   function statCeiling(c) { return 3 * c.level + 5; }
   function pointsFree(c) { var k = kit(c); return k.bodySP * 5 - STATS.reduce(function (s, x) { return s + (k.alloc[x] || 0); }, 0); }
   function spendBody(c) { if (sp(c).free < 1) return false; kit(c).bodySP++; return true; }
@@ -148,7 +161,7 @@
     var k = kit(c), cur = k.alloc[stat] || 0;
     if (d > 0 && (pointsFree(c) < d || cur + d > statCeiling(c))) return false;
     if (d < 0 && cur + d < 0) return false;
-    k.alloc[stat] = cur + d; return true;
+    var fl = flesh(c, stat); k.alloc[stat] = cur + d; k.flesh[stat] = d > 0 ? Math.min(cur + d, Math.round((fl + FELT * d) * 1000) / 1000) : Math.min(fl, cur + d); return true;
   }
   function nodeState(c, treeId, i) {
     var k = kit(c), t = D.trees[treeId], have = k.nodes[treeId] || 0, rule = D.nodeRules[i];
@@ -202,11 +215,11 @@
   function slots(c) { var k = kit(c); return Math.max(8, 1 + Object.keys(k.nodes).filter(function (t) { return k.nodes[t] >= 4; }).length); return 1 + Object.keys(k.nodes).filter(function (t) { return k.nodes[t] >= 4; }).length; }
 
   /* ───── stats ───── */
-  var OWNER_STATS = { hp: 99999, mp: 99999, str: 9999, int: 9999, agi: 9999 };
+  var OWNER_STATS = { hp: 99999, mp: 99999, str: 9999, int: 9999, agi: 9999, dex: 9999, sta: 1000 };
   function stats(c, raw) {
     if (isOwner(c)) return Object.assign({}, OWNER_STATS);
-    var k = kit(c), a = k.alloc, s = c.stats || { hp: 100, mp: 40, str: 13, int: 13, agi: 13 }, L = c.level - 1, p = raw ? {} : passives(c);
-    var d = { hp: s.hp + 14 * L + 8 * (a.vitality || 0), mp: s.mp + 5 * L + 4 * (a.capacity || 0), str: s.str + 2 * L + (a.might || 0), int: s.int + 2 * L + (a.control || 0), agi: s.agi + Math.floor(1.5 * L) + (a.reflex || 0) };
+    var k = kit(c), a = {}; STATS.forEach(function (q) { a[q] = Math.floor(flesh(c, q) + 1e-6); }); var s = c.stats || { hp: 100, mp: 40, str: 13, int: 13, agi: 13 }, L = c.level - 1, p = raw ? {} : passives(c);
+    var d = { hp: s.hp + 14 * L + 8 * (a.vitality || 0), mp: s.mp + 5 * L + 4 * (a.capacity || 0), str: s.str + 2 * L + (a.might || 0), int: s.int + 2 * L + (a.control || 0), agi: s.agi + Math.floor(1.5 * L) + (a.reflex || 0), dex: 13 + L + (a.dexterity || 0), sta: 100 + 2 * L + 4 * (a.endurance || 0) };
     if (!raw) {
       d.hp = Math.round(d.hp * (1 + (p.hp || 0))); d.mp = Math.round(d.mp * (1 + (p.mp || 0)));
       d.agi = Math.round(d.agi * (1 + (p.reflex || 0) + titleBuff(c, 'reflex')));
@@ -408,6 +421,19 @@
   var RT = { castMs: function (s) { return s && s.castMs > 0 ? s.castMs : s && s.charge ? 1200 : 300; }, gcdMs: function (agi) { return Math.max(380, 14000 / Math.max(1, agi)); }, // v10: blows follow each other faster
    
     mpRegen: function (maxMp) { return maxMp * 0.015; }, hpRegen: function (maxHp) { return maxHp * 0.02; }, foeGcdMs: function (agi) { return Math.max(700, 26000 / Math.max(1, agi)); } };
+  /* v22: the body and the soul each rest by themselves. A blow keeps you from the next blow, a cast from the next cast, and neither from the other.
+     Let one follow the other at once and it carries: a blow straight after a cast lands with the cast still in the hand; a cast straight off a blow comes quicker. */
+  var CARRY = 1.3, CARRY_MS = 1100, OFF_BLOW = 0.65, OFF_MS = 900;
+  RT.lane = function (s) { return !s ? 'soul' : s.tech === 'dodge' || s.id === 't:dodge' ? 'feet' : s.weapon || s.move || (s.kind === 'strike' && !s.recipe) ? 'body' : s.hold ? 'guard' : 'soul'; };
+  RT.rest = function (lane, agi, gk) { var g = RT.gcdMs(agi); return lane === 'body' ? g * 0.42 * (gk || 1) : lane === 'soul' ? g * 0.6 : 0; };
+  RT.CARRY = CARRY; RT.CARRY_MS = CARRY_MS; RT.OFF_BLOW = OFF_BLOW; RT.OFF_MS = OFF_MS;
+  /* a fight's record, blow by blow: null if it is faster than a body can be, else what followed from what. t is when it landed */
+  RT.gate = function (agi, slack) {
+    var L = {}, last = null; return function (t, s) {
+      var l = RT.lane(s), cm = l === 'feet' || l === 'guard' ? 0 : RT.castMs(s), r = { carry: false, off: false }, b = L.body, u = L.soul;
+      if (l === 'soul' && b && t - cm - b.t < OFF_MS + 250) { r.off = true; cm *= OFF_BLOW; } if (last !== null && t - last < cm * slack) return null; if (L[l] && l !== 'feet' && l !== 'guard' && t - L[l].t < (RT.rest(l, agi, L[l].gk) + cm) * slack) return null;
+      if (l === 'body' && u && !u.used && t - cm - u.t < CARRY_MS + 250) { r.carry = true; u.used = 1; } L[l] = { t: t, gk: s.gk || 1 }; last = t; return r; };
+  };
   function expectedHit(Asrc, s, Bsrc, o) {
     o = o || {};
     var A = Asrc.st && Asrc.max ? Asrc : fighter(Asrc), B = Bsrc.st && Bsrc.max ? Bsrc : fighter(Bsrc), T = D.terrain[o.terrain || 'city'] || {};
@@ -595,5 +621,5 @@
     kit: kit, schoolsOf: schoolsOf, nextGate: nextGate, addXp: addXp, gate: gate, passGate: passGate, titles: titles, sp: sp, STATS: STATS,
     statCeiling: statCeiling, pointsFree: pointsFree, spendBody: spendBody, alloc: alloc, nodeState: nodeState, buyNode: buyNode,
     honeUsed: honeUsed, skills: skills, skNeed: skNeed, skillXp: skillXp, skLv: skLv, passives: passives, slots: slots, stats: stats, monster: monster, fighter: fighter, fight: fight,
-    judge: judge, validate: validate, TUNE: TUNE, bounties: bounties, bountyTick: bountyTick, claimBounty: claimBounty, explore: explore, stormBeast: stormBeast, stormSurvived: stormSurvived, spellFrom: spellFrom, EFFECTS: EFFECTS, train: train, afterHunt: afterHunt, maxComplexity: maxComplexity, tally: tally, lift: lift, titleBuff: titleBuff, dayKey: dayKey, RT: RT, expectedHit: expectedHit, petOf: petOf };
+    flesh: flesh, trainBody: trainBody, STAT_NAME: STAT_NAME, judge: judge, validate: validate, TUNE: TUNE, bounties: bounties, bountyTick: bountyTick, claimBounty: claimBounty, explore: explore, stormBeast: stormBeast, stormSurvived: stormSurvived, spellFrom: spellFrom, EFFECTS: EFFECTS, train: train, afterHunt: afterHunt, maxComplexity: maxComplexity, tally: tally, lift: lift, titleBuff: titleBuff, dayKey: dayKey, RT: RT, expectedHit: expectedHit, petOf: petOf };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -46,8 +46,9 @@
   var BODY = { Human: { mass: 70, height: 1.76 }, Giant: { mass: 320, height: 2.9 }, 'Elf-kin': { mass: 62, height: 1.92 }, 'Mer-folk': { mass: 82, height: 1.82 }, God: { mass: 90, height: 2.2 } };
 
   /* ───── rules (docs/elysium-v6-moves.md) ───── */
-  var UNLOCK = { punch: 10, guard: 5 };        // Punch 10, and Block or Dodge 5
-  var MAX_MOVES = 6, MIN_MS = 40, MAX_MS = 1500, RET_MIN = 120;
+  var UNLOCK = { punch: 3, guard: 1 };         // v22: Punch 3, and Block or Dodge at all
+  function framesOf(c) { if (isOwner(c)) return 12; var S = SYS(), d = S ? S.stats(c).dex || 13 : 13; return clamp(4 + Math.floor((d - 13) / 4), 4, 12); } // dexterity: how many separate things you can tell your body to do in one movement
+  var MAX_MOVES = 8, MIN_MS = 40, MAX_MS = 1500, RET_MIN = 120;
   var STAMINA_J = 83;                          // one point of breath ≈ 83 J of the body's fuel (a sprint burns 18 a second, ~1.5 kW)
   var EFF = 0.25;                              // muscle efficiency
   var PEAK_HIT = 2, PEAK = 1.5;                // peak / mean speed: the strike accelerates into contact (t²); other phases ease in and out
@@ -187,14 +188,14 @@
 
   /* ───── a stored move: clean what came from the browser ───── */
   var NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 '’\-]{0,23}$/;
-  function cleanMove(raw, fail) {
+  function cleanMove(raw, fail, most) {
     fail = fail || function (m) { throw new Error(m); };
     if (!raw || typeof raw !== 'object') fail('Pose a move first.');
     var name = String(raw.name || '').trim().replace(/\s+/g, ' ');
     if (!NAME_RE.test(name)) fail('Name the move (letters and numbers, up to 24).');
     var part = String(raw.part || ''); if (!PARTS[part]) fail('Choose what strikes: fist, elbow, knee, foot or shoulder.');
     var side = raw.side === 'l' ? 'l' : 'r';
-    if (!Array.isArray(raw.keys) || raw.keys.length < 2 || raw.keys.length > 4) fail('A move has 2 to 4 keyframes.');
+    if (!Array.isArray(raw.keys) || raw.keys.length < 2 || raw.keys.length > (most || 12)) fail('Your Dexterity gives you 2 to ' + (most || 12) + ' frames.');
     var clamped = [];
     var keys = raw.keys.map(function (k, i) {
       if (!k || typeof k !== 'object' || !k.j || typeof k.j !== 'object') fail('Keyframe ' + (i + 1) + ' has no pose.');
@@ -213,11 +214,16 @@
   /* ───── the analysis: every number of a move, for this body at this mastery ───── */
   function limits(c, lv) {
     var S = SYS(), st = S ? S.stats(c) : { str: 13, agi: 13 };
-    // Might and Reflex speed the joints a little; mastery up to 55 % (a novice's 1440°/s elbow becomes a master's 2230°/s);
+    // Speed, and a little Might, turn the joints faster: that is how far a frame can be from the one before it; mastery up to 55 % (a novice's 1440°/s elbow becomes a master's 2230°/s);
     // bigger bodies turn their longer limbs more slowly (dynamic similarity: ω ∝ 1/√height)
-    var B = bodyOf(c), f = clamp(Math.pow(Math.max(1, st.str) / 13, 0.25) * Math.pow(Math.max(1, st.agi) / 13, 0.25) * (1 + 0.55 * Math.min(1, (lv - 1) / 50)) * Math.sqrt(1.76 / B.H), 0.5, 3);
+    var B = bodyOf(c), f = clamp(Math.pow(Math.max(1, st.str) / 13, 0.1) * Math.pow(Math.max(1, st.agi) / 13, 0.4) * (1 + 0.55 * Math.min(1, (lv - 1) / 50)) * Math.sqrt(1.76 / B.H), 0.5, 3);
     var o = {}; JOINTS.forEach(function (J) { o[J.id] = J.w * f; }); o.f = f; return o;
   }
+  /* how far each joint can be from the frame before it, in the time given: what speed is */
+  function reach(c, mv, i, lv) { var W = limits(c, lv), from = i ? mv.keys[i - 1].j : STANCES.guard.j, pk = i === mv.hit ? PEAK_HIT : PEAK, o = {}; JOINTS.forEach(function (J) { var d = W[J.id] * mv.keys[i].ms / 1000 / pk; o[J.id] = [Math.max(J.min, Math.ceil(from[J.id] - d)), Math.min(J.max, Math.floor(from[J.id] + d))]; }); return o; }
+  function fit(c, mv, from, lv) { for (var i = from || 0; i < mv.keys.length; i++) { var R = reach(c, mv, i, lv), j = mv.keys[i].j; for (var id in R) j[id] = clamp(j[id], R[id][0], R[id][1]); } return mv; }
+  /* the least time a frame needs to be reached as it is */
+  function ease(c, mv, lv) { var W = limits(c, lv); mv.keys.forEach(function (k, i) { var a = i ? mv.keys[i - 1].j : STANCES.guard.j, pk = i === mv.hit ? PEAK_HIT : PEAK, need = 0; JOINTS.forEach(function (J) { need = Math.max(need, pk * Math.abs(k.j[J.id] - a[J.id]) / W[J.id] * 1000); }); k.ms = clamp(Math.max(k.ms, Math.ceil(need / 10) * 10 + 10), MIN_MS, MAX_MS); }); return mv; }
   function interp(a, b, t) { var o = {}; for (var k in a) o[k] = a[k] + (b[k] - a[k]) * t; return o; }
   var N = 12;
   function analyse(c, raw, lvIn) {
@@ -319,7 +325,7 @@
     return { ok: false, why: 'Designing your own moves needs Punch ' + UNLOCK.punch + ' (yours is ' + p + ') and Block or Dodge ' + UNLOCK.guard + ' (yours: ' + Math.max(b, d) + ').',
       need: { punch: [UNLOCK.punch, p], guard: [UNLOCK.guard, Math.max(b, d)] } };
   }
-  function cap(c) { if (isOwner(c)) return 12; return clamp(1 + Math.floor((techLv(c, 'punch') - UNLOCK.punch) / 10), 0, MAX_MOVES); } // one at Punch 10, another every 10 levels, at most 6
+  function cap(c) { if (isOwner(c)) return 12; return clamp(2 + Math.floor((techLv(c, 'punch') - UNLOCK.punch) / 5), 0, MAX_MOVES); } // two to begin with, another every 5 levels of Punch
   function list(c) { return (c && c.kit && c.kit.moves) || []; }
   function find(c, id) { var n = +String(id).replace(/^m:/, ''); return list(c).filter(function (x) { return x.n === n; })[0] || null; }
   function lvOf(c, id) { var x = find(c, id); return x ? x.lv || 1 : 1; }
@@ -356,11 +362,11 @@
   /* ───── the actions (server-authoritative: everything is recomputed from the stored keyframes) ───── */
   function saveAct(c, k, a, ctx, tl) {
     var u = unlocked(c); if (!u.ok) tl.fail(u.why);
-    var mv0 = cleanMove(a.move, tl.fail);
+    var mv0 = cleanMove(a.move, tl.fail, framesOf(c));
     k.moves = k.moves || [];
     var n = a.n != null ? a.n | 0 : null, old = n != null ? k.moves.filter(function (x) { return x.n === n; })[0] : null;
     if (n != null && !old) tl.fail('No such move to change.');
-    if (!old && k.moves.length >= cap(c)) tl.fail('You can keep ' + cap(c) + ' move' + (cap(c) === 1 ? '' : 's') + ' at Punch ' + techLv(c, 'punch') + ' (one more every 10 levels of Punch). Forget one first.');
+    if (!old && k.moves.length >= cap(c)) tl.fail('You can keep ' + cap(c) + ' move' + (cap(c) === 1 ? '' : 's') + ' at Punch ' + techLv(c, 'punch') + ' (one more every 5 levels of Punch). Forget one first.');
     if (k.moves.some(function (x) { return x !== old && x.name.toLowerCase() === mv0.name.toLowerCase(); })) tl.fail('You already have a move called ' + mv0.name + '.');
     var an = analyse(c, mv0, old ? old.lv || 1 : 1);
     if (an.problems.length) tl.fail(an.problems.join(' '));
@@ -379,7 +385,7 @@
   EXT['move-save'] = saveAct; COOL['move-save'] = 2;
   EXT['move-delete'] = deleteAct; COOL['move-delete'] = 1;
 
-  root.ELY_MOVES = { JOINTS: JOINTS, JBY: JBY, PARTS: PARTS, KEYNAMES: KEYNAMES, STANCES: STANCES, PRESETS: PRESETS, GUARD: GUARD, UNLOCK: UNLOCK, MAX_MOVES: MAX_MOVES, MIN_MS: MIN_MS, MAX_MS: MAX_MS,
+  root.ELY_MOVES = { framesOf: framesOf, reach: reach, fit: fit, ease: ease, JOINTS: JOINTS, JBY: JBY, PARTS: PARTS, KEYNAMES: KEYNAMES, STANCES: STANCES, PRESETS: PRESETS, GUARD: GUARD, UNLOCK: UNLOCK, MAX_MOVES: MAX_MOVES, MIN_MS: MIN_MS, MAX_MS: MAX_MS,
     STAMINA_J: STAMINA_J, BAL: BAL, bodyOf: bodyOf, fk: fk, pointOf: pointOf, support: support, cleanMove: cleanMove, analyse: analyse, limits: limits, poseAt: poseAt,
     unlocked: unlocked, cap: cap, list: list, find: find, lvOf: lvOf, gain: gain, worth: worth, xpNeed: xpNeed, skill: skill, skills: skills, withMoves: withMoves };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -149,7 +149,7 @@
     // v16: spells woven by hand in the fight: each description is checked again here, against your soul as it is
     Object.keys(woven || {}).slice(0, 16).forEach(function (id) { if (!/^r:[a-z0-9]{1,12}$/.test(id) || !woven[id] || typeof woven[id] !== 'object') return; var ck = PHYS.check(c, woven[id], ''); if (ck.ok) byId[id] = Object.assign({ id: id, woven: 1, lv: 1 }, PHYS.toSpell('Woven', '', ck)); });
     var st = SYS.stats(c), owner = isOwner(c), foe = e.foe, foeHp = foe.st ? foe.st.hp : SYS.stats(foe).hp;
-    var gkLast = 1, gcd = SYS.RT.gcdMs(st.agi), mp = st.mp, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city', blows = {}, BD = root.ELY_BODY, aimed = 0, slack = 0;
+    var gate = SYS.RT.gate(st.agi, 0.82), mp = st.mp, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city', blows = {}, BD = root.ELY_BODY, aimed = 0, slack = 0;
     var ART = root.ELY_ARTS, seq = { n: 0 }, arts = {};
     casts.forEach(function (x) {
       if (!x || typeof x !== 'object') fail('A cast in that fight is not one of your skills.');
@@ -164,15 +164,15 @@
       if (!s) fail('A cast in that fight is not one of your skills.');
       if (ART && (s.weapon || tid === 'punch')) { var ast = s.weapon ? ART.styleOf(s.form) : 'fist', as = ART.judge(c, s, ast, x, seq, +x.t || 0); if (!as) fail('Your ' + (s.name || 'weapon').toLowerCase() + ' had not come back to your hand.'); s = as; arts[ast] = (arts[ast] || 0) + 1; }
       var t = +x.t; if (!(t >= 0) || t > dur + 1000) fail('That fight’s timings do not add up.');
+      var fl = gate(t, s); if (!fl) fail('You cannot move that fast.');
       if (last !== null) {
-        if (t - last < (gcd * gkLast + SYS.RT.castMs(s)) * 0.82) fail('You cannot cast that fast.');
         mp = Math.min(st.mp, mp + (t - last) / 1000 * SYS.RT.mpRegen(st.mp));
       }
       var cost = s.soul ? 0 : (s.mp || 0) + holdMp;
       if (!owner && mp + 0.5 < cost * 0.95) fail('You did not have the mana for that.');
       mp -= cost;
-      gkLast = s.gk || 1; last = t; used[s.id] = (used[s.id] || 0) + 1; if (s.school) schoolUse[s.school] = (schoolUse[s.school] || 0) + 1;
-      if (!s.self && !s.heal && s.kind !== 'sense' && !(s.recipe && s.recipe.on)) { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }) * root.ELY_RUSH(s, clamp(+x.u || 0, 0, 12), 70);
+      last = t; used[s.id] = (used[s.id] || 0) + 1; if (s.school) schoolUse[s.school] = (schoolUse[s.school] || 0) + 1;
+      if (!s.self && !s.heal && s.kind !== 'sense' && !(s.recipe && s.recipe.on)) { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }) * root.ELY_RUSH(s, clamp(+x.u || 0, 0, 12), 70) * (fl.carry ? SYS.RT.CARRY : 1);
         if (BD) { var aimId = x.a != null ? String(x.a) : null, am = BD.aim(c, foe, aimId, s); if (am.part) aimed++; slack = Math.max(slack, h * (am.mult - am.miss) * 0.5); h *= am.chance * am.mult + (1 - am.chance) * am.miss; } // v11: weak points, on average
         if (s.recipe) h *= clamp(x.g == null ? 0.85 : +x.g || 0.7, 0.6, 1.25); // how cleanly the cast was let go
         dmg += h; best = Math.max(best, h); if ((s.fx || []).some(function (f) { return f === 'burn' || f === 'poison'; })) dmg += foeHp * 0.1; }
@@ -421,7 +421,7 @@
         } else if (kind === 'spar') { var mk = D.monks[a.monk | 0]; if (!mk) fail('No such monk.'); foe = monkAt(mk, c); ez = 'city'; }
         else if (kind === 'story') { foe = root.ELY_STORY.foe(c, k, String(a.who || ''), fail); ez = 'edge'; }
         else if (kind === 'duel') { var fr = ctx.foe; if (!fr || String(fr.id) === String(c.id)) fail('No one to duel.'); if (Math.abs((fr.level || 1) - (c.level || 1)) >= DRAGON_GAP) { res = { dragon: { foe: fr.id, weaker: (fr.level || 1) < (c.level || 1) ? fr.id : c.id } }; break; } // the king does not allow it
-          foe = { id: fr.id, alias: fr.alias, level: fr.level, species: fr.species, affinity: fr.affinity, school2: fr.school2, stats: fr.stats, skills: fr.skills, masteries: fr.masteries, kit: { look: fr.kit.look, habits: fr.kit.habits, nodes: fr.kit.nodes, sk: fr.kit.sk, alloc: fr.kit.alloc, bodySP: fr.kit.bodySP, forged: fr.kit.forged, titles: fr.kit.titles, spirit: fr.kit.spirit, tamed: [], prof: {}, tech: fr.kit.tech, items: fr.kit.items, eq: fr.kit.eq } }; ez = 'city'; }
+          foe = { id: fr.id, alias: fr.alias, level: fr.level, species: fr.species, affinity: fr.affinity, school2: fr.school2, stats: fr.stats, skills: fr.skills, masteries: fr.masteries, kit: { look: fr.kit.look, habits: fr.kit.habits, nodes: fr.kit.nodes, sk: fr.kit.sk, alloc: fr.kit.alloc, flesh: fr.kit.flesh, bodySP: fr.kit.bodySP, forged: fr.kit.forged, titles: fr.kit.titles, spirit: fr.kit.spirit, tamed: [], prof: {}, tech: fr.kit.tech, items: fr.kit.items, eq: fr.kit.eq } }; ez = 'city'; }
         else if (kind === 'storm') { if (owner) fail('Storms bend around you.'); if (k.stormSeen != null && k.stormSeen >= world.count) fail('No storm is raging.'); foe = SYS.stormBeast(c, world.count); ez = 'city'; }
         else fail('Engage what?');
         k.enc = { id: now.toString(36) + Math.floor(rnd() * 1e6).toString(36), kind: kind, at: now, foe: foe, zone: ez }; if (kind === 'duel' && a.live) k.enc.live = 1;
@@ -591,7 +591,7 @@
     c.id = id;
     return guard(c);
   }
-  var ACTIONS_WITH_ROSTER = { hunt: 1, spar: 1, duel: 1, storm: 1, lift: 1, titles: 1, resolve: 1, forge: 1 };
+  var ACTIONS_WITH_ROSTER = { hunt: 1, spar: 1, duel: 1, storm: 1, lift: 1, titles: 1, resolve: 1, forge: 1, story: 1 };
 
   root.ELY_ACT = { veylReady: veylReady, run: run, create: create, monkAt: monkAt, habitSlots: habitSlots, guard: guard, newCharacter: newCharacter, schoolSkills: schoolSkills, validPick: validPick, checkFight: checkFight, teacherOf: teacherOf, hash: hash, cleanLook: cleanLook,
     OWNER_STATS: OWNER_STATS, OWNER_SKILLS: OWNER_SKILLS, COOL: COOL, ALIAS_RE: ALIAS_RE, ACTIONS_WITH_ROSTER: ACTIONS_WITH_ROSTER };

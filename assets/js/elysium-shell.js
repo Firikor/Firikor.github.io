@@ -106,7 +106,7 @@
       var col = (D.schools[s.school] || {}).c || '#ffd98a';
       var el = h('button', { class: 'h-slot', style: { '--c': col }, title: s.name, onclick: function () { W && W.cast(i); } },
         h('span', { class: 'h-key' }, String(i + 1) + (s.weapon ? ' · R' : '')), h('b', null, s.name), h('small', null, s.weapon ? (s.worn ? 'blunted' : fmtJ(s.joules)) : s.soul ? Math.round(s.soul * 100) + '% life' : (s.mp || 0) + ' mp'), h('i', { class: 'h-cd' }));
-      if (s.weapon) el.classList.add('arms');
+      if (s.weapon) el.classList.add('arms'); el._lane = SYS.RT.lane(s);
       var hb = habitOf(s.id); if (hb) el.append(h('em', { class: 'h-habit', title: 'Habit: used by itself when ' + habitLabel(hb) }, '⟳ ' + habitLabel(hb, true)));
       el.addEventListener('contextmenu', function (e) { e.preventDefault(); habitMenu(s, el); });
       var lp = 0; el.addEventListener('touchstart', function () { lp = setTimeout(function () { habitMenu(s, el); }, 550); }, { passive: true }); el.addEventListener('touchend', function () { clearTimeout(lp); });
@@ -119,7 +119,7 @@
     if (!hud || hud.hidden) return;
     H.hp.style.width = Math.max(0, s.hp / s.maxHp * 100) + '%'; H.hpn.textContent = Math.max(0, Math.round(s.hp)) + ' / ' + Math.round(s.maxHp);
     H.mp.style.width = Math.max(0, s.mp / s.maxMp * 100) + '%'; H.mpn.textContent = Math.round(s.mp) + ' / ' + Math.round(s.maxMp);
-    H.sta.style.width = s.stamina + '%';
+    H.sta.style.width = Math.min(100, s.stamina / (s.maxSta || 100) * 100) + '%'; H.sta.parentNode.style.width = Math.min(140, 100 * Math.sqrt((s.maxSta || 100) / 100)) + '%';
     // compass with the landmarks you can steer by
     var hd = s.heading, marks = [['N', 0], ['E', 90], ['S', 180], ['W', 270]];
     var bear = function (x, z) { return ((Math.atan2(x - s.x, -(z - s.z)) * 180 / Math.PI) + 360) % 360; };
@@ -150,7 +150,7 @@
     } else H.target.hidden = true;
     if (s.casting) { H.cast.hidden = false; H.cast.firstChild.style.width = Math.min(100, s.casting.p * 100) + '%'; H.cast.lastChild.textContent = s.casting.win && s.casting.p > 1 - s.casting.win ? 'NOW' : s.casting.name; H.cast.classList.toggle('weave', s.casting.win > 0); H.cast.classList.toggle('now', s.casting.win > 0 && s.casting.p > 1 - s.casting.win); H.cast.style.setProperty('--win', Math.min(60, (s.casting.win || 0) * 100) + '%'); if (s.casting.win > 0 && !last.hum && X.SFX && X.SFX.gather) X.SFX.gather(1.6); last.hum = s.casting.win > 0; } else { H.cast.hidden = true; last.hum = false; }
     var wk = (s.wounds || []).join(); if (wk !== last.wk) { last.wk = wk; if (!H.wounds) { H.wounds = h('div', { class: 'h-wounds' }); hud.append(H.wounds); } H.wounds.innerHTML = (s.wounds || []).map(function (w) { return '<span>' + { legs: 'leg hurt: limping', arms: 'arm hurt: slow blows', ribs: 'ribs hurt: short of breath', head: 'head hurt: focus swims', eyes: 'eyes hurt: nearly blind', ears: 'ears ringing: deaf' }[w] + '</span>'; }).join(''); }
-    if (H.slots) H.slots.forEach(function (el) { el.style.setProperty('--cd', s.gcd > 0 ? Math.min(1, s.gcd / 1500) : 0); });
+    if (H.slots) H.slots.forEach(function (el) { var w = (s.lanes || {})[el._lane] || 0; el.style.setProperty('--cd', w > 0 ? Math.min(1, w / 900) : 0); });
     hud.classList.toggle('combat', !!s.combat); hud.classList.toggle('dead', !!s.dead);
     if (s.hp / s.maxHp < 0.3) hud.classList.add('low'); else hud.classList.remove('low');
     fog.reveal(s.x, s.z);
@@ -263,6 +263,7 @@
     pvp: function (m) { if (room && room.pvp) room.pvp(m); }, attacked: function () { closeDialog(); if (panel && !panel.hidden) closePanel(); },
     dragon: function (o) { dragonAt = Date.now(); if (window.ELY_STORYUI) window.ELY_STORYUI.dragon(o); },
     art: function (a) { artShown(a); if (window.ELY_STORYUI) window.ELY_STORYUI.art(a); },
+    exert: async function (e) { var f = SYS.kit(me()), need = SYS.STATS.some(function (s) { return e[s] > 0 && (f.alloc[s] || 0) > SYS.flesh(me(), s); }); if (!need || isOwner()) return; var r = await call('exert', { e: e }, true); if (r && r.up) Object.keys(r.up).forEach(function (s) { toast(SYS.STAT_NAME[s] + ': your body reaches ' + r.up[s][0] + ' of ' + r.up[s][1]); }); },
     drill: async function (d) { var r = await call('drill', d, true); if (r && r.ups) toast(window.ELY_ARTS.STYLES[d.style].name + ' · level ' + r.lv); },
     'practice-start': function () { startPractice(); },
     practice: function (p) { if (!practiceOn) return; H.prompt.hidden = false; H.prompt.innerHTML = 'Practice · ' + p.hits + ' hits of ' + p.shots + ' casts' + (p.shots >= 5 ? '' : ' · cast at the dummy'); if (p.shots >= 5) finishPractice(); },
