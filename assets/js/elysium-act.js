@@ -178,7 +178,7 @@
         if (s.recipe) h *= clamp(x.g == null ? 0.85 : +x.g || 0.7, 0.6, 1.25); // how cleanly the cast was let go
         dmg += h; best = Math.max(best, h); if ((s.fx || []).some(function (f) { return f === 'burn' || f === 'poison'; })) dmg += foeHp * 0.1; }
     });
-    if (laid.dot) dmg += foeHp * 0.1;
+    if (laid.dot) dmg += foeHp * 0.1; if (e.help) dmg += foeHp * e.help; // a beast you once let live
     var k = SYS.kit(c);
     if (pet && k.tamed.length && k.petOn) { var pp = SYS.petOf(c, k.tamed[Math.min(k.pet || 0, k.tamed.length - 1)]); if (pp) dmg += Math.floor(dur / 2000) * SYS.expectedHit(c, { p: pp.p, phys: 1, school: pp.school, fx: [] }, foe, { terrain: terrain }); }
     // v14: what the world did to them: the same casts run through the same matter (elysium-matter.js)
@@ -294,7 +294,7 @@
   function run(me, action, a, ctx) {
     a = a || {}; ctx = ctx || {};
     var now = ctx.now || Date.now(), rnd = ctx.rnd || Math.random, world = ctx.world || { count: 0 };
-    var c = me, k = SYS.kit(c), owner = isOwner(c), res = {};
+    var c = me, k = SYS.kit(c), owner = isOwner(c), res = {}; if (root.ELY_REALM && root.ELY_REALM.USES[action]) ctx.realm = root.ELY_REALM.fresh(ctx.realm, now);
     // hooks from other engine files (elysium-party.js): before(c, k, action, a, ctx) → state; after(c, k, action, a, ctx, res, state, tools)
     var HOOKS = root.ELY_ACT_HOOKS || [], pre = HOOKS.map(function (x) { return x.before ? x.before(c, k, action, a, ctx) : null; });
     switch (action) {
@@ -463,7 +463,7 @@
         var d2 = k.dmg = k.dmg || { dealt: 0, taken: 0, best: 0 };
         d2.dealt += Math.round(Math.min(chk.dmg, chk.foeHp)); d2.taken += Math.round(clamp(+a.taken || 0, 0, stt.hp * 3)); d2.best = Math.max(d2.best, Math.round(chk.best));
         if (result === 'lose') { k.cd = k.cd || {}; k.cd.rest = now + LOSS_REST * 1000; }
-        res = Object.assign(res, { result: result, kind: e.kind, r: r3, foe: { alias: e.foe.alias, level: e.foe.level } }); break;
+        res = Object.assign(res, { result: result, kind: e.kind, r: r3, foe: { alias: e.foe.alias, level: e.foe.level }, foeId: e.live ? e.foe.id : undefined }); break;
       }
       case 'discover': {
         var pl = GEO().place(String(a.id || '')); if (!pl) fail('Nothing there.');
@@ -580,7 +580,7 @@
     HOOKS.forEach(function (x, i) { if (x.after) x.after(c, k, action, a, ctx, res, pre[i], { fail: fail, now: now, rnd: rnd, owner: owner }); });
     if (ctx.roster && action !== 'titles') refreshTitles(c, ctx.roster);
     guard(c);
-    return { me: c, res: res };
+    return { me: c, res: res, realm: ctx.realm };
   }
   function create(id, alias, pick) {
     alias = String(alias || '').trim();

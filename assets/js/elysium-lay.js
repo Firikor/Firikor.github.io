@@ -70,7 +70,7 @@
     if (r.way !== 'up' && (r.at === 'me' || r.at === 'blade')) { r.energy = E; E = Math.min(E, holds(c, EL[o.el]) * 5 * Math.max(1, r.lasts * 2)); } // no more than your body could begin to use
     else if (r.at !== 'me') { var R = o.rad || 9; if (o.el === 'dark' || o.el === 'glow') E = Math.min(E, o.el === 'dark' ? 14 * R * R * R : o.lasts <= 0.5 ? 11 * R * R * R * 4 : 12 * R * R * R * r.lasts); else if (!o.rad && 12 * R * R * R * r.lasts < E) r.rad = R; } // more than fills nine metres makes it thicker, not wider
     r.energy = Number(Math.max(1, E).toPrecision(3)); return r; }
-  function holds(c, e) { return root.ELY_PHYS && String((c || {}).alias || '').toLowerCase() === 'i de bez' ? 1e9 : 120 * Math.pow(1 + P.ctl(c).pre / 20, 1.3) * (1 + mast(c, e) / 150); }
+  function holds(c, e) { return root.ELY_PHYS && String((c || {}).alias || '').toLowerCase() === 'i de bez' ? 1e9 : (root.ELY_REALM ? root.ELY_REALM.sideK(c).fine : 1) * 120 * Math.pow(1 + P.ctl(c).pre / 20, 1.3) * (1 + mast(c, e) / 150); }
   function keep(a, r) { r.at = AT[a.at] ? a.at : 'me'; if (WAY[a.way]) r.way = a.way; if (a.full && r.mech === 'l_dark') r.full = 1; if (+a.rad > 0) r.rad = clamp(+a.rad, 1, 60); r.lasts = clamp(+r.lasts || 4, 0.05, 60); return r; }
 
   /* ───── what it does ───── the same numbers for the words, the world and the server */

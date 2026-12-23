@@ -3,7 +3,7 @@
    In a space: everything standing in it answers to it. Light that is given out blinds; light that is taken in leaves nothing to see. */
 import * as THREE from 'three';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), S = Math.sin, V = (x, y, z) => new THREE.Vector3(x, y, z);
-export function createLay({ scene, G, player, me, ground, MF, emit, hit, knock, entities, getTarget, techAgi, quake, keys, dieNow, remoteFoe, soul }) {
+export function createLay({ scene, G, player, me, ground, MF, emit, hit, knock, entities, getTarget, techAgi, quake, keys, dieNow, remoteFoe, soul, mark }) {
   const L = window.ELY_LAY, W = window.ELY_WEAVE, live = [], spaces = [], _v = V(0, 0, 0), _w = V(0, 0, 0), _s = V(0, 0, 0), _s2 = V(0, 0, 0);
   const geo = new THREE.IcosahedronGeometry(1, 5), uT = { value: 0 };
   const skinM = (col, o = {}) => new THREE.ShaderMaterial({ uniforms: { uT, uC: { value: new THREE.Color(col) }, uA: { value: 0 }, uK: { value: o.k || 0 }, uD: { value: o.d || 0 } }, transparent: true, depthWrite: false, side: o.side == null ? THREE.DoubleSide : o.side, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending,
@@ -30,7 +30,7 @@ export function createLay({ scene, G, player, me, ground, MF, emit, hit, knock, 
     k.m = shell(w.col, { d: w.el === 'dark' ? 1 : 0, k: w.el === 'force' ? 0.03 : 0.015, add: !/^(dark|force|venom)$/.test(w.el), side: w.el === 'dark' ? THREE.FrontSide : THREE.DoubleSide }); if (w.el === 'glow' || w.el === 'warm') k.lamp = takeLamp(k); k.n = 0; k.beat = 0; spaces.push(k); if (soul) soul(by || player, () => V(k.x, k.y + 0.5, k.z), w.E, null, { live: () => spaces.includes(k), R: w.R * 0.9, dim: w.el === 'dark' ? 1 : 0.6 }); // the soul fills the space it is working in
      emit('sound', { k: w.el === 'dark' ? 'windup' : 'burst', fam: 'ents', pos: V(k.x, k.y, k.z) });
   }
-  function end(k, i) { if (k.paint) k.paint(); drop(k.skin); drop(k.m); freeLamp(k); (k.m ? spaces : live).splice(i, 1); }
+  function end(k, i) { if (k.m && !k.by && mark && k.w.el === 'warm' && k.t > 1) mark({ k: 'scorch', x: k.x, z: k.z, r: Math.min(12, k.w.R * 0.85) }); if (k.paint) k.paint(); drop(k.skin); drop(k.m); freeLamp(k); (k.m ? spaces : live).splice(i, 1); }
   /* one instant of light: what reaches an eye falls with the cube of the distance */
   function burst(k) {
     const w = k.w, at = V(k.x, k.y + 0.6, k.z), lamp = takeLamp(k); flashes.push({ t: 0, k, lamp, m: shell(w.col, { add: 1 }), at, R: w.R }); emit('sound', { k: 'burst', pos: at }); let n = 0;
@@ -72,7 +72,7 @@ export function createLay({ scene, G, player, me, ground, MF, emit, hit, knock, 
       for (const e of entities) { if (q.by || e === player || e.dead || e.ghost || e.hidden || e.kind === 'npc' || e.kind === 'pet' || e.practice && !step) continue; if (e.kind === 'remote' && remoteFoe() !== e) continue; const dx = e.pos.x - q.x, dz = e.pos.z - q.z, d = Math.hypot(dx, dz); if (d > R + (e.r || 0.5) * 0.5) continue; const f = 1 - 0.65 * Math.pow(clamp(d / Math.max(0.1, R), 0, 1), 2);
         if (w.el === 'force' && e.vel && !e.practice) { const acc = clamp(w.W / 160, 3, 34) * f * Math.pow(70 / Math.max(40, e.mass || 70), 0.5) * dt; if (w.way === 'down') { e.status.slow = Math.max(e.status.slow || 0, 0.6); e.vel.y = Math.min(e.vel.y, -1); if (w.k > 1.2 && step) e.status.stun = Math.max(e.status.stun || 0, 0.25); } else { const s = (w.way === 'in' ? -1 : 1) * (d < 1.2 && w.way === 'in' ? 0 : 1); e.vel.x += dx / (d || 1) * acc * s; e.vel.z += dz / (d || 1) * acc * s; e.slide = Math.max(e.slide || 0, 0.15); } }
         if (w.el === 'glow' && !(e.lost && e.lost.blind > 1)) e.status.blind = Math.max(e.status.blind || 0, 1.2); if (w.el === 'chill' && step) e.status.slow = Math.max(e.status.slow || 0, 1.2);
-        if (step && w.p) hit(e, { name: 'space', p: w.p, mp: 0, school: L.EL[w.el].schools[0], fx: w.fx && w.el !== 'glow' ? [w.fx] : [] }, bt / Math.max(0.5, w.T) * f, { J: w.W * bt * f * 0.2, tech: 'space', quiet: 1 }); }
+        if (step && (w.p || e.thing)) hit(e, { name: 'space', p: w.p, mp: 0, school: L.EL[w.el].schools[0], fx: w.fx && w.el !== 'glow' ? [w.fx] : [] }, bt / Math.max(0.5, w.T) * f, { J: w.W * bt * f * (e.thing ? 1 : 0.2), tech: 'space', quiet: 1, el: w.el }); }
       if (left <= 0) end(q, i); }
     veilA += ((inDark ? 0.86 * inDark : 0) - veilA) * Math.min(1, dt * 8); veil.style.opacity = veilA.toFixed(3); veil.style.display = veilA > 0.01 ? 'block' : 'none';
     for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i]; f.t += dt; const u = f.t / 0.55; if (u >= 1) { drop(f.m); freeLamp(f.k); flashes.splice(i, 1); continue; } f.m.position.copy(f.at); f.m.scale.setScalar(Math.max(0.1, f.R * (1 - Math.pow(1 - u, 4)))); f.m.material.uniforms.uA.value = (1 - u) * (1 - u) * 1.6; if (f.lamp) { f.lamp.l.color.set(f.k.w.col); f.lamp.l.position.copy(f.at); f.lamp.l.distance = f.R * 4; f.lamp.l.intensity = 900 * Math.pow(1 - u, 3); } }

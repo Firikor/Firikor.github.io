@@ -28,6 +28,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@1062799e3944cf408c
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@1062799e3944cf408c31b2c7b3c1849f63e31bac/assets/js/elysium-moves.js"; // moves of your own design (v6): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@1062799e3944cf408c31b2c7b3c1849f63e31bac/assets/js/elysium-camp.js"; // camping, cold and food (v6): load after elysium-dig.js, before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@1062799e3944cf408c31b2c7b3c1849f63e31bac/assets/js/elysium-story.js"; // Lastlight: how everyone begins (v22)
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@1062799e3944cf408c31b2c7b3c1849f63e31bac/assets/js/elysium-realm.js"; // what everyone shares (v25)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@1062799e3944cf408c31b2c7b3c1849f63e31bac/assets/js/elysium-act.js";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
@@ -125,6 +126,12 @@ async function traderLine(t) {
   const j = await r.json();
   return TR.cleanLine(j.choices?.[0]?.message?.content, t);
 }
+async function folkLine(t) { // everyone who is not Pell (v25)
+  const base = Deno.env.get("LLM_BASE_URL") ?? "https://api.groq.com/openai/v1", model = Deno.env.get("LLM_MODEL") ?? "openai/gpt-oss-120b", body = { model, temperature: 0.8, max_tokens: 200, messages: globalThis.ELY_REALM.prompt(t) };
+  if (/gpt-oss/.test(model)) body.reasoning_effort = "low";
+  const r = await fetch(base.replace(/\/$/, "") + "/chat/completions", { method: "POST", signal: AbortSignal.timeout(5000), headers: { authorization: "Bearer " + Deno.env.get("LLM_API_KEY"), "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) return null; const j = await r.json(), s = String(j.choices?.[0]?.message?.content || "").replace(/[<>*_"“”]/g, "").replace(/\s+/g, " ").trim(); return s.length > 2 && s.length < 260 ? s : null;
+}
 async function aiAllowed(sb, uid) {
   const since = new Date(Date.now() - 3600e3).toISOString();
   const q = await sb.from("judge_calls").select("id", { count: "exact", head: true }).eq("user_id", uid).gte("at", since);
@@ -196,7 +203,21 @@ export async function handle(req, sb) {
     }
 
     if (TRADE_ACTS[action]) ctx.tradeSalt = await tradeSalt();
-    const out = ACT.run(me, action, args, ctx);
+    // v25: the shared record. Two people may change it at once, so it is written only if nobody else has since, and tried again if they have
+    const RL = globalThis.ELY_REALM, uses = RL && RL.USES[action];
+    let out = null;
+    for (let n = 0; ; n++) {
+      let was = "", row = null;
+      if (uses) { const q = await sb.from("world").select("value").eq("key", "realm").maybeSingle(); if (q.error) throw new Error(q.error.message); row = q.data; ctx.realm = (row && row.value) || { rev: 0 }; was = JSON.stringify(ctx.realm); }
+      const before = ctx.realm && ctx.realm.rev || 0;
+      out = ACT.run(uses ? structuredClone(me) : me, action, args, ctx);
+      if (!uses || JSON.stringify(out.realm) === was) break;
+      out.realm.rev = before + 1;
+      const w = row ? await sb.from("world").update({ value: out.realm }).eq("key", "realm").eq("value->>rev", String(before)).select("key") : await sb.from("world").insert({ key: "realm", value: out.realm }).select("key");
+      if (!w.error && w.data && w.data.length) { out.res.land = out.realm; break; }
+      if (n >= 4) return json({ error: "Everybody is doing something at once. Try again." }, 409, h);
+      await new Promise((r) => setTimeout(r, 40 + Math.random() * 120));
+    }
     if (out.nosave) return json({ me, res: out.res }, 200, h);
 
     const k = out.me.kit; k.rev = (rev || 0) + 1;
@@ -211,6 +232,9 @@ export async function handle(req, sb) {
     }
     if (TRADE_TALK[action] && out.res?.talk && Deno.env.get("LLM_API_KEY")) { // his line, if a model is free to write it; else the scripted one stands
       try { if (await aiAllowed(sb, user.id)) { const line = await traderLine(out.res.talk); if (line) out.res.line = line; } } catch (_) { /* scripted */ }
+    }
+    if (action === "say" && out.res?.talkTo && !out.res.talkTo.keep && Deno.env.get("LLM_API_KEY")) { // their own voice, if a model is free; the game has already decided what it means
+      try { if (await aiAllowed(sb, user.id)) { const line = await folkLine(out.res.talkTo); if (line) out.res.line = line; } } catch (_) { /* scripted */ }
     }
     return json({ me: saved.data, res: out.res }, 200, h);
   } catch (e) {

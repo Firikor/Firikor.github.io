@@ -25,7 +25,7 @@
 
   /* ───────────── calls to the realm, from inside the world ───────────── */
   async function call(action, args, quiet) {
-    try { var r = await X.realm().act(me(), action, args || {}); X.setMe(r.me); if (W) W.setMe(X.me()); if (r.res && r.res.page) addPage(r.res.page); return r.res || {}; }
+    try { var r = await X.realm().act(me(), action, args || {}); X.setMe(r.me); if (W) W.setMe(X.me()); if (r.res && r.res.page) addPage(r.res.page); if (r.res && r.res.land) { if (W && W.realm) { W.realm.apply(r.res.land); W.landChanged(); } delete r.res.land; } return r.res || {}; }
     catch (e) { if (!quiet) toast(e.message, 'bad'); return null; }
   }
 
@@ -90,6 +90,7 @@
     var menu = h('div', { class: 'h-menu' },
       h('button', { class: 'h-btn spell', title: 'Weave (F)', onclick: function () { spellBar(); } }, h('span', null, '✧'), h('small', null, 'Weave')),
       h('button', { class: 'h-btn', title: 'Status (C)', onclick: function () { openStatus(); } }, h('span', null, '✦'), h('small', null, 'Status')),
+      window.ELY_REALMUI ? h('button', { class: 'h-btn', title: 'The realm (J)', onclick: function () { window.ELY_REALMUI.panel(); } }, h('span', null, '⚑'), h('small', null, 'Realm')) : null,
       h('button', { class: 'h-btn', title: 'Map (M)', onclick: function () { openMap(); } }, h('span', null, '◈'), h('small', null, 'Map')),
       h('button', { class: 'h-btn', title: 'How you move (K)', onclick: function () { controlsCard(); } }, h('span', null, '⚙'), h('small', null, 'Move')),
       h('button', { class: 'h-btn', title: 'Help', onclick: function () { openHelp(); } }, h('span', null, '?'), h('small', null, 'Help')));
@@ -145,7 +146,7 @@
     // target
     if (s.target) {
       H.target.hidden = false; var t = s.target;
-      H.target.innerHTML = '<div class="t-name">' + esc(t.name) + ' <small>LV ' + t.level + (t.type && t.type !== 'normal' && t.type !== 'player' ? ' · ' + t.type : '') + ' · ' + t.dist + ' m</small></div><div class="t-bar"><i style="width:' + Math.max(0, t.hp / t.maxHp * 100) + '%"></i></div>' +
+      H.target.innerHTML = '<div class="t-name">' + esc(t.name) + ' <small>' + (t.level == null ? '' : 'LV ' + t.level) + (t.type && t.type !== 'normal' && t.type !== 'player' ? ' · ' + t.type : '') + ' · ' + t.dist + ' m</small></div><div class="t-bar"><i style="width:' + Math.max(0, t.hp / t.maxHp * 100) + '%"></i></div>' +
         '<div class="t-st">' + (t.charging ? '<b class="warn">charging — interrupt or dodge</b>' : '') + t.status.map(function (x) { return '<span>' + x + '</span>'; }).join('') + (s.aim ? '<span class="aim">' + (phone ? 'tap' : 'V') + ' · aim: ' + esc(s.aim.name) + (s.aim.ch ? ' ' + s.aim.ch + '% ×' + s.aim.mult : '') + '</span>' : '') + '</div>';
     } else H.target.hidden = true;
     if (s.casting) { H.cast.hidden = false; H.cast.firstChild.style.width = Math.min(100, Math.pow(s.casting.p, 2.2) * 100) + '%'; H.cast.lastChild.textContent = s.casting.win && s.casting.p > 1 - s.casting.win ? 'NOW' : s.casting.name; H.cast.classList.toggle('weave', s.casting.win > 0); H.cast.classList.toggle('now', s.casting.win > 0 && s.casting.p > 1 - s.casting.win); H.cast.style.setProperty('--win', Math.min(60, (s.casting.win || 0) * 100) + '%'); if (s.casting.win > 0 && !last.hum && X.SFX && X.SFX.gather) X.SFX.gather(1.6); last.hum = s.casting.win > 0; } else { H.cast.hidden = true; last.hum = false; }
@@ -270,13 +271,15 @@
     practice: function (p) { if (!practiceOn) return; H.prompt.hidden = false; H.prompt.innerHTML = 'Practice · ' + p.hits + ' hits of ' + p.shots + ' casts' + (p.shots >= 5 ? '' : ' · cast at the dummy'); if (p.shots >= 5) finishPractice(); },
     combat: function (o) { combatOn = o.on; },
     inspect: function (e) { if (e.kind === 'remote') toast(e.name + ' · LV ' + (e.level || '?') + ' · ' + (e.species || '')); },
-    menu: function (m) { if (m === 'arms') openArms(); else if (m === 'studio') openStudio(); else if (m === 'spell' && W && W.studio && W.studio.on) { var tx = H.spell.querySelector('.s-text'); if (tx && !H.spell.hidden) tx.focus(); else spellBar(); } else if (m === 'look') lookClose(); else if (m === 'study') openStatus('study'); else if (m === 'controls') controlsCard(); else if (m === 'spell') spellBar(); else if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
+    menu: function (m) { if (m === 'realm') window.ELY_REALMUI && window.ELY_REALMUI.panel(); else if (m === 'arms') openArms(); else if (m === 'studio') openStudio(); else if (m === 'spell' && W && W.studio && W.studio.on) { var tx = H.spell.querySelector('.s-text'); if (tx && !H.spell.hidden) tx.focus(); else spellBar(); } else if (m === 'look') lookClose(); else if (m === 'study') openStatus('study'); else if (m === 'controls') controlsCard(); else if (m === 'spell') spellBar(); else if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
     presence: function (p) { if (room) room.pos(p); },
     hurt: function () { hud.classList.remove('hit'); void hud.offsetWidth; hud.classList.add('hit'); }
   };
 
   /* ───────────── conversations ───────────── */
+  var talkingTo = null;
   function showDialog(name, lines, opts) {
+    if (talkingTo && window.ELY_REALMUI) { var tw = talkingTo; talkingTo = null; opts = (opts || [['Leave', closeDialog]]).slice(); opts.splice(Math.max(0, opts.length - 1), 0, ['Say something…', function () { window.ELY_REALMUI.talk(tw); }]); }
     W && W.pause(true);
     H.dialog.hidden = false; H.dialog.innerHTML = '';
     H.dialog.append.apply(H.dialog, [h('div', { class: 'd-name' }, name)].concat(lines.map(function (l) { return h('p', null, l); }), [
@@ -394,6 +397,7 @@
     talkPlain(who);
   }
   function talkPlain(who) {
+    if (/^say:/.test(who)) return window.ELY_REALMUI && window.ELY_REALMUI.talk(who.slice(4)); talkingTo = window.ELY_REALM && window.ELY_REALM.personOf(who) ? who : null; setTimeout(function () { talkingTo = null; }, 400);
     if (/^st:/.test(who)) return window.ELY_STORYUI && window.ELY_STORYUI.talk(who.slice(3)); if (who === 'azarius' && window.ELY_STORYUI && window.ELY_STORYUI.azarius()) return;
     var k = SYS.kit(me()), owner = isOwner();
     if (who === 'guide') {
@@ -424,7 +428,7 @@
       if (CFG.ai) opts.push(['Speak', function () { closeDialog(); openAzarius(); }]);
       if (k.stormSeen != null && X.world().count > k.stormSeen && !owner) { opts.push(['Stand in the storm', function () { closeDialog(); stormFight(); }, 'warn']); opts.push(['Shelter under his wing', async function () { closeDialog(); await call('storm', { stand: false }); }]); }
       opts.push(['Leave', closeDialog, 'ghost']);
-      showDialog('Azarius', [CFG.ai ? 'The dragon’s eyes open. He is listening.' : 'The dragon monk is in meditation. His breathing moves the clouds.'], opts);
+      if (!owner && window.ELY_REALMUI) opts.splice(Math.max(0, opts.length - 1), 0, ['Ask about the vow', function () { window.ELY_REALMUI.vow('monks'); }]); showDialog('Azarius', [CFG.ai ? 'The dragon’s eyes open. He is listening.' : 'The dragon monk is in meditation. His breathing moves the clouds.'], opts);
     } else if (who === 'dojo' || /^monk:/.test(who)) {
       var i = /^monk:/.test(who) ? +who.split(':')[1] : 0, m = D.monks[i];
       if (owner) return showDialog(m.alias, ['No monk will spar with a god.']);
@@ -1174,5 +1178,6 @@
     else if (e.code === 'KeyM' && panel.dataset.v === 'map') closePanel();
   });
   X.world3d = { flyover: flyover, start: start, openStatus: openStatus, openSmith: openSmith, openMap: openMap, openGuild: openGuild, get W() { return W; }, tutorial: tutorial, did: function (x) { tutorial.did(x); }, stop: function () { if (room) room.leave(); room = null; if (W) { W.dispose(); W = null; } if (hud) hud.hidden = true; document.documentElement.classList.remove('in-world', 'flying'); } };
+  X.world3d.present = function () { return present || []; }; X.world3d.hooks = hooks;
   X.world3d.ui = { openPanel: openPanel, closePanel: closePanel, banner: banner, call: call, showDialog: showDialog, closeDialog: closeDialog, toast: toast, openArms: openArms, get H() { return H; } }; // for elysium-inventory-ui.js (the pack)
 })();

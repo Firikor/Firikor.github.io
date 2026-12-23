@@ -102,11 +102,13 @@ function rawHeight(x, z) {
 }
 /* levelled ground (v22): the hamlet of Lastlight, where the story begins, and the old ent's glade by the Sapling shrine */
 G.LASTLIGHT = { x: -212, z: 128, r: 24 }; G.GLADE = { x: -276, z: -124, r: 17 };
-const FLAT = [G.LASTLIGHT, G.GLADE];
+G.MILL = { x: -304, z: 238, r: 20 }; G.GATE = { x: -372, z: 312, r: 17 }; G.GAP = { x: -236, z: 292, L: 62, w: 7.5, d: 9 }; // Underfold (v25): a drowned mill, a shut granary, and a cut where a bridge was
+const FLAT = [G.LASTLIGHT, G.GLADE, G.MILL, G.GATE];
 G.height = function (x, z) { return G.onStair(x, z) ? G.rampY(x) : G.bed(x, z); };
 G.bed = function (x, z) { // the earth itself, without the stone laid on it
   let h = rawHeight(x, z);
   for (const f of FLAT) { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r + 12) { if (f.y == null) f.y = Math.max(3, rawHeight(f.x, f.z)); h = lerp(h, f.y + fbm(x * 0.09, z * 0.09, 2) * 0.12, 1 - sst(f.r, f.r + 12, d)); } }
+  { const c = G.GAP, dx = Math.abs(x - c.x), dz = Math.abs(z - c.z); if (dx < c.L && dz < c.w + 2) h -= c.d * (1 - sst(c.w - 4, c.w, dz)) * (1 - sst(c.L - 14, c.L, dx)); }
   return h;
 };
 G.normal = function (x, z) {
@@ -158,7 +160,7 @@ G.route = function (from, to) { // shortest path through the graph, as a list of
 G.PATHS = [
   [[G.RAMP.x1 + 4, G.RAMP.z], [-240, 40], [-150, 80], [-40, 110], [30, 120]],
   [[-240, 40], [-200, -60], [-90, -170], [-10, -224]],
-  [[-240, 40], [-228, 84], [-214, 112]], [[-200, -60], [-244, -92], [-268, -116]],
+  [[-240, 40], [-228, 84], [-214, 112]], [[-214, 144], [-230, 196], [-236, 282]], [[-230, 196], [-286, 226]], [[-286, 226], [-336, 268], [-364, 298]], [[-200, -60], [-244, -92], [-268, -116]],
   [[30, 120], [160, 80], [292, 48]],
   [[292, 48], [280, -30]],
   [[292, 48], [420, 60], [516, 70], [600, 20]]
@@ -176,6 +178,9 @@ G.pathDist = function (x, z) {
 G.WORLD_PLACES = [
   { id: 'lastlight', kind: 'hamlet', zone: 'edge', name: 'Lastlight', x: G.LASTLIGHT.x, z: G.LASTLIGHT.z, clear: 27 },
   { id: 'glade', kind: 'glade', zone: 'edge', name: 'The old ent’s glade', x: G.GLADE.x, z: G.GLADE.z, clear: 17 },
+  { id: 'mill', kind: 'site', zone: 'edge', name: 'Underfold mill', x: G.MILL.x, z: G.MILL.z, clear: 22 },
+  { id: 'gap', kind: 'site', zone: 'edge', name: 'The gap', x: G.GAP.x, z: G.GAP.z, clear: 17 },
+  { id: 'granary', kind: 'site', zone: 'edge', name: 'Casimir’s granary', x: G.GATE.x, z: G.GATE.z, clear: 18 },
   { id: 'well-edge', kind: 'well', zone: 'edge', name: 'Edge well', x: -240, z: 46 },
   { id: 'well-hollows', kind: 'well', zone: 'hollows', name: 'Hollow well', x: -10, z: -230 },
   { id: 'well-jungle', kind: 'well', zone: 'jungle', name: 'Mire well', x: 30, z: 120 },

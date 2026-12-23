@@ -54,7 +54,8 @@
   /* the same whole-number budget the Lean laws use: 20 000 · L^1.5 · (1 + m/2000) joules, rounded down */
   function isqrt(n) { if (n === 0) return 0; var x = n; for (var i = 0; i < 100; i++) { var y = Math.floor((x + Math.floor(n / x)) / 2); if (y < x) x = y; else break; } return x; }
   function budgetJ(L, m) { return Math.floor(Math.floor(20000 * L * isqrt(L * 1000000) / 1000) * (2000 + m) / 2000); }
-  function budget(c, school) {
+  function budget(c, school) { var b = budget0(c, school), Q = root.ELY_REALM; return Q && isFinite(b) ? b * Q.sideK(c).give : b; } // what you answered to
+  function budget0(c, school) {
     if (isOwner(c)) return Infinity;
     var L = Math.max(1, c.level || 1), m = Math.max(0, Math.floor((c.masteries || {})[school] || 0));
     return budgetJ(L, m);

@@ -406,6 +406,7 @@ export function createDig(o) {
     for (const q of R.pits(me)) { const p = pitFor(q.key, q.x, q.z); p.steps = q.d; shape(p, q.d * R.STEP, heapVolume(q.d)); }
   }
   restore();
+  function foreign(key, x, z, depth) { const R = DIGR(); if (!R || pits.filter((q) => q.key).length > MAX_PITS - 6) return; const p = pitFor(key, x, z); p.steps = Math.max(1, Math.round(depth / R.STEP)); shape(p, p.steps * R.STEP, heapVolume(p.steps)); } // somebody else's
 
   function tick(dt) {
     // light for the pit walls follows the sky's own lights
@@ -420,7 +421,7 @@ export function createDig(o) {
     if (f < 1 && player.st.speed > 0.6) player.stamina = Math.max(0, player.stamina - (1 - f) * 40 * dt);
   }
 
-  return {
+  return { foreign,
     play, tick, pile, restore,
     cancel() { if (job) finish(true); },
     get busy() { return !!job; },

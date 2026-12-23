@@ -46,7 +46,7 @@
     var r = await call('dig', { x: x, z: z, tool: tool, soul: soul });
     if (!r) return; if (X.world3d.did) X.world3d.did('dig');
     if (r.mp && W.player) W.player.mp = Math.max(0, W.player.mp - r.mp);
-    W.dig.play(r, report);
+    W.dig.play(r, report); if (W.realm) W.realm.dug(x, z, 0.6);
   }
   function report(r) {
     var th = r.find, sub = kg(r.kg) + ' of ' + r.soilName.toLowerCase() + ' · ' + fmtJ(r.J.total) + (r.J.soul ? ' (' + fmtJ(r.J.soul) + ' from your soul)' : '') + ' · ' + secs(r.t);

@@ -2,7 +2,7 @@
    loose rocks, logs, fire), tells the engine who is standing where, and keeps the record the server replays. */
 import * as THREE from 'three';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-export function createMatter({ scene, G, player, me, HQ, ground, solidAt, entities, emit, MF, hurt, active, trees, camera }) {
+export function createMatter({ scene, G, player, me, HQ, ground, solidAt, entities, emit, mark, MF, hurt, active, trees, camera }) {
   const MT = window.ELY_MATTER, sim = MT.World({ blocked: (x, y, z) => solidAt(x, y, z), now: Date.now() }), D = new THREE.Object3D(), C = new THREE.Color();
   const R = HQ ? 30 : 20, CAP = (2 * R + 1) * (2 * R + 1), P = player.pos;
   const inst = (g, m, n, sh) => { const im = new THREE.InstancedMesh(g, m, n); im.frustumCulled = false; im.count = 0; im.castShadow = !!sh && HQ; im.receiveShadow = true; scene.add(im); return im; };
@@ -67,7 +67,7 @@ export function createMatter({ scene, G, player, me, HQ, ground, solidAt, entiti
       else if (e.k === 'rock-holds') emit('float', { text: 'it rocks, and settles back', pos: new THREE.Vector3(e.x, y + 1.2, e.z), col: '#c9c2d4' });
       else if (e.k === 'chop') { emit('sound', { k: 'hit', pos }); MF.dust(e.x, y + 0.6, e.z, 8, 0.4, 1.4, C.set('#8a6a45'), null, 0.8); emit('float', { text: 'cut ' + Math.round(e.v * 100) + '% through', pos: new THREE.Vector3(e.x, y + 2, e.z), col: '#d8b98a' }); }
       else if (e.k === 'creak') { emit('sound', { k: 'hit', pos, heavy: 1 }); emit('float', { text: 'it is going over', pos: new THREE.Vector3(e.x, y + 3, e.z), col: '#ffd98a' }); topple(e.t); }
-      else if (e.k === 'felled') { MF.dust(e.x, y + 0.4, e.z, 40, 3, 3, C.set('#5a4c3c'), null, 1.2); emit('sound', { k: 'fall', pos, heavy: 1 }); dirty = true; }
+      else if (e.k === 'felled') { const q = e.t || (e.o && e.o.t); if (mark && q) mark({ k: 'felled', x: q.x, z: q.z, h: q.h, a: Math.atan2(e.fx != null ? e.fx : e.o ? e.o.fx : e.x - q.x, e.fz != null ? e.fz : e.o ? e.o.fz : e.z - q.z) }); MF.dust(e.x, y + 0.4, e.z, 40, 3, 3, C.set('#5a4c3c'), null, 1.2); emit('sound', { k: 'fall', pos, heavy: 1 }); dirty = true; }
       else if (e.k === 'ice') dirty = true; else if (e.k === 'current') crackle(e);
     }
   }
@@ -133,7 +133,9 @@ export function createMatter({ scene, G, player, me, HQ, ground, solidAt, entiti
   }
   /* put everything back: growth, water, rocks and trees */
   function mend() { sim.reset(); log.length = 0; burnt.clear(); for (const d of down) { d.parts.forEach((p) => scene.remove(p)); d.t.down = false; d.t.sim = null; d.t.col.top = ground(d.t.x, d.t.z) + 6; d.t.mx._im.forEach(([im, i]) => { im.setMatrixAt(i, d.t.mx); im.instanceMatrix.needsUpdate = true; }); } down.length = 0; for (const e of entities) { e.sunk = 0; e.ice = false; } ci = 1e9; dirty = true; }
-  return { mend, get rain() { return rainK; }, get smokeHere() { return smokeK; }, sightK, sim, tick, cast, find, foeCast, record, look: around3, touch() { dirty = true; },
+  /* one that somebody else brought down while you were away: it is simply not standing */
+  function gone(t) { if (t.down || !t.mx._im) return; t.down = true; t.mx._im.forEach(([im, i]) => { im.setMatrixAt(i, _m.makeScale(0, 0, 0)); im.instanceMatrix.needsUpdate = true; }); t.col.top = -1e9; }
+  return { mend, gone, get rain() { return rainK; }, get smokeHere() { return smokeK; }, sightK, sim, tick, cast, find, foeCast, record, look: around3, touch() { dirty = true; },
     hazard: (e, x, z) => { if (!sim.act.size) return false; const q = sim.flux(x, z); return q > 6000 && q > sim.flux(e.pos.x, e.pos.z) * 0.9; },
     footing: (e) => (e.sunk > 0 ? 1 / (1 + e.sunk * 4) : 1),
     push(e) { for (const r of rocksNow) { if (r.r < 0.3 || r.live || sim.rocks.get(r.id) !== r) continue; const dx = e.pos.x - r.x, dz = e.pos.z - r.z, d = Math.hypot(dx, dz), m = r.r * 0.9 + (e.r || 0.45); if (d < m && d > 1e-4 && e.pos.y < ground(r.x, r.z) + r.r * 1.3) { e.pos.x = r.x + dx / d * m; e.pos.z = r.z + dz / d * m; } } } };
