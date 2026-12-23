@@ -63,6 +63,8 @@
   function reach(c, school) { return isOwner(c) ? Infinity : 8 + 2 * Math.max(1, (c && c.level) || 1) + (school ? mastery(c, school) / 25 : 0); }
   // rate: a soul converts its energy at a limited power; at no practice a full cast takes 1.5 s to gather, at 300 mastery 0.5 s
   function rate(c, school) { var B = budget(c, school); return isFinite(B) ? B / (2.2 / (1 + mastery(c, school) / 150)) * (c && c.stats && BODY() && sys() ? BODY().traits(c).gather : 1) : Infinity; }
+  /* v24: gathering speeds up as it goes, so the energy grows with the square of the time: a small cast is quick, a big one is not much slower */
+  function gatherS(c, school, E) { var B = budget(c, school); return isFinite(B) ? 0.68 * Math.sqrt(Math.max(0, E) * B) / rate(c, school) : 0; }
   /* v9: the two skills of control, trained by casting (kit.ctl, 0 to 1000 each):
      density   the most energy your soul can hold in a kilogram of matter: 100 kJ/kg untrained
      precision the least matter it can grip (1 kg untrained) and how far a cast lands from where you mean it (1 m in every 10 m) */
@@ -93,6 +95,7 @@
     if (!s || !s.recipe || !M[s.recipe.mech] || !(s.joules > 0) || isOwner(c)) return s;
     var now = shapeOf(c, s.recipe, s.joules), was = s.q || shapeOf({}, s.recipe, s.joules).q, k = Math.max(1, now.q * (BODY() ? Math.sqrt(BODY().grasp(c, s.recipe, s.joules).eff) : 1) / was), o = Object.assign({}, s);
     if (s.p) o.p = Math.round(s.p * k);
+    if (root.ELY_WEAVE && s.castMs) { var e0 = root.ELY_WEAVE.ease(c, s.recipe); if (e0 < 1) o.castMs = Math.min(s.castMs, Math.max(120, Math.round(gatherS(c, s.school || M[s.recipe.mech].schools[0], s.joules) * 1000 * e0))); }
     if (now.dT != null) { o.dT = now.dT; if (s.recipe.mech === 'heat' && now.dT >= 60 && (s.fx || []).indexOf('burn') < 0) o.fx = (s.fx || []).concat('burn'); if (s.recipe.mech === 'cool' && now.dT >= 20) o.fx = ['freeze']; }
     return o;
   }
@@ -130,6 +133,7 @@
 
   /* a sensible recipe for a mechanism that uses about `frac` of this soul's cast */
   function defaults(c, mech, frac) {
+    if (M[mech] && M[mech].lay) return root.ELY_LAY.make(c, { el: M[mech].lay, at: 'me', lasts: 6 });
     var m = M[mech], sc = m.schools[0], B = budget(c, sc), r = { mech: mech, shape: m.self ? 'touch' : 'bolt', distance: m.self ? 0 : 3 };
     // by default, just enough energy to reach the power your mastery allows: no mana wasted
     if (frac == null) { var pc = PCAP[cxCap(c, sc) - 1]; frac = Math.min(0.3, Math.pow((pc - 6) / 54, 2) / (m.self ? 1 : 0.83)); }
@@ -228,6 +232,7 @@
   }
   /* scale a recipe's intensity so its energy changes by factor f */
   function scale(r, mech, f) {
+    if (M[mech] && M[mech].lay) { r.energy *= f; return; }
     switch (mech) {
       case 'heat': case 'cool': r.dT *= f; break;
       case 'launch': r.speed *= Math.sqrt(f); break; case 'haste': r.speed *= Math.sqrt(f); break;
@@ -265,12 +270,13 @@
 
   /* the check itself */
   function check(c, recipe, text) {
-    recipe = recipe || {};
+    recipe = recipe || {}; var LAY = root.ELY_LAY;
     var m = M[recipe.mech], why = [], facts = [];
     var r = { mech: recipe.mech, shape: recipe.shape, distance: recipe.distance }; // only the fields a recipe can carry
     if (m) m.fields.forEach(function (k) { r[k] = recipe[k]; }); if (recipe.mech === 'haste' && /^(to|away|up|on)$/.test(recipe.leap || '')) r.leap = recipe.leap;
     if (m && !m.self && BODY() && BODY().ORGAN_NEED[recipe.organ] != null) r.organ = recipe.organ;
     if (!m) return { ok: false, why: ['Pick what your soul does.'], facts: facts };
+    if (m.lay) LAY.keep(recipe, r); // v24: energy that is put somewhere and kept there
     if (MATTER() && ACTS.test(r.mech)) { if (ON.test(recipe.on || '')) { r.on = recipe.on; if (recipe.brk && r.on === 'stone') r.brk = 1; delete r.organ; } else if (r.mech === 'launch' && OF.test(recipe.of || '')) r.of = recipe.of; }
     // v7: any soul can do anything physics allows; outside its leaning it converts half as much per cast
     var mine = sys() ? sys().schoolsOf(c) : [], school = m.schools.filter(function (s) { return mine.indexOf(s) >= 0; })[0] || m.schools[0], off = !isOwner(c) && mine.indexOf(school) < 0;
@@ -287,6 +293,7 @@
     // the universal laws
     if (r.speed != null && r.speed >= C) why.push('Nothing with mass reaches the speed of light (299,792,458 m/s).');
     if (r.mech === 'cool' && !isOwner(c) && !(c && c.kit && c.kit.deviant)) why.push('Only a deviant soul can pull heat out of matter. Yours can only put its own energy into the world.');
+    if (m.lay && LAY.EL[m.lay].dev && !isOwner(c) && !(c && c.kit && c.kit.deviant)) why.push(m.lay === 'dark' ? 'Only a deviant soul can take light in. Yours can only give it out: “a flash of light all around me”.' : 'Only a deviant soul can keep heat out of something. Yours can only put its own energy into the world.');
     if (r.mech === 'cool' && r.dT >= ROOM) why.push('Nothing gets colder than absolute zero: from 20 °C you can take away at most 293 K.');
     if (r.mech === 'haste' && r.speed > 60) why.push('A body pushed past 60 m/s tears itself apart. Your soul will not do that to you.');
     if (r.mech === 'react' && r.mass > 500) why.push('A reaction needs matter to react with: there is not that much of them to corrode.');
@@ -347,14 +354,14 @@
     }
     if (r.on) fx = [];
     if (c && c.species === 'Giant' && m.self && school === 'Kinetic' && mp > 1) { mp = Math.max(1, Math.ceil(mp / 2)); facts.push('A giant’s soul is always holding its body up, so enhancing that body costs it half the mana.'); }
-    var W = rate(c, school), gather = r.mech === 'pact' || !isFinite(W) ? 0 : E / W;
+    var W = rate(c, school), gather = r.mech === 'pact' || !isFinite(W) ? 0 : gatherS(c, school, E); // v24: it comes slowly at first and then all at once
     if (gather > 8) return { ok: false, why: ['Your soul converts ' + fmtW(W) + '; gathering ' + fmtJ(E) + ' would take ' + gather.toFixed(1) + ' s. Practice makes it faster.'], facts: facts, recipe: r, E: E, budget: B, school: school };
-    facts.push('Your soul converts ' + fmtW(W) + ': this takes ' + (gather < 0.3 ? 'a blink' : gather.toFixed(1) + ' s') + ' to gather.');
+    facts.push('It starts slowly and comes faster and faster: ' + (gather < 0.3 ? 'a blink' : gather.toFixed(1) + ' s') + ' to gather, before practice.');
     var charge = gather >= 0.9 || (r.mech === 'pact' && r.soul >= 8) ? 1 : 0;
     if (charge) facts.push('While it gathers you are open: a hit can break it.');
     facts.push('Costs ' + (r.mech === 'pact' ? r.soul + '% of your life' : mp + ' mana') + ' · power ' + (p || '—'));
     return { ok: true, why: [], facts: facts, recipe: tidy(r), E: E, delivered: del, budget: B, school: school,
-      spell: { q: sh.q * Math.sqrt(gr.eff), dT: sh.dT == null ? undefined : sh.dT, castMs: Math.round(Math.max(300, gather * 1000)), p: p, mp: mp, fx: fx, self: m.self ? 1 : 0, heal: r.mech === 'heal' || r.mech === 'regen' ? 1 : 0, charge: charge, phys: m.phys ? 1 : 0, mul: m.mul || 1, soul: r.mech === 'pact' ? r.soul / 100 : 0, school: school } };
+      spell: { q: sh.q * Math.sqrt(gr.eff), dT: sh.dT == null ? undefined : sh.dT, castMs: Math.round(Math.max(120, gather * 1000)), p: p, mp: mp, fx: fx, self: m.self ? 1 : 0, heal: r.mech === 'heal' || r.mech === 'regen' ? 1 : 0, charge: charge, phys: m.phys ? 1 : 0, mul: m.mul || 1, soul: r.mech === 'pact' ? r.soul / 100 : 0, school: school } };
   }
   /* bind a checked recipe into a spell the fight engine understands */
   function toSpell(name, text, res) {
@@ -375,5 +382,5 @@
     return { key: (h >>> 0).toString(36), statement: stmt };
   }
 
-  root.ELY_PHYS = { MECH_WORDS: MECH_WORDS, scale: scale, C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, rate: rate, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
+  root.ELY_PHYS = { MECH_WORDS: MECH_WORDS, scale: scale, C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, rate: rate, gatherS: gatherS, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
 })(typeof window !== 'undefined' ? window : globalThis);

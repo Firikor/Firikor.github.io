@@ -2,7 +2,7 @@
    along that path, when you said. Each kind of energy is its own stuff; the shape only carries it. */
 import * as THREE from 'three';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), TAU = Math.PI * 2, V = (x, y, z) => new THREE.Vector3(x, y, z), rnd = (a) => (Math.random() - 0.5) * 2 * a;
-export function createForms({ scene, player, me, HQ, ground, MF, emit, MATT, hit, strike, knock, aimAt, solidAt, falloff, owner, entities, gesture }) {
+export function createForms({ scene, player, me, HQ, ground, MF, emit, MATT, hit, strike, knock, aimAt, solidAt, falloff, owner, entities, gesture, lay }) {
   const W = window.ELY_WEAVE, uT = { value: 0 }, live = [], later = [], walls = [];
   const TINT = { heat: ['#fff0a8', '#ff4a10'], cool: ['#f2fbff', '#7cc4ff'], launch: ['#8d8590', '#5a5560'], press: ['#ffffff', '#c8d4e6'], current: ['#ffffff', '#6fb4ff'], light: ['#ffffff', '#ffe9a0'], react: ['#e8ff9a', '#5fc020'], toxin: ['#c8a0ff', '#5a2a90'], annihilate: ['#ffffff', '#b06bff'], water: ['#9fd0f0', '#2a5a90'], loam: ['#7a5c40', '#4a3626'], disrupt: ['#ffd0ff', '#b040e0'] };
   /* stuff: burning, crackling and shining things move from inside; stone, ice and water are solid */
@@ -90,7 +90,7 @@ export function createForms({ scene, player, me, HQ, ground, MF, emit, MATT, hit
   function run(s, i, r, info, t) {
     const n = r.n || 1, j = { s, r, info, w: info.w == null ? 1 : info.w, t, left: n, h: 1 }; if (!t.ghost && t.src) j.h = window.ELY_SYS.expectedHit(me, s, t.src) || 1;
     const sub = Object.assign({}, s, { recipe: r, joules: info.E }); if (r.on) { const e0 = MATT && MATT.cast(sub, t.ghost ? null : t, { part: i, full: s }); if (e0) { emit('did', 'world:' + r.on); MF.J(e0.E, V(e0.x, ground(e0.x, e0.z) + 1.3, e0.z)); } return; }
-    if (info.self) return self(j); if (MATT && r.mech !== 'disrupt' && r.mech !== 'drain') MATT.cast(sub, t.ghost ? null : t, { part: i, full: s, miss: t.ghost ? 1 : 0, at: t.ghost ? t.pos : null });
+    if (window.ELY_LAY && window.ELY_LAY.el(r)) return lay().begin(r, info.E); if (info.self) return self(j); if (MATT && r.mech !== 'disrupt' && r.mech !== 'drain') MATT.cast(sub, t.ghost ? null : t, { part: i, full: s, miss: t.ghost ? 1 : 0, at: t.ghost ? t.pos : null });
     if (r.mech === 'disrupt' || r.mech === 'drain') { if (t.ghost) return; MF.snuff(t); if (t.windup) { t.windup = null; t.st.windup = 0; } if (r.mech === 'drain') MF.drain(t, player, info.E); ears(r, t.pos, 'hit'); return lands0(j, t); }
     if (r.mech === 'pact') { if (t.ghost) return; MF.blood(player, 0.05); return lands0(j, t); }
     if (r.organ && !r.form && !r.n && !r.from && r.mech !== 'launch') return lands(j, t, j.w, mid(t), true);

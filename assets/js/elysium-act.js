@@ -150,7 +150,7 @@
     Object.keys(woven || {}).slice(0, 16).forEach(function (id) { if (!/^r:[a-z0-9]{1,12}$/.test(id) || !woven[id] || typeof woven[id] !== 'object') return; var ck = PHYS.check(c, woven[id], ''); if (ck.ok) byId[id] = Object.assign({ id: id, woven: 1, lv: 1 }, PHYS.toSpell('Woven', '', ck)); });
     var st = SYS.stats(c), owner = isOwner(c), foe = e.foe, foeHp = foe.st ? foe.st.hp : SYS.stats(foe).hp;
     var gate = SYS.RT.gate(st.agi, 0.82), mp = st.mp, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city', blows = {}, BD = root.ELY_BODY, aimed = 0, slack = 0;
-    var ART = root.ELY_ARTS, seq = { n: 0 }, arts = {};
+    var ART = root.ELY_ARTS, seq = { n: 0 }, arts = {}, LAY = root.ELY_LAY, laid = [];
     casts.forEach(function (x) {
       if (!x || typeof x !== 'object') fail('A cast in that fight is not one of your skills.');
       var s = null, holdMp = 0, tid = x.k != null ? String(x.k) : typeof x.s === 'string' && /^t:/.test(x.s) ? x.s.slice(2) : null;
@@ -166,17 +166,19 @@
       var t = +x.t; if (!(t >= 0) || t > dur + 1000) fail('That fight’s timings do not add up.');
       var fl = gate(t, s); if (!fl) fail('You cannot move that fast.');
       if (last !== null) {
-        mp = Math.min(st.mp, mp + (t - last) / 1000 * SYS.RT.mpRegen(st.mp));
+        mp = Math.min(st.mp, mp + (t - last) / 1000 * SYS.RT.mpRegen(st.mp) + LAY.drank(laid, last, t, st.mp));
       }
       var cost = s.soul ? 0 : (s.mp || 0) + holdMp;
       if (!owner && mp + 0.5 < cost * 0.95) fail('You did not have the mana for that.');
       mp -= cost;
       last = t; used[s.id] = (used[s.id] || 0) + 1; if (s.school) schoolUse[s.school] = (schoolUse[s.school] || 0) + 1;
-      if (!s.self && !s.heal && s.kind !== 'sense' && !(s.recipe && s.recipe.on)) { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }) * root.ELY_RUSH(s, clamp(+x.u || 0, 0, 12), 70) * (fl.carry ? SYS.RT.CARRY : 1);
+      dmg += LAY.judge(laid, c, s, t, foe, function (q) { var z = SYS.expectedHit(c, q, foe, { terrain: terrain }); best = Math.max(best, z); return z; }); // v24: what is laid round them, in your arm or in your weapon
+      if (!s.self && !s.heal && s.kind !== 'sense' && !(s.recipe && s.recipe.on)) { var h = SYS.expectedHit(c, s, foe, { terrain: terrain }) * root.ELY_RUSH(s, clamp(+x.u || 0, 0, 12), 70) * (fl.carry ? SYS.RT.CARRY : 1) * (SYS.RT.lane(s) === 'body' ? LAY.multAt(laid, t) : 1);
         if (BD) { var aimId = x.a != null ? String(x.a) : null, am = BD.aim(c, foe, aimId, s); if (am.part) aimed++; slack = Math.max(slack, h * (am.mult - am.miss) * 0.5); h *= am.chance * am.mult + (1 - am.chance) * am.miss; } // v11: weak points, on average
         if (s.recipe) h *= clamp(x.g == null ? 0.85 : +x.g || 0.7, 0.6, 1.25); // how cleanly the cast was let go
         dmg += h; best = Math.max(best, h); if ((s.fx || []).some(function (f) { return f === 'burn' || f === 'poison'; })) dmg += foeHp * 0.1; }
     });
+    if (laid.dot) dmg += foeHp * 0.1;
     var k = SYS.kit(c);
     if (pet && k.tamed.length && k.petOn) { var pp = SYS.petOf(c, k.tamed[Math.min(k.pet || 0, k.tamed.length - 1)]); if (pp) dmg += Math.floor(dur / 2000) * SYS.expectedHit(c, { p: pp.p, phys: 1, school: pp.school, fx: [] }, foe, { terrain: terrain }); }
     // v14: what the world did to them: the same casts run through the same matter (elysium-matter.js)
@@ -250,7 +252,7 @@
     if (!ck.ok) { // v7: no daily limit and no technique gate; only the physics and your soul's budget say no
       // not thrown: the spent attempt must be saved. why is one plain sentence (the technique first, then the physics)
       var laws = ck.ok ? [] : ck.why.filter(function (w) { return !/^That takes /.test(w) || rq.ok; }); // the school is said once
-      var why = [rq.ok ? '' : rq.why].concat(laws).filter(Boolean).join(' ');
+      var why = [rq.ok || !rq.tech ? '' : rq.why].concat(laws).filter(Boolean).join(' ');
       return { ok: false, why: why, laws: laws, need: rq.need || [], tech: rq.tech, facts: ck.facts, recipe: ck.recipe || recipe, attempts: left };
     }
     var out = { ok: true, spell: null, learnt: null, facts: ck.facts, recipe: ck.recipe, tech: rq.tech, attempts: left };
@@ -436,6 +438,7 @@
         if ((result === 'win' || result === 'tamed') && !owner && chk.dmg < chk.foeHp * (e.kind === 'spar' ? 0.45 : e.kind === 'story' ? root.ELY_STORY.need(e.foe) : e.live ? 0.12 : 0.8)) fail(e.live ? 'They were already on their knees when you struck. That one does not count.' : 'That fight does not add up: your casts could not have done ' + Math.round(chk.foeHp) + ' damage.');
         k.enc = null;
         if (!owner) wearFrom(c, chk.blows);
+        if (!owner && root.ELY_WEAVE) Object.keys(chk.used).forEach(function (id) { var f = /^f:/.test(id) && k.forged[+id.slice(2)]; if (f && f.recipe) root.ELY_WEAVE.practised(c, f.recipe, Math.min(12, chk.used[id])); }); // v24: a kept skill gathers faster the more it is used
         if (!owner && root.ELY_ARTS) { res.arts = {}; Object.keys(chk.arts).forEach(function (st) { var up = root.ELY_ARTS.gain(c, st, Math.min(60, chk.arts[st])); res.arts[st] = { lv: root.ELY_ARTS.level(c, st), ups: up }; }); }
         if (!owner) Object.keys(chk.hand).forEach(function (id) { var hw = chk.hand[id], f = root.ELY_BODY && root.ELY_BODY.FIELD_OF[hw.s.recipe.mech]; if (PHYS.hone) PHYS.hone(c, hw.s, Math.min(20, hw.n)); if (root.ELY_WEAVE) root.ELY_WEAVE.practised(c, hw.s.recipe, Math.min(12, hw.n * 2)); /* a real fight counts double */ if (f) root.ELY_BODY.learn(c, 'f', f, Math.min(4, 0.6 * hw.n)); }); // weaving by hand teaches as much as a kept skill
         if (root.ELY_BODY && !owner) Object.keys(chk.mats || {}).forEach(function (id) { root.ELY_BODY.learn(c, 'm', id, Math.min(4, 1.5 * chk.mats[id])); }); // using it teaches you what books cannot

@@ -391,3 +391,9 @@ html.at-gate .ely { animation: gatein 1.5s ease both .5s; } @keyframes gatein { 
 
 .flesh { grid-column: 1 / -1; position: relative; height: 15px; background: rgba(255, 255, 255, .07); } .flesh i { position: absolute; inset: 0 auto 0 0; background: rgba(233, 182, 92, .38); } .flesh small { position: relative; padding-left: 7px; line-height: 15px; color: var(--bone); }
 .flesh { order: 9; }
+
+/* laid energy (v24) */
+.lay-veil { position: fixed; inset: 0; z-index: 3; background: #020103; opacity: 0; display: none; pointer-events: none; }
+.h-laid { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); display: flex; gap: 14px; pointer-events: none; } .h-laid span { position: relative; padding-bottom: 6px; font-size: 13.5px; color: #f3ead6; text-shadow: 0 1px 6px #000; } .h-laid i { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--c); width: 100%; }
+.w-tell { flex: 1; } .w-tell b { display: block; } .w-price { display: block; margin-top: 3px; color: #ffb59a; font-size: 13px; line-height: 1.35; } .w-price:empty { display: none; }
+@media (max-width: 760px) { .h-laid { bottom: 208px; } }

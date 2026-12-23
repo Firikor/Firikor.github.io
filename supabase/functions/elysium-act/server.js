@@ -22,6 +22,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-trade.js"; // Pell the trader (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-dig.js"; // digging and the pack (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-matter.js"; // what the world is made of (v14)
+import "https:// energy put somewhere and kept there (v24): load before elysium-weave.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-weave.js"; // descriptions into parts (v16)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-party.js"; // parties and the Rootwarden (v6): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@7f530108412442583e6122ffbfec12447006ca15/assets/js/elysium-moves.js"; // moves of your own design (v6): load before elysium-act.js
