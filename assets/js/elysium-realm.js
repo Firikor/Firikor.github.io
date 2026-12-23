@@ -90,9 +90,10 @@
     }
     M.t = clamp(M.t + d, -100, 100); M.f = clamp((M.f || 0) + fear - 1, 0, 100);
     if (id && Math.abs(d) >= 5) P.friends.forEach(function (w) { feel(k, w, d * 0.3); }); // they talk to each other
-    var W = P.wants; if (W && R && W.ask.test(low) && !(R.probs[W.prob] || {}).done && !again) {
-      var way = M.t + (care && m.reason ? 8 : 0) >= W.at ? W.way : W.lie && (M.b || 0) >= 30 ? 'tricked' : W.lie && M.f >= 34 ? 'scared' : W.prob === 'mill' && M.f >= 45 ? 'sluice' : null;
-      if (way) { var p = R.probs[W.prob] = R.probs[W.prob] || { n: {} }; res.got = finishProb(c, k, R, W.prob, way, tl); res.solved = W.prob; res.way = way; line = way === 'scared' ? 'All right. All right! It is open. It is open, look. Please go away.' : way === 'tricked' ? 'You might have said so at the start. Of course. At once. Brannock, the gate!' : W.yes; mood = way === 'scared' ? 'afraid' : 'warm'; d = Math.max(d, 6); }
+    var W = P.wants; var bought = W && W.prob === 'gate' && res.paid >= PRICE; /* he named a price, and this is it */
+    if (W && R && (bought || W.ask.test(low)) && !(R.probs[W.prob] || {}).done && !again) {
+      var way = bought ? 'paid' : M.t + (care && m.reason ? 8 : 0) >= W.at ? W.way : W.lie && (M.b || 0) >= 30 ? 'tricked' : W.lie && M.f >= 34 ? 'scared' : W.prob === 'mill' && M.f >= 45 ? 'sluice' : null;
+      if (way) { var p = R.probs[W.prob] = R.probs[W.prob] || { n: {} }; res.got = finishProb(c, k, R, W.prob, way, tl); res.solved = W.prob; res.way = way; line = way === 'scared' ? 'All right. All right! It is open. It is open, look. Please go away.' : way === 'tricked' ? 'You might have said so at the start. Of course. At once. Brannock, the gate!' : way === 'paid' ? 'Sixty. Good. A pleasure doing business. Brannock! The gate.' : W.yes; mood = way === 'scared' ? 'afraid' : 'warm'; d = Math.max(d, 6); }
       else if (!line && !m.threat && !/^\s*(why|who|what|how|where|when)\b/.test(low)) line = P.no;
     }
     if (!line && (m.ask || !(m.praise || m.insult || m.threat || m.sorry))) { var tp = P.topics.filter(function (q) { return q[0].test(low); })[0]; if (tp) line = M.t <= -45 ? 'Ask somebody who likes you.' : tp[1]; }
@@ -116,7 +117,7 @@
     var J = JOBS[a.kind], day = Math.floor(tl.now / 864e5), res = {}; if (!J) tl.fail('There is no such work.'); k.job = k.job && k.job.kind ? k.job : null; var D = k.jobs = k.jobs && k.jobs.day === day ? k.jobs : { day: day, n: 0 };
     if (a.op === 'drop') { k.job = null; return { job: null }; } if (a.op === 'take') { if (k.job) tl.fail('You already have work: ' + JOBS[k.job.kind].name + '.'); if (D.n >= 8 && !tl.owner) tl.fail('That is all the work there is today.'); k.job = { kind: a.kind, at: tl.now, e: 0 }; return { job: k.job }; }
     if (!k.job || k.job.kind !== a.kind) tl.fail('You have not taken that work.');
-    if (a.kind === 'smith') { var it = (k.items || []).filter(function (q) { return q.id === a.item; })[0]; if (!it) tl.fail('You have nothing to hand over.'); if ((it.at || it.made || 0) && (it.at || it.made) < k.job.at) tl.fail('That is an old one. They want it new.'); k.items = k.items.filter(function (q) { return q !== it; }); if (k.eq) Object.keys(k.eq).forEach(function (s) { if (k.eq[s] === it.id) delete k.eq[s]; }); }
+    if (a.kind === 'smith') { var it = (k.items || []).filter(function (q) { return q.id === a.item; })[0]; if (!it) tl.fail('You have nothing to hand over.'); if (it.lent) tl.fail('That one is only lent to you.'); if ((it.at || it.made || 0) && (it.at || it.made) < k.job.at) tl.fail('That is an old one. They want it new.'); k.items = k.items.filter(function (q) { return q !== it; }); if (k.eq) Object.keys(k.eq).forEach(function (s) { if (k.eq[s] === it.id) delete k.eq[s]; }); }
     if (a.kind === 'cook') { if (((k.mats || {})['cooked meat'] || 0) < 3) tl.fail('They asked for three. You have ' + ((k.mats || {})['cooked meat'] || 0) + '.'); k.mats['cooked meat'] -= 3; if (!k.mats['cooked meat']) delete k.mats['cooked meat']; }
     if (a.kind === 'healer') { var B = 2e4; try { B = Math.max(B, root.ELY_PHYS.budget(c, 'Healing')); } catch (e) { /* none */ } k.job.e += clamp(+a.E || 0, 0, Math.min(B, 2100)); /* a body can only take so much at a time */ if (k.job.e < 8000) return { part: k.job.e / 8000, job: k.job }; }
     if (a.kind === 'smuggler') { if (tl.now - k.job.at < 25000) tl.fail('Nobody walks that fast.'); if (a.seen) { k.job = null; crime(c, k, x.realm, 0.5, tl); return { seen: 1, job: null }; } }

@@ -515,7 +515,7 @@
       H.ctl.append(h('div', { class: 's-head' }, h('b', null, first ? 'How do you like to move?' : 'How you move'), h('button', { class: 'linkish', onclick: closeCtl }, 'close')),
         row('Walk', 'move', [['keys', phone ? 'Stick' : 'Keys'], ['click', phone ? 'Tap to move' : 'Click to move']], tips[c.move]),
         row('Camera', 'cam', phone ? [['free', 'Free'], ['follow', 'Follows you']] : [['free', 'Free'], ['follow', 'Follows you'], ['mouse', 'Mouse look']], cams[c.cam]),
-        phone ? null : row('A and D', 'ad', [['strafe', 'Step sideways'], ['turn', 'Turn']]),
+        phone ? '' : row('A and D', 'ad', [['strafe', 'Step sideways'], ['turn', 'Turn']]),
         row('Running', 'run', phone ? [['hold', 'Push the stick far'], ['always', 'Always run']] : [['hold', 'Hold Shift'], ['toggle', 'Shift switches'], ['always', 'Always (Shift walks)']]),
         row('Looking up', 'invertY', [[false, 'Normal'], [true, 'Inverted']]),
         h('div', { class: 's-btns' }, h('button', { class: 'btn big', onclick: function () { W.setControls({}); closeCtl(); } }, first ? 'Play' : 'Done'), h('small', { class: 'note' }, 'Change this any time with ⚙ Move' + (phone ? '' : ' or K') + '.')));
