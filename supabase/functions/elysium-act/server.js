@@ -205,27 +205,30 @@ export async function handle(req, sb) {
     if (TRADE_ACTS[action]) ctx.tradeSalt = await tradeSalt();
     // v25: the shared record. Two people may change it at once, so it is written only if nobody else has since, and tried again if they have
     const RL = globalThis.ELY_REALM, uses = RL && RL.USES[action];
-    let out = null;
+    let out = null, cur = rev, saved = null;
+    const put = async (m) => { // your own row, only if nothing else of yours has changed it since
+      m.kit.rev = (cur || 0) + 1; const patch = {}; for (const col of WRITABLE) if (col in m) patch[col] = m[col];
+      let up = sb.from("characters").update(patch).eq("id", user.id); up = cur == null ? up.is("kit->>rev", null) : up.eq("kit->>rev", String(cur));
+      const q = await up.select().maybeSingle(); if (q.error) throw new Error(q.error.message); if (q.data) cur = m.kit.rev; return q;
+    };
+    // yours is written first and the shared record second, so one player asking twice at once can never be paid twice; if the second fails, yours is put back
+    const orig = uses ? structuredClone(me) : null, undo = async () => { if (saved) await put(structuredClone(orig)); };
     for (let n = 0; ; n++) {
       let was = "", row = null;
       if (uses) { const q = await sb.from("world").select("value").eq("key", "realm").maybeSingle(); if (q.error) throw new Error(q.error.message); row = q.data; ctx.realm = (row && row.value) || { rev: 0 }; was = JSON.stringify(ctx.realm); }
       const before = ctx.realm && ctx.realm.rev || 0;
-      out = ACT.run(uses ? structuredClone(me) : me, action, args, ctx);
+      try { out = ACT.run(uses ? structuredClone(orig) : me, action, args, ctx); } catch (e) { await undo(); throw e; }
       if (!uses || JSON.stringify(out.realm) === was) break;
+      const mine = await put(out.me); if (!mine.data) return json({ error: "Something else changed your character a moment ago. Try again." }, 409, h); saved = mine;
       out.realm.rev = before + 1;
       const w = row ? await sb.from("world").update({ value: out.realm }).eq("key", "realm").eq("value->>rev", String(before)).select("key") : await sb.from("world").insert({ key: "realm", value: out.realm }).select("key");
       if (!w.error && w.data && w.data.length) { out.res.land = out.realm; break; }
-      if (n >= 4) return json({ error: "Everybody is doing something at once. Try again." }, 409, h);
+      if (n >= 4) { await undo(); return json({ error: "Everybody is doing something at once. Try again." }, 409, h); }
       await new Promise((r) => setTimeout(r, 40 + Math.random() * 120));
     }
     if (out.nosave) return json({ me, res: out.res }, 200, h);
 
-    const k = out.me.kit; k.rev = (rev || 0) + 1;
-    const patch = {}; for (const col of WRITABLE) if (col in out.me) patch[col] = out.me[col];
-    let up = sb.from("characters").update(patch).eq("id", user.id);
-    up = rev == null ? up.is("kit->>rev", null) : up.eq("kit->>rev", String(rev));
-    const saved = await up.select().maybeSingle();
-    if (saved.error) throw new Error(saved.error.message);
+    if (!saved || uses && !out.res.land) saved = await put(out.me);
     if (!saved.data) return json({ error: "Something else changed your character a moment ago. Try again." }, 409, h);
     if ((action === "bind" || action === "attempt") && out.res?.spell?.recipe) { // the book of skills (v18): one row of the world table for each kind of skill
       try { const WV = globalThis.ELY_WEAVE, key = WV.bookKey(out.res.spell.recipe), p = await sb.from("world").select("value").eq("key", key).maybeSingle(); const page = WV.entry(p.data?.value, saved.data, out.res.spell), wr = await sb.from("world").upsert({ key, value: page }); if (wr.error) throw wr.error; out.res.page = page; } catch (e) { console.error("book", e); /* the skill is made either way */ }

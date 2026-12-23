@@ -83,7 +83,8 @@
       if (!res.ok || !j || j.error) throw new Error((j && j.error) || 'The realm did not answer. Try again in a moment.');
       return j;
     };
-    this.act = async function (me, action, args) { return self.call(action, args); };
+    // one at a time: the world now asks for things by itself (marks, repairs), and two at once would refuse each other
+    var turn = Promise.resolve(); this.act = function (me, action, args) { var p = turn.then(function () { return self.call(action, args); }); turn = p.catch(function () {}); return p; };
     this.signIn = async function (alias, pw) {
       var r = await sb.auth.signInWithPassword({ email: emailFor(alias), password: pw });
       if (r.error) throw new Error('Alias or password not recognised.');
