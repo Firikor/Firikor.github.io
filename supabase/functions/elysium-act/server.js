@@ -231,6 +231,7 @@ export async function handle(req, sb) {
       out.realm.rev = before + 1;
       const w = row ? await sb.from("world").update({ value: out.realm }).eq("key", "realm").eq("value->>rev", String(before)).select("key") : await sb.from("world").insert({ key: "realm", value: out.realm }).select("key");
       if (!w.error && w.data && w.data.length) { out.res.land = out.realm; break; }
+      if (w.error && w.error.code !== "23505") { console.error("the shared world was not saved:", w.error.message); out.res.alone = 1; break; } // what you did still happened to you: only the others do not see it
       if (n >= 4) { await undo(); return json({ error: "Everybody is doing something at once. Try again." }, 409, h); }
       await new Promise((r) => setTimeout(r, 40 + Math.random() * 120));
     }
