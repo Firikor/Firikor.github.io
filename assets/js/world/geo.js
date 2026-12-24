@@ -20,7 +20,7 @@ G.fbm = fbm; G.hash2 = hash2;
 G.SIZE = 1700;                 // the playable square, centred on the origin
 G.EDGE = 780;                  // beyond this the world walls itself in with mountains
 G.CITY = { x: -480, z: 0, r: 118, top: 58 };          // the City of Monks: a basalt plateau above the forest
-G.PEAK = { x: -480, z: -96, top: 128 };                // Azarius's mountain, the pagoda on top
+G.PEAK = { x: -480, z: -96, top: 96 };                // Azarius's mountain, the pagoda on top
 G.RAMP = { x0: -366, x1: -248, z: 0, w: 6, wall: 7.2, top: 58, foot: 5, flights: 5, land: 5, slab: 11 }; // the great stair down to the forest: five flights, four landings, a stone apron at each end
 /* its height under your feet: a smooth line through the middle of every step (the steps themselves are drawn by the world) */
 G.rampY = function (x) {
@@ -29,6 +29,15 @@ G.rampY = function (x) {
   const i = Math.floor(u / (run + R.land)), v = Math.min(run, u - i * (run + R.land)); return R.top - rise * (i + v / run);
 };
 G.onStair = function (x, z) { const R = G.RAMP; return Math.abs(z - R.z) <= R.wall && x >= R.x0 - R.slab && x <= R.x1 + R.slab; };
+/* v32: the dragon's stair: four flights and three wide landings, from the well plaza to the pagoda's door */
+G.CLIMB = { x: -480, z0: -20, z1: -80, w: 5, wall: 6.5, flights: 4, land: 4, wide: 11 };
+G.climbY = function (z) {
+  const R = G.CLIMB, run = (R.z0 - R.z1 - (R.flights - 1) * R.land) / R.flights, rise = (G.PEAK.top - G.CITY.top) / R.flights, u = R.z0 - z;
+  if (u <= 0) return G.CITY.top; if (z <= R.z1) return G.PEAK.top;
+  const i = Math.floor(u / (run + R.land)), v = Math.min(run, u - i * (run + R.land)); return G.CITY.top + rise * (i + v / run);
+};
+G.landing = function (z) { const R = G.CLIMB, run = (R.z0 - R.z1 - (R.flights - 1) * R.land) / R.flights, u = R.z0 - z, i = Math.floor(u / (run + R.land)), v = u - i * (run + R.land); return u > 0 && i < R.flights - 1 && v >= run; };
+G.onClimb = function (x, z) { const R = G.CLIMB, d = Math.abs(x - R.x); return z <= R.z0 && z >= R.z1 && (d <= R.wall || d <= R.wide && G.landing(z)); };
 G.TREE = { x: 640, z: 0, r: 26, h: 150 };              // the world-tree at the Heart: the landmark you see from everywhere
 G.RIVER = function (x) { return 205 + 55 * Math.sin(x / 95) + 18 * Math.sin(x / 31); };
 G.BONES = { x: -30, z: -300 };                          // the ribs of something vast, half sunk in the Hollows
@@ -85,10 +94,11 @@ function rawHeight(x, z) {
     h += Math.max(raw * 0.25, step) * m + (pd < 14 ? (G.PEAK.top - G.CITY.top) - Math.max(raw * 0.25, step) : 0) * m;
   }
   // the stair to the pagoda (north from the plaza)
-  if (Math.abs(x - G.PEAK.x) < 4 && z < -22 && z > G.PEAK.z + 12) {
-    const t = sst(-22, G.PEAK.z + 12, z);
-    h = Math.max(h, G.CITY.top + (G.PEAK.top - G.CITY.top) * t);
-  }
+  { const R = G.CLIMB, dx = Math.abs(x - R.x); // the shoulder of the hill it is laid on
+    if (dx < 34 && z < R.z0 + 1 && z > R.z1 - 4) {
+      const inn = z < R.z0 - 1 && z > R.z1, bed = G.climbY(z) - (inn ? 1.7 : 0.1), hw = R.wide + 0.6, side = 1 - sst(hw, hw + Math.max(5, Math.abs(h - bed) * 1.1), dx);
+      h = lerp(h, bed, side);
+    } }
   // the great stair down to the forest
   { const R = G.RAMP, dz = Math.abs(z - R.z); // the spur of earth it is laid on: a little lower than the stone, falling away at the sides
     if (dz < 60 && x > R.x0 - 24 && x < R.x1 + 30) {
@@ -104,7 +114,7 @@ function rawHeight(x, z) {
 G.LASTLIGHT = { x: -212, z: 128, r: 24 }; G.GLADE = { x: -276, z: -124, r: 17 };
 G.MILL = { x: -304, z: 238, r: 20 }; G.GATE = { x: -372, z: 312, r: 17 }; G.GAP = { x: -236, z: 292, L: 62, w: 7.5, d: 9 }; // Underfold (v25): a drowned mill, a shut granary, and a cut where a bridge was
 const FLAT = [G.LASTLIGHT, G.GLADE, G.MILL, G.GATE];
-G.height = function (x, z) { return G.onStair(x, z) ? G.rampY(x) : G.bed(x, z); };
+G.height = function (x, z) { return G.onStair(x, z) ? G.rampY(x) : G.onClimb(x, z) ? G.climbY(z) : G.bed(x, z); };
 G.bed = function (x, z) { // the earth itself, without the stone laid on it
   let h = rawHeight(x, z);
   for (const f of FLAT) { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r + 12) { if (f.y == null) f.y = Math.max(3, rawHeight(f.x, f.z)); h = lerp(h, f.y + fbm(x * 0.09, z * 0.09, 2) * 0.12, 1 - sst(f.r, f.r + 12, d)); } }
@@ -142,7 +152,7 @@ G.NODES = {
   gate: [C.x + 112, C.z], arrival: [C.x + 88, C.z], 'av-stones': [C.x + 80, C.z], 'av-train': [C.x + 64, C.z], 'av-guild': [C.x + 50, C.z], 'plaza-e': [C.x + 20, C.z],
   plaza: [C.x + 6, C.z + 6], 'plaza-n': [C.x, C.z - 20], 'plaza-nw': [C.x - 16, C.z - 14], 'plaza-w': [C.x - 20, C.z], 'plaza-sw': [C.x - 16, C.z + 16], 'plaza-s': [C.x + 14, C.z + 16],
   'door-guild': [C.x + 50, C.z - 19], 'door-dojo': [C.x + 14, C.z + 26], 'door-library': [C.x - 40, C.z - 21], 'door-smithy': [C.x - 41, C.z + 2], 'door-tailor': [C.x - 34, C.z + 28],
-  training: [C.x + 64, C.z + 18], stones: [C.x + 80, C.z - 14], stair: [C.x, C.z - 26]
+  training: [C.x + 64, C.z + 18], stones: [C.x + 80, C.z - 14], stair: [C.x, C.z - 18]
 };
 G.EDGES = [['gate', 'arrival'], ['arrival', 'av-stones'], ['av-stones', 'av-train'], ['av-train', 'av-guild'], ['av-guild', 'plaza-e'], ['plaza-e', 'plaza'],
   ['av-stones', 'stones'], ['av-train', 'training'], ['av-guild', 'door-guild'], ['plaza', 'plaza-n'], ['plaza-n', 'stair'], ['plaza', 'plaza-nw'], ['plaza-nw', 'door-library'],

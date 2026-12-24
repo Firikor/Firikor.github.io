@@ -1,5 +1,6 @@
 /* Elysium in three dimensions: the ground, the sky, the bodies on it, and the fights between them.
    This file only simulates and draws. Every reward still comes from the server (elysium-act), which checks the log of each fight. */
+import { dragonStair } from './stair.js';
 import * as THREE from 'three';
 import G from './geo.js';
 import * as M from './models.js';
@@ -272,11 +273,11 @@ export function createWorld(opt) {
   /* the great stair (v23): stone steps you can count, a wall to lean on, a landing with lamps every ten metres down, a gate at each end */
   function greatStair() {
     const R = G.RAMP, run = (R.x1 - R.x0 - (R.flights - 1) * R.land) / R.flights, n = 34, rn = run / n, stone = M.mat('#8b8391', { roughness: 0.92 }), wallM = M.mat(M.COLOURS.BASALT2), cap = M.mat('#a79f98', { roughness: 0.85 }), D = new THREE.Object3D(), C = new THREE.Color();
-    const st = new THREE.InstancedMesh(new THREE.BoxGeometry(rn + 0.05, 0.9, R.w * 2), M.mat('#ffffff', { roughness: 0.92 }), n * R.flights); st.receiveShadow = true; let k = 0;
+    const st = new THREE.InstancedMesh(new THREE.BoxGeometry(rn + 0.05, 0.9, R.w * 2), M.mat('#ffffff', { roughness: 0.92 }), n * R.flights), ed = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.06, R.w * 2), cap, n * R.flights); st.receiveShadow = ed.receiveShadow = true; let k = 0; // each step has a worn, paler edge
     const flat = (a, b, y) => { const o = new THREE.Mesh(new THREE.BoxGeometry(b - a, 1.6, R.wall * 2), stone); o.receiveShadow = true; o.position.set((a + b) / 2, y - 0.8, R.z); scene.add(o); statics.push(o); const l = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, R.w * 2 - 1), cap); for (const x of [a + 0.7, b - 0.7]) { const q = l.clone(); q.position.set(x, y + 0.01, R.z); scene.add(q); statics.push(q); } };
-    for (let f = 0; f < R.flights; f++) { const x0 = R.x0 + f * (run + R.land); for (let i = 0; i < n; i++) { const x = x0 + (i + 0.5) * rn; D.position.set(x, G.rampY(x) - 0.45, R.z); D.updateMatrix(); st.setMatrixAt(k, D.matrix); st.setColorAt(k++, C.set('#8b8391').offsetHSL(0, 0, (G.hash2(f * 40 + i, 5) - 0.5) * 0.07 + (i % 2 ? 0.012 : -0.012))); }
+    for (let f = 0; f < R.flights; f++) { const x0 = R.x0 + f * (run + R.land); for (let i = 0; i < n; i++) { const x = x0 + (i + 0.5) * rn; D.position.set(x, G.rampY(x) - 0.45, R.z); D.updateMatrix(); st.setMatrixAt(k, D.matrix); D.position.x += rn / 2 - 0.03; D.position.y = G.rampY(x) + 0.0; D.updateMatrix(); ed.setMatrixAt(k, D.matrix); st.setColorAt(k++, C.set('#8b8391').offsetHSL(0, 0, (G.hash2(f * 40 + i, 5) - 0.5) * 0.07 + (i % 2 ? 0.012 : -0.012))); }
       if (f < R.flights - 1) flat(x0 + run, x0 + run + R.land, G.rampY(x0 + run + 1)); }
-    st.instanceMatrix.needsUpdate = true; st.computeBoundingSphere(); scene.add(st); flat(R.x0 - R.slab, R.x0, R.top); flat(R.x1, R.x1 + R.slab, R.foot);
+    for (const q of [st, ed]) { q.instanceMatrix.needsUpdate = true; q.computeBoundingSphere(); scene.add(q); } flat(R.x0 - R.slab, R.x0, R.top); flat(R.x1, R.x1 + R.slab, R.foot);
     // the walls follow the steps: one long shape for each side, a paler stone along the top
     const pts = [R.x0]; for (let f = 0; f < R.flights; f++) { const x0 = R.x0 + f * (run + R.land); pts.push(x0 + run); if (f < R.flights - 1) pts.push(x0 + run + R.land); }
     const band = (up, dn, d, m, z) => { const s = new THREE.Shape(); pts.forEach((x, i) => s[i ? 'lineTo' : 'moveTo'](x, G.rampY(x) + up)); pts.slice().reverse().forEach((x) => s.lineTo(x, G.rampY(x) - dn)); const o = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }), m); o.castShadow = o.receiveShadow = true; o.position.z = z - d / 2; scene.add(o); statics.push(o); };
@@ -293,9 +294,9 @@ export function createWorld(opt) {
       hallWalls(obj, p.x, p.z, rot);
     }
   }
-  const pg = M.pagoda(5, 20); put(pg, G.PEAK.x, G.PEAK.z, 0); addCollider({ x: G.PEAK.x, z: G.PEAK.z, w: 24, d: 24 });
-  const drag = M.dragon(17, 40); drag.position.set(G.PEAK.x, G.height(G.PEAK.x, G.PEAK.z) + 6, G.PEAK.z); scene.add(drag);
-  greatStair();
+  const pg = M.pagoda(6, 16); put(pg, G.PEAK.x, G.PEAK.z, 0); addCollider({ x: G.PEAK.x, z: G.PEAK.z, w: 21, d: 21 });
+  const drag = M.dragon(15, 44); drag.position.set(G.PEAK.x, G.height(G.PEAK.x, G.PEAK.z) + 6, G.PEAK.z); scene.add(drag);
+  greatStair(); dragonStair({ THREE, scene, G, M, put, statics, addCollider, HQ });
   // a parapet round the cliff edge, broken by the gate
   for (let i = 0; i < 64; i++) {
     const a = i / 64 * Math.PI * 2, x = G.CITY.x + Math.cos(a) * (G.CITY.r - 4), z = G.CITY.z + Math.sin(a) * (G.CITY.r - 4);
@@ -305,7 +306,6 @@ export function createWorld(opt) {
     put(seg, x, z, -a + Math.PI / 2, 0.55); addCollider({ x, z, w: 11.2, d: 1.6, rot: a - Math.PI / 2, top: G.CITY.top + 1.3 });
     if (i % 4 === 0) put(M.lantern(), x - Math.cos(a) * 1.5, z - Math.sin(a) * 1.5);
   }
-  for (let k = 0; k < 14; k++) { const t = k / 13, z = -24 - t * (Math.abs(G.PEAK.z) - 36); for (const s of [-1, 1]) put(M.lantern(), G.PEAK.x + s * 5.5, z); }
   const wellObj = put(M.well(), G.place('well').x, G.place('well').z); addCollider({ x: wellObj.position.x, z: wellObj.position.z, r: 2.4 });
   // four obelisks round the well, carved with gold
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, x = wellObj.position.x + Math.cos(a) * 13, z = wellObj.position.z + Math.sin(a) * 13; put(M.obelisk(14), x, z, a); addCollider({ x, z, r: 1.4 }); }
@@ -349,10 +349,12 @@ export function createWorld(opt) {
   function objPos() { if (!objective) return null; if (objective.npc) { const n = npcs.find((x) => x.id === objective.npc); return n ? { x: n.pos.x, z: n.pos.z } : null; } if (objective.place) { const p = G.place(objective.place); return p ? { x: (p.door || [p.x])[0], z: p.door ? p.door[1] : p.z } : null; } return { x: objective.x, z: objective.z }; }
   /* v27: outside the City the way is marked too: small lamps on stones, standing along the path from where you are to where you are going. They stay put as you walk; they only light and go out */
   let way = [], wayLen = 0, wayNext = null; const LAMPS = 44, lampS = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.2, 0.9, 6).translate(0, 0.45, 0), M.mat(M.COLOURS.BASALT2), LAMPS), lampF = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.15, 0).scale(1, 1.5, 1).translate(0, 1.2, 0), M.glow('#ffc56a', 3.2, { fog: false }), LAMPS); [lampS, lampF].forEach((q) => { q.count = 0; q.frustumCulled = false; scene.add(q); });
-  const goalMark = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.translate(32, 30); g.beginPath(); g.moveTo(0, 26); g.lineTo(-17, -2); g.lineTo(0, -22); g.lineTo(17, -2); g.closePath(); g.fillStyle = '#ffd98a'; g.strokeStyle = '#1a1208'; g.lineWidth = 5; g.stroke(); g.fill(); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), sizeAttenuation: false, depthTest: false, depthWrite: false, fog: false, transparent: true })); s.scale.setScalar(0.045); s.center.set(0.5, 0); s.renderOrder = 50; s.visible = false; scene.add(s); return s; })();
+  const goalMark = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.translate(32, 30); g.beginPath(); g.moveTo(0, 26); g.lineTo(-17, -2); g.lineTo(0, -22); g.lineTo(17, -2); g.closePath(); g.fillStyle = '#ffd98a'; g.strokeStyle = '#1a1208'; g.lineWidth = 5; g.stroke(); g.fill(); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), sizeAttenuation: false, depthTest: false, depthWrite: false, fog: false, transparent: true })); s.scale.setScalar(0.05); s.center.set(0.5, 0); s.renderOrder = 50; s.visible = false; scene.add(s); return s; })();
+  // and a shaft of the same light standing on the place itself, so that it can be found from a hill
+  const goalBeam = (() => { const g = new THREE.CylinderGeometry(0.55, 0.55, 46, 14, 1, true).translate(0, 23, 0), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 1 } }, vertexShader: 'varying float vH; void main(){ vH = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float vH; uniform float uK; void main(){ float a = pow(1. - vH, 1.7) * .5 * uK; gl_FragColor = vec4(vec3(1., .78, .38) * a, a); }' }), b = new THREE.Mesh(g, m), r = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.05, 6, 36).rotateX(Math.PI / 2), M.glow('#ffc56a', 2.4, { fog: false })); b.frustumCulled = false; b.add(r); r.position.y = 0.12; b.visible = false; scene.add(b); return b; })();
   function updateWay() {
-    const o = objPos(), px = player.pos.x, pz = player.pos.z, up = boarded() || !!(BOARD && BOARD.falling); goalMark.visible = !!o && !up && Math.hypot(o.x - px, o.z - pz) > 5; if (!o || up) { way = []; wayNext = null; wayLen = 0; lampS.count = lampF.count = 0; return; }
-    way = G.way(px, pz, o.x, o.z); goalMark.position.set(o.x, Math.max(0, G.height(o.x, o.z)) + 3, o.z); let x = px, z = pz, L = 0, n = 0; wayNext = null;
+    const o = objPos(), px = player.pos.x, pz = player.pos.z, up = boarded() || !!(BOARD && BOARD.falling); goalMark.visible = goalBeam.visible = !!o && !up && Math.hypot(o.x - px, o.z - pz) > 5; if (!o || up) { way = []; wayNext = null; wayLen = 0; lampS.count = lampF.count = 0; return; }
+    way = G.way(px, pz, o.x, o.z); goalMark.position.set(o.x, Math.max(0, G.height(o.x, o.z)) + 3, o.z); goalBeam.position.copy(goalMark.position).setY(goalMark.position.y - 3); goalBeam.material.uniforms.uK.value = clamp((Math.hypot(o.x - px, o.z - pz) - 6) / 14, 0, 1); let x = px, z = pz, L = 0, n = 0; wayNext = null;
     way.forEach((w, i) => { const d = Math.hypot(w[0] - x, w[1] - z); if (!wayNext && L + d >= 15) { const k = d ? (15 - L) / d : 1; wayNext = [x + (w[0] - x) * k, z + (w[1] - z) * k]; } L += d; x = w[0]; z = w[1]; if (!w[2] || i === way.length - 1 || n >= LAMPS) return; const q = way[i + 1], dx = q[0] - x, dz = q[1] - z, l = Math.hypot(dx, dz) || 1, s = (Math.round(x * 3 + z * 7) & 1 ? 1 : -1) * 2.1, lx = x + dz / l * s, lz = z - dx / l * s; if (Math.hypot(lx - G.LASTLIGHT.x, lz - G.LASTLIGHT.z) < 4) return; dummyObj.position.set(lx, G.height(lx, lz), lz); dummyObj.rotation.set(0, i, 0); dummyObj.scale.setScalar(1); dummyObj.updateMatrix(); lampS.setMatrixAt(n, dummyObj.matrix); lampF.setMatrixAt(n++, dummyObj.matrix); });
     if (!wayNext) wayNext = [o.x, o.z]; wayLen = L; lampS.count = lampF.count = n; lampS.instanceMatrix.needsUpdate = lampF.instanceMatrix.needsUpdate = true;
   }
@@ -371,8 +373,6 @@ export function createWorld(opt) {
   [[17, 17], [-17, 17], [17, -17], [-17, -17]].forEach((b) => { put(M.brazier(), C0.x + b[0], C0.z + b[1]); addCollider({ x: C0.x + b[0], z: C0.z + b[1], r: 0.8 }); });
   [30, 44, 58, 72, 96, 104].forEach((dx, i) => { for (const sd of [-1, 1]) { const x = C0.x + dx, z = C0.z + sd * 9.5; if (G.allPlaces().some((p) => Math.hypot(p.x - x, p.z - z) < 7)) continue; put((i + (sd > 0 ? 1 : 0)) % 2 ? M.blossom() : M.bonsai(), x, z, i); addCollider({ x, z, r: 1.2 }); } });
   // stairs you can see, and gates along the climb to the pagoda
-  for (let zz = -24; zz > G.PEAK.z + 14; zz -= 1.2) { const st = new THREE.Mesh(new THREE.BoxGeometry(8, 0.5, 1.3), M.mat(M.COLOURS.BASALT2)); st.receiveShadow = true; st.position.set(G.PEAK.x, G.height(G.PEAK.x, zz) - 0.2, zz); scene.add(st); statics.push(st); }
-  [-30, -50, -68].forEach((zz) => put(M.torii(9, 7), G.PEAK.x, zz, 0));
   const dummies = G.DUMMIES.map((d) => { const o = put(M.dummy(), d.x, d.z, Math.PI); addCollider({ x: d.x, z: d.z, r: 0.5 }); return Object.assign({ obj: o, hp: 1 }, d); });
   const stones = G.STONES.map((s) => { const o = put(M.stone(s.kg), s.x, s.z); addCollider({ x: s.x, z: s.z, r: o.userData.r * 1.1 }); return Object.assign({ obj: o }, s); });
 
@@ -467,7 +467,7 @@ export function createWorld(opt) {
     put(M.stall(), sx, sz, yaw); addCollider({ x: sx, z: sz, w: 3.9, d: 1.1, rot: -yaw });
     npc('trader', 'Pell', (globalThis.ELY_TRADE || {}).TRADER ? globalThis.ELY_TRADE.TRADER.look : { skin: '#e0a878', hair: 'curls', hairCol: '#6b3a1e', outfit: 'coat', outCol: '#7a5a1e', trim: '#ffd98a', acc: 'hoops' }, 'Human', sx - fx * 1.25, sz - fz * 1.25, yaw, 'trader');
   }
-  { const az = npc('azarius', 'Azarius', null, 'Human', G.PEAK.x, G.PEAK.z + 16, 0, 'azarius'); az.hidden = true; az.model.visible = false; }
+  { const az = npc('azarius', 'Azarius', null, 'Human', G.PEAK.x, G.PEAK.z + 13, 0, 'azarius'); az.hidden = true; az.model.visible = false; }
   const remotes = new Map();
 
   /* ───────────── input ───────────── */
@@ -497,6 +497,8 @@ export function createWorld(opt) {
     else if (k === 'KeyV') cycleAim();
     else if (k === 'KeyL') { if (!e.repeat) focusKey(); }
     else if (k === 'KeyZ') { sneaking = !sneaking; emit('toast', sneaking ? 'You go quietly. What does not see you will not hear you.' : 'You stand up.'); }
+    else if (k === 'Backquote' || k === 'IntlBackslash') { if (!e.repeat) setView(camL ? 0 : camWas); }
+    else if (k === 'Digit0' || k === 'Numpad0') { if (!e.repeat) emit('menu', 'hands'); } // put away what you hold, or take it up again
     else if (k === 'KeyN') emit('menu', 'study');
     else if (k === 'KeyU') emit('menu', 'look');
     else if (k === 'KeyJ') emit('menu', 'realm');
@@ -601,7 +603,7 @@ export function createWorld(opt) {
   function groundAt(x, z) {
     if (BOARD && BOARD.on) { const b = BOARD.ground(x, z); if (b != null) return b; }
     if (G.onStair(x, z)) return G.rampY(x); if (REALM) { const b = REALM.floor(x, z, player.pos.y); if (b != null) return b; }
-    if (Math.abs(x - G.PEAK.x) < 5 && z < -21 && z > G.PEAK.z) return G.height(x, z);
+    if (G.onClimb(x, z)) return G.climbY(z);
     const fi = (x + G.SIZE / 2) / GS, fj = (z + G.SIZE / 2) / GS, i = Math.floor(fi), j = Math.floor(fj); if (i < 0 || j < 0 || i >= SEG || j >= SEG) return G.height(x, z);
     const u = fi - i, v = fj - j, k = j * GW + i, hb = tp.getY(k + GW), hd = tp.getY(k + 1);
     if (u + v <= 1) { const ha = tp.getY(k); return ha + u * (hd - ha) + v * (hb - ha); }
@@ -632,7 +634,7 @@ export function createWorld(opt) {
     } else if (ctrl) { let ax = (want.x * speed - e.vel.x) * ctrl, az = (want.z * speed - e.vel.z) * ctrl; const a = Math.hypot(ax, az), k = Math.min(1, ctrl * dt) / (ctrl * dt) * (grounded && a > grip ? grip / a : 1); e.vel.x += ax * k * dt; e.vel.z += az * k * dt; }
     if (!o.fly) e.vel.y -= g * dt;
     if (!e.swim) air(e.vel, e.airK || (e.airK = bodyK(e)), dt); // the air, against the way you move, with the square of your speed
-    if (e.onGround && !o.fly && !e.swim && (e === player || e.slide > 0) && !(BOARD && (BOARD.on || BOARD.falling)) && !G.onStair(e.pos.x, e.pos.z)) { // gravity along the slope: a thrown body goes further downhill, and feet do not hold on a cliff
+    if (e.onGround && !o.fly && !e.swim && (e === player || e.slide > 0) && !(BOARD && (BOARD.on || BOARD.falling)) && !G.onStair(e.pos.x, e.pos.z) && !G.onClimb(e.pos.x, e.pos.z)) { // gravity along the slope: a thrown body goes further downhill, and feet do not hold on a cliff
       const sx = groundAt(e.pos.x + 0.5, e.pos.z) - groundAt(e.pos.x - 0.5, e.pos.z), sz = groundAt(e.pos.x, e.pos.z + 0.5) - groundAt(e.pos.x, e.pos.z - 0.5), gr = Math.hypot(sx, sz), hold = e.slide > 0 ? MU : MU_FEET; if (gr > hold && gr < 6) { const a = g * (gr - hold) / (1 + gr * gr); e.vel.x -= sx / gr * a * dt; e.vel.z -= sz / gr * a * dt; if (e.slide > 0 && gr > MU) e.slide = Math.max(e.slide, 0.08); } }
     const flying = !grounded && !e.swim, mx = flying ? (ox + e.vel.x) / 2 : e.vel.x, mz = flying ? (oz + e.vel.z) / 2 : e.vel.z, nx = e.pos.x + mx * dt, nz = e.pos.z + mz * dt; // the mean of the two speeds: a jump rises exactly v²/2g
     // too steep to walk up: the slope pushes back
@@ -809,10 +811,11 @@ export function createWorld(opt) {
   function undraw() { if (drawing) { drawing = null; ART3.cancel(); } }
   let seenAt = null; const _ro = new THREE.Vector3(), _rd = new THREE.Vector3(), _rc = new THREE.Vector3();
   const chest = (e) => new THREE.Vector3(e.pos.x, e.pos.y + (e.H || 1.6) * 0.58, e.pos.z);
+  canvas.addEventListener('wheel', (e) => { if (!enabled || paused || arr) return; e.preventDefault(); setView(camL === 0 ? (e.deltaY > 0 ? 1.8 : 0) : camL * (e.deltaY > 0 ? 1.12 : 0.88)); }, { passive: false });
   function underCross(wide) { // what is under the cross, or near enough to it
     camera.updateMatrixWorld(); _ro.copy(camera.position); camera.getWorldDirection(_rd); let best = null, bs = 1; const L = entities;
-    for (const e of L) { if (e === player || e.dead || e.hidden || !e.pos || e.kind === 'npc' || e.model && !e.model.visible || e.kind === 'remote' && e !== locked && !(e.engaged || flatDist(e, player) < 3)) continue; const d0 = flatDist(e, player); if (d0 > 90) continue; _rc.set(e.pos.x, e.pos.y + (e.H || 1.6) * 0.58, e.pos.z).sub(_ro); const d = _rc.length(), along = _rc.dot(_rd); if (along < 1) continue; const a = Math.acos(clamp(along / d, -1, 1)), lim = (wide || (e === locked ? 0.11 : 0.05)) * (phone ? 1.8 : 1) + (e.r || 0.5) / d; if (a / lim < bs) { bs = a / lim; best = e; } }
-    if (best) return { e: best, p: chest(best) }; const p = new THREE.Vector3(); for (let s = 3; s < 90; s += 0.75) { p.copy(_rd).multiplyScalar(s).add(_ro); if (flatDist({ pos: p }, player) > 1.5 && (p.y <= groundAt(p.x, p.z) || solidAt(p.x, p.y, p.z))) return { p }; } return { p };
+    for (const e of L) { if (e === player || e.dead || e.hidden || !e.pos || e.kind === 'npc' || e.model && !e.model.visible || e.kind === 'remote' && e !== locked && !(e.engaged || flatDist(e, player) < 3)) continue; const d0 = flatDist(e, player); if (d0 > 90) continue; _rc.set(e.pos.x, e.pos.y + (e.H || 1.6) * 0.58, e.pos.z).sub(_ro); const d = _rc.length(), along = _rc.dot(_rd); if (along < 1 + lead() * 0.92 && d0 > 1.2) continue; const a = Math.acos(clamp(along / d, -1, 1)), lim = (wide || (e === locked ? 0.11 : 0.05)) * (phone ? 1.8 : 1) + (e.r || 0.5) / d; if (a / lim < bs) { bs = a / lim; best = e; } }
+    if (best) return { e: best, p: chest(best) }; const p = new THREE.Vector3(); for (let s = 3 + lead(); s < 96; s += 0.75) { p.copy(_rd).multiplyScalar(s).add(_ro); if (flatDist({ pos: p }, player) > 1.5 && (p.y <= groundAt(p.x, p.z) || solidAt(p.x, p.y, p.z))) return { p }; } return { p };
   }
   /* a blow or a spell goes where you look. Close to somebody is close enough for a fist; a spell wants a little more care */
   function gaze(s, n) {
@@ -1219,6 +1222,8 @@ export function createWorld(opt) {
     finish('tamed');
   }
   let settling = null; // the last fight has to be written down before the next one begins
+  /* v32: thirty metres apart and it is over. One that began from further off than that (a long shot) lasts until you have been close, or to seventy */
+  const FAR = 30; function tooFar(e) { const d = flatDist(e, player); if (enc) enc.near = Math.min(enc.near == null ? 1e9 : enc.near, d); if (d < (enc && enc.near < FAR - 4 ? FAR : 70)) { if (enc && enc.near < FAR - 4 && d > FAR - 8 && !enc.warned) { enc.warned = 1; emit('toast', 'You are getting away: at 30 m the fight is over.'); } if (enc && d < FAR - 12) enc.warned = 0; return false; } return true; }
   async function finish(result) {
     const e = enc; if (!e) return; enc = null; queued = null;
     if (e.foe && e.foe.kind === 'foe') { const f = e.foe; setTimeout(() => endBout(f), 2200); } // a sparring partner bows out; the monk goes back to his place
@@ -1289,7 +1294,7 @@ export function createWorld(opt) {
     if (engaged) { // it goes for where it last knew you to be; lost, it casts about and strikes at sounds that are not there
       if (knows) { e.last = { x: player.pos.x, z: player.pos.z }; e.lostT = 0; }
       else { e.lostT = (e.lostT || 0) + dt; e.castT = (e.castT || 0) - dt; const near = !e.last || Math.hypot(e.last.x - e.pos.x, e.last.z - e.pos.z) < 1.6; if (near && e.castT <= 0) { const a = e.yaw + (Math.random() - 0.5) * 3.4, r = 2.5 + Math.random() * 4; e.last = { x: e.pos.x + Math.sin(a) * r, z: e.pos.z + Math.cos(a) * r }; e.castT = 1.1; }
-        const real = d; toP = new THREE.Vector3(e.last.x - e.pos.x, 0, e.last.z - e.pos.z); d = toP.length(); if (e.lostT > 1 && e.lostT - dt <= 1) emit('float', { text: 'it has lost you', pos: e.pos.clone().setY(e.pos.y + (e.H || 1.6) + 0.5), col: '#9fd0ff' }); if (real > 40 && e.lostT > 8) { finish('flee'); return; } }
+        const real = d; toP = new THREE.Vector3(e.last.x - e.pos.x, 0, e.last.z - e.pos.z); d = toP.length(); if (e.lostT > 1 && e.lostT - dt <= 1) emit('float', { text: 'it has lost you', pos: e.pos.clone().setY(e.pos.y + (e.H || 1.6) + 0.5), col: '#9fd0ff' }); if (real > 25 && e.lostT > 8) { finish('flee'); return; } }
     }
     let want = new THREE.Vector3();
     if (!engaged && !player.dead && e.kind === 'monster' && !e.cool && !(HAMLET && HAMLET.step) && knows && d < (AGGRO[e.type] || 18) * CAMP.aggroK(e) * appetite && CAMP.aggroK(e) > 0 && !enc) { emit('sound', { k: 'growl', pos: e.pos, fam }); engage(e); } // v6-camp: night hunters see further; nothing comes into firelight
@@ -1306,7 +1311,7 @@ export function createWorld(opt) {
         if (e.atk <= 0 && !unseen && (d >= R[0] && d <= R[1] || e.backT > 1.2)) { e.backT = 0; if (ATTK.begin(e, d)) e.atk = Math.max(0.3, SYS().RT.foeGcdMs(e.agi || 13) / 1000 * 0.55 - 0.3) * (e.angry ? 0.7 : 1); }
       }
       if (fam === 'vines') want.set(0, 0, 0);
-      if (d > 70) { finish('flee'); }
+      if (tooFar(e)) { finish('flee'); return; }
     } else if (!e.engaged) {
       if (e.act || e.st.tk || e.rec > 0 || e.st.open) { ATTK.cancel(e); e.st.open = 0; }
       // wander near home
@@ -1433,7 +1438,7 @@ export function createWorld(opt) {
       else if (p.kind === 'cache') out.push({ kind: 'cache', place: p, x: p.x, z: p.z, r: 2.8, label: 'Gather', act: () => emit('discover', p) });
       else if (p.kind === 'well') out.push({ kind: 'well', place: p, x: p.x, z: p.z, r: 4, label: 'Drink from the ' + p.name, act: () => emit('discover', p) });
     }
-    out.push({ kind: 'pagoda', x: G.PEAK.x, z: G.PEAK.z + 15, r: 6, label: 'Speak to Azarius', act: () => emit('talk', 'azarius') });
+    out.push({ kind: 'pagoda', x: G.PEAK.x, z: G.PEAK.z + 13, r: 6, label: 'Speak to Azarius', act: () => emit('talk', 'azarius') });
     return out;
   }
   const INTER = [];
@@ -1537,7 +1542,11 @@ export function createWorld(opt) {
   const now0 = () => performance.now();
   /* v31: you, from inside. The head is not drawn, the hands come up when they have something in them or something to do, and they go where you look */
   let eyeY = null, busy = 0, raised = 0, outside = false, faceT = null; const _eye = new THREE.Vector3(), _hold = new THREE.Vector3(), _hWant = new THREE.Vector3(), _hEul = new THREE.Euler();
-  const inside = () => enabled && opt.mode !== 'flyover' && !arr && !player.dead;
+  /* v32: over the shoulder, or out of your own eyes. The wheel brings you in and out; ` switches. The cross in the middle is what you act on, whichever it is */
+  let camL = (() => { try { const v = +localStorage.getItem('ely.view'); return v === 0 && localStorage.getItem('ely.view') != null ? 0 : clamp(v || 3.6, 1.6, 6); } catch (e) { return 3.6; } })(), camWas = camL || 3.6, camD = 0.1, conv = 14, camSide = 1;
+  function setView(L) { const was = camL > 0; camL = L < 1.3 ? 0 : clamp(L, 1.6, 6); if (camL) camWas = camL; if (!was && camL) camD = 0.4; try { localStorage.setItem('ely.view', String(camL)); } catch (e) {} if (was !== camL > 0) emit('view', { eyes: !camL }); }
+  const inside = () => enabled && opt.mode !== 'flyover' && !arr && !player.dead && (camL === 0 || camD < 0.75);
+  const lead = () => inside() ? 0 : camD; // how far in front of the camera you are
   function ownBody(dt) {
     const u = player.model.userData; if (!u.arms || !u.head) return; const inn = inside(); u.head.visible = u.head.parent.visible = !inn; if (!inn) { u.arms.forEach((a, i) => { if (a.y0 != null) a.sh.position.y = a.y0; }); return; }
     const at = u.gest || player.st.cast > 0 || castState || drawing || player.st.recoil > 0 || (ART3 && ART3.now) || (holding && holding.pose) || aimT, arms = !!u.held, up1 = arms || enc || boarded() ? 1 : 0; busy += ((at ? 1 : 0) - busy) * (1 - Math.exp(-(at ? 22 : 7) * dt)); raised += (up1 - raised) * (1 - Math.exp(-7 * dt));
@@ -1586,6 +1595,15 @@ export function createWorld(opt) {
     if (arr) { // coming in: down out of the high air, slowing, until it is simply behind you
       arr.t += dt * 1000; const u = clamp(arr.t / arr.T, 0, 1), e = u * u * u * (u * (u * 6 - 15) + 10), a = yawCam + (1 - e) * 0.9, r = dist + (1 - e) * 34, y = (1 - e) * 26, fx = head.x + Math.sin(a) * r, fz = head.z + Math.cos(a) * r;
       _arr.set(fx, Math.max(head.y + y + Math.sin(pitch) * dist, G.height(fx, fz) + 1.5), fz).lerp(camPos, e); camera.position.copy(_arr); lookAt.copy(head).add(side.multiplyScalar(e)); camera.lookAt(lookAt); if (u >= 1) arr = null; return;
+    }
+    if (camL > 0) { // over the shoulder
+      const cp = Math.cos(pitch), fx = -Math.sin(yawCam) * cp, fy = -Math.sin(pitch), fz = -Math.cos(yawCam) * cp, rx = Math.cos(yawCam), rz = -Math.sin(yawCam), wide = clamp(camera.aspect, 0.45, 1.6), sx0 = (0.34 + 0.36 * wide) * Math.min(1, camL / 2.4) * camSide, up = 0.16 + Math.max(0, pitch) * 0.25;
+      const blocked = (x, y, z) => y < groundAt(x, z) + 0.22 || solidAt(x, y, z); let sx = sx0; for (let q = 1; q <= 4; q++) if (blocked(head.x + rx * sx0 * q / 4, head.y + up, head.z + rz * sx0 * q / 4)) { sx = sx0 * (q - 1) / 4; break; }
+      const px = head.x + rx * sx, py = head.y + up, pz = head.z + rz * sx; let L = camL; for (let q = 0.3; q <= camL + 0.2; q += 0.14) if (blocked(px - fx * q, py - fy * q, pz - fz * q)) { L = Math.max(0.12, q - 0.34); break; }
+      camD = L < camD ? L : camD + (L - camD) * (1 - Math.exp(-6 * dt));
+      const on = locked && !locked.dead && locked !== player ? locked : enc && enc.foe, w = on ? clamp(flatDist(on, player), 2.2, 40) : 14; conv += (w - conv) * (1 - Math.exp(-8 * dt)); // the two lines of sight meet at what you are looking at
+      camera.rotation.order = 'YXZ'; camera.position.set(px - fx * camD, py - fy * camD, pz - fz * camD); camera.up.set(0, 1, 0); camera.lookAt(head.x + fx * conv, head.y + fy * conv, head.z + fz * conv); outside = !inside();
+      if (shake > 0) { const q = Math.min(0.02, shake * 0.06); camera.position.x += (Math.random() - 0.5) * q * 2; camera.position.y += (Math.random() - 0.5) * q * 2; shake = Math.max(0, shake - dt); } return;
     }
     // the body moves you; nothing else does. No swing, no lag, no hand on your neck
     camera.position.copy(head); camera.rotation.order = 'YXZ'; camera.rotation.set(-pitch, yawCam, 0); outside = false;
@@ -1673,7 +1691,7 @@ export function createWorld(opt) {
     if (player.stamina <= 1 && CTL.run === 'toggle') runToggle = false;
     const guarding = holding && holding.pose, sprint = (wantRun || joy.sprint) && want.lengthSq() > 0.1 && player.stamina > 1 && !guarding && !drawing;
     let grade = 0; if (want.lengthSq() > 0.01 && player.onGround && !player.swim) { const wl = Math.sqrt(want.lengthSq()); grade = (G.height(player.pos.x + want.x / wl, player.pos.z + want.z / wl) - G.height(player.pos.x, player.pos.z)); }
-    if (G.onStair(player.pos.x, player.pos.z)) grade *= 0.35; // that is what steps are for
+    if (G.onStair(player.pos.x, player.pos.z) || G.onClimb(player.pos.x, player.pos.z)) grade *= 0.35; // that is what steps are for
     const slopeK = grade > 0 ? clamp(1 - grade * 2.2, 0.3, 1) : clamp(1 - grade * 0.4, 1, 1.12); // Tobler-like: a 1-in-4 climb roughly halves your pace
     player.grade = grade;
     if (sneaking && (sprint || enc && player.st.speed > 5)) sneaking = false; player.st.crouch = CAMP.resting || seated ? 1 : player.st.crouch > 0.9 && !sneaking ? player.st.crouch : sneaking ? 0.85 : 0;
@@ -1727,7 +1745,7 @@ export function createWorld(opt) {
       if (STUDIO.on && (e.kind === 'monster' || e.kind === 'pet')) continue;
       if ((e.kind === 'monster' || e.kind === 'foe') && !e.practice) ai(e, dt);
       else if (e.kind === 'pet') petTick(e, dt);
-      else if (e.kind === 'remote') { e.pos.lerp(e.target, 1 - Math.pow(0.02, dt)); e.yaw = lerpAngle(e.yaw, e.yawT || 0, 0.2); e.st.speed = e.anim === 'run' ? 5 : e.anim === 'walk' ? 2 : 0; if (e.cool > 0) e.cool -= dt; for (const q in e.status) if (e.status[q] > 0) e.status[q] -= dt; if (enc && enc.foe === e && flatDist(e, player) > 70) finish('flee'); if (now - e.seen > 15000) dropRemote(e.id); }
+      else if (e.kind === 'remote') { e.pos.lerp(e.target, 1 - Math.pow(0.02, dt)); e.yaw = lerpAngle(e.yaw, e.yawT || 0, 0.2); e.st.speed = e.anim === 'run' ? 5 : e.anim === 'walk' ? 2 : 0; if (e.cool > 0) e.cool -= dt; for (const q in e.status) if (e.status[q] > 0) e.status[q] -= dt; if (enc && enc.foe === e && tooFar(e)) finish('flee'); if (now - e.seen > 15000) dropRemote(e.id); }
       else if (e.kind === 'npc') {
         const d = e.pos.distanceTo(player.pos); e.st.speed = 0;
         if (e.path && e.path.length) {
@@ -1866,7 +1884,7 @@ export function createWorld(opt) {
     get controls() { return Object.assign({}, CTL); },
     setControls(o) { Object.assign(CTL, o || {}); try { localStorage.setItem('ely.ctl', JSON.stringify(CTL)); } catch (e) {} },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
-    jump, roll, interact, cast, focus: focusKey, cycleTarget() { cycleTarget(); if (phone && locked && !CTL.focus) faceTo(locked); }, tame, strike: () => bowed() ? (drawBow(true), drawBow(false)) : strikeKey(), bow: drawBow, lookBy(dx, dy) { turn(dx * 0.006 * sens, dy * 0.005 * sens); }, get bowed() { return bowed(); }, get hotbar() { return skills; },
+    jump, roll, interact, cast, focus: focusKey, get eyes() { return camL === 0; }, zoomTo: setView, swapView() { setView(camL ? 0 : camWas); }, cycleTarget() { cycleTarget(); if (phone && locked && !CTL.focus) faceTo(locked); }, tame, strike: () => bowed() ? (drawBow(true), drawBow(false)) : strikeKey(), bow: drawBow, lookBy(dx, dy) { turn(dx * 0.006 * sens, dy * 0.005 * sens); }, get bowed() { return bowed(); }, get hotbar() { return skills; },
     get _scene() { return scene; }, get bodies() { return entities; }, get story() { return HAMLET; }, pvp, wrath, get dragon() { return DRG.on; }, azarius: DRG, sky: SKY, place(x, z, yaw) { player.pos.set(x, G.height(x, z) + 0.1, z); player.vel.set(0, 0, 0); if (yaw != null) { player.yaw = yaw; yawCam = yaw + Math.PI; } },
     stats() { const i = renderer.info; return { lvl, viewFar: Math.round(viewFar), fps: Math.round(fps), tickMs: +perf.tick.toFixed(2), renderMs: +perf.render.toFixed(2), frameMs: +perf.frame.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs ? i.programs.length : 0, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }; },
 

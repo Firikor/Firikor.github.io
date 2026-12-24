@@ -33,13 +33,14 @@
   }
   function need() { return 0; } // v31: a story fight that you won is won
   function after(c, k, e, result) { var s = st(k), w = e.foe && e.foe.story; if (s) { s.f = s.f || {}; if (result === 'win' || (w === 'wren' && result === 'lose')) s.f[w] = 1; } return { xp: 0 }; } // she runs either way: nobody wins that one
-  function pay(c, k, S, owner) { // once in a lifetime, however often you walk it again
+  var RANK = { S: 1.5, A: 1.25, B: 1, C: 0.75 }; // v32: the rank is part of the pay
+  function pay(c, k, S, owner, rank) { // once in a lifetime, however often you walk it again
     var s = st(k), out = {}; s.paid = s.paid || {}; if (S.gives && k.mats) { k.mats[S.gives] = 0; delete k.mats[S.gives]; }
     if (S.item) { k.mats = k.mats || {}; k.mats[S.item] = 1; out.item = S.item; }
     if (s.paid[S.id] || owner) return out; s.paid[S.id] = 1;
     if (S.tech && TECH()) { k.tech = k.tech || {}; out.tech = S.tech.filter(function (id) { if (k.tech[id]) return false; TECH().learn(c, id); return true; }).map(function (id) { return TECH().BY[id].name; }); }
-    if (S.coin) { c.manicules = (c.manicules || 0) + S.coin; out.coin = S.coin; } if (S.bread) { k.mats = k.mats || {}; k.mats.bread = (k.mats.bread || 0) + S.bread; out.bread = S.bread; }
-    if (S.xp) { var g = SYS().addXp(c, SYS().needAt(c.level) * S.xp); out.xp = g.gained; } if (S.failed) { s.failed = 1; out.title = 'The One Who Failed the Tutorial'; }
+    var kr = RANK[rank] || 1; out.k = kr; if (S.coin) { var co = Math.round(S.coin * kr); c.manicules = (c.manicules || 0) + co; out.coin = co; } if (S.bread) { k.mats = k.mats || {}; k.mats.bread = (k.mats.bread || 0) + S.bread; out.bread = S.bread; }
+    if (S.xp) { var g = SYS().addXp(c, SYS().needAt(c.level) * S.xp * Math.max(1, kr)); out.xp = g.gained; } if (S.failed) { s.failed = 1; out.title = 'The One Who Failed the Tutorial'; }
     return out;
   }
   var EXT = root.ELY_ACT_EXT = root.ELY_ACT_EXT || {}, COOL = root.ELY_ACT_COOL = root.ELY_ACT_COOL || {}; COOL.story = 0.3;
@@ -57,7 +58,7 @@
     if (a.go === 'skip') { s.s = STEPS.length; s.skipped = 1; s.fresh = 0; return { skipped: 1, tech: basics(k, c) }; }
     if (a.go === 'next') { var N0 = STEPS[s.s]; if (!N0) tl.fail('There is nothing left to skip.'); s.s++; if (N0.id === 'arms') basics(k, c); if (done(k)) { s.skipped = 1; s.fresh = 0; basics(k, c); } return { at: at(k), done: done(k) }; } // one step passed over: it gives nothing
     var S = STEPS[s.s]; if (!S || S.id !== a.done) tl.fail('The story is not there.'); if (S.fight && !(s.f || {})[S.fight]) tl.fail('That is not over yet.');
-    var got = pay(c, k, S, tl.owner); s.s++; if (/^[SABC]$/.test(a.rank || '')) { s.rank = s.rank || {}; s.rank[S.id] = a.rank; } if (S.id === 'king') k.tut = Math.max(0, k.tut || 0);
+    var got = pay(c, k, S, tl.owner, /^[SABC]$/.test(a.rank || '') ? a.rank : 'B'); s.s++; if (/^[SABC]$/.test(a.rank || '')) { s.rank = s.rank || {}; s.rank[S.id] = a.rank; } if (S.id === 'king') k.tut = Math.max(0, k.tut || 0);
     return { got: got, at: at(k), done: done(k) };
   };
   root.ELY_STORY = { STEPS: STEPS, IDX: IDX, at: at, done: done, foe: foe, need: need, after: after, mortal: mortal, lives: lives, diff: diff, basics: basics, STAND: STAND };

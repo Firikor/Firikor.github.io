@@ -121,6 +121,9 @@
     var E = 0.5 * m * (v + u) * (v + u) + 0.5 * 0.08 * (M || 70) * u * u;
     return Math.max(1, Math.min(4, E / E0));
   };
+  /* v32: how well it was done is part of what it pays. S: hardly touched, and quick. A: one of the two, nearly the other. C: you only just lived */
+  var GRADE = { S: 1.5, A: 1.25, B: 1, C: 0.75 };
+  function grade(hurt, ms, foe) { var slow = foe && foe.monster === 'boss' ? 3 : 1, n = (hurt <= 0.06 ? 2 : hurt <= 0.35 ? 1 : hurt > 0.8 ? -1 : 0) + (ms <= 14000 * slow ? 1 : ms > 60000 * slow ? -1 : 0); return n >= 3 ? 'S' : n === 2 ? 'A' : n >= 0 ? 'B' : 'C'; }
   function checkFight(c, e, casts, dur, pet, wd, woven, slam) {
     var sks = SYS.skills(c), byId = {}; sks.forEach(function (s) { byId[s.id] = s; });
     // v16: spells woven by hand in the fight: each description is checked again here, against your soul as it is
@@ -394,10 +397,11 @@
         if (root.ELY_BODY) root.ELY_BODY.practise(c, chk.used, e.foe, chk.aimed, result === 'win' && e.kind === 'hunt');
         var out2 = { result: result, A: { used: chk.used, schoolUse: chk.schoolUse, prof: k.prof } }, r3 = { xp: 0 };
         if (result === 'tamed') { k.prof.tame = (k.prof.tame || 0) + 1; if (e.foe.monster === 'boss' || rnd() > 0.3 + k.prof.tame * 0.02 + 0.15) { out2.result = result = 'win'; res.tameFailed = true; } }
-        var stt = SYS.stats(c);
+        var stt = SYS.stats(c), gr = result === 'win' || result === 'tamed' ? grade(clamp(+a.taken || 0, 0, 1e9) / Math.max(1, stt.hp), dur, e.foe) : null; if (gr) res.grade = gr;
         if (e.kind === 'hunt') {
           r3 = owner ? { xp: 0 } : SYS.afterHunt(c, out2, e.foe);
-          if (result !== 'lose' && result !== 'flee') c.manicules = (c.manicules || 0) + Math.round(4 + e.foe.level * 1.2);
+          if (gr && !owner && r3.xp > 0 && GRADE[gr] > 1) { var more = SYS.addXp(c, Math.round(r3.xp * (GRADE[gr] - 1))); r3.xp += more.gained; }
+          if (gr) { r3.coin = Math.round((4 + e.foe.level * 1.2) * GRADE[gr]); c.manicules = (c.manicules || 0) + r3.coin; }
           if (result === 'win' && !owner) dropFrom(c, e.foe, rnd, r3);
           c.last_venture = new Date(now).toISOString();
         } else if (e.kind === 'spar') {
@@ -491,7 +495,7 @@
         else { k.eq.main = ie.id; if (IE.two(ie)) k.eq.off = null; }
         res.equipped = ie.id; break;
       }
-      case 'unequip': k.eq[a.slot === 'off' ? 'off' : 'main'] = null; break;
+      case 'unequip': if (a.slot === 'both') { res.put = [k.eq.main, k.eq.off]; k.eq.main = k.eq.off = null; } else k.eq[a.slot === 'off' ? 'off' : 'main'] = null; break;
       case 'scrap': {
         var IS = smith(), is = IS.item(c, String(a.id || '')); if (!is) fail('You do not have that.');
         var back = {}, sc0 = is.lent ? { mats: {} } : IS.cost(is); // the yard's own iron goes back on the rack

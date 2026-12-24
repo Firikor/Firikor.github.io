@@ -270,7 +270,8 @@
         if (r.result === 'tamed') lines.push('It follows you now.');
         if (r.tameFailed) lines.push('It would not be tamed.');
         if (rr.xp) lines.push('+' + fmt(rr.xp) + ' xp'); if (rr.mats) lines.push('+' + rr.mats + ' ' + rr.mat); if (rr.drop) lines.push('+' + rr.drop.n + ' kg ' + rr.drop.mat); if (rr.ups && rr.ups.length) lines.push(rr.ups.length + ' skill level' + (rr.ups.length > 1 ? 's' : '') + ' up'); if (rr.capped) lines.push('sealed at the bottleneck');
-        banner(r.result === 'tamed' ? 'Tamed' : r.kind === 'spar' ? 'You win the bout' : 'Victory', lines.join(' · '), 'win');
+        if (rr.coin) lines.splice(1, 0, '+' + rr.coin + ' coins'); if (r.grade && r.grade !== 'B' && r.kind === 'hunt') lines.push(r.grade === 'S' ? 'half as much again' : r.grade === 'A' ? 'a quarter more' : 'a quarter less coin');
+        banner((r.grade ? r.grade + '  ' : '') + (r.result === 'tamed' ? 'Tamed' : r.kind === 'spar' ? 'You win the bout' : 'Victory'), lines.join(' · '), 'win');
         if (r.kind === 'spar') tutorial.did('spar');
         if (r.kind === 'hunt') tutorial.did('hunt');
       } else if (r.result === 'flee') banner('It lost you', 'the fight is over');
@@ -313,7 +314,7 @@
     drill: async function (d) { var r = await call('drill', d, true); if (r && r.ups) toast(window.ELY_ARTS.STYLES[d.style].name + ' · level ' + r.lv); },
     combat: function (o) { combatOn = o.on; },
     inspect: function (e) { if (e.kind === 'remote') toast(e.name + ' · LV ' + (e.level || '?') + ' · ' + (e.species || '')); },
-    menu: function (m) { if (m === 'realm') window.ELY_REALMUI && window.ELY_REALMUI.panel(); else if (m === 'arms') openArms(); else if (m === 'studio') openStudio(); else if (m === 'spell' && W && W.studio && W.studio.on) { var tx = H.spell.querySelector('.s-text'); if (tx && !H.spell.hidden) tx.focus(); else spellBar(); } else if (m === 'look') lookClose(); else if (m === 'study') openStatus('study'); else if (m === 'controls') controlsCard(); else if (m === 'spell') spellBar(); else if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
+    menu: function (m) { if (m === 'realm') window.ELY_REALMUI && window.ELY_REALMUI.panel(); else if (m === 'arms') openArms(); else if (m === 'hands') hands(); else if (m === 'studio') openStudio(); else if (m === 'spell' && W && W.studio && W.studio.on) { var tx = H.spell.querySelector('.s-text'); if (tx && !H.spell.hidden) tx.focus(); else spellBar(); } else if (m === 'look') lookClose(); else if (m === 'study') openStatus('study'); else if (m === 'controls') controlsCard(); else if (m === 'spell') spellBar(); else if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
     presence: function (p) { if (room) room.pos(p); },
     hurt: function () { hud.classList.remove('hit'); void hud.offsetWidth; hud.classList.add('hit'); }
   };
@@ -585,6 +586,7 @@
         row('Running', 'run', phone ? [['hold', 'Push the stick far'], ['always', 'Always run']] : [['hold', 'Hold Shift'], ['toggle', 'Shift switches'], ['always', 'Always (Shift walks)']]),
         row('In a fight', 'focus', [[false, 'Look freely'], [true, 'Eyes stay on the foe']], phone ? '' : 'L, or the mouse wheel button, switches at any time'),
         row('Looking up', 'invertY', [[false, 'Normal'], [true, 'Inverted']]),
+        h('div', { class: 'c-row' }, h('span', { class: 'c-l' }, 'You see from'), h('div', { class: 'c-seg' }, [[false, 'Over your shoulder'], [true, 'Your own eyes']].map(function (o) { return h('button', { type: 'button', class: W.eyes === o[0] ? 'on' : '', onclick: function () { if (W.eyes !== o[0]) W.swapView(); draw(); } }, o[1]); })), phone ? null : h('small', { class: 'c-n' }, 'The mouse wheel moves the camera in and out. ` switches at any time')),
         h('div', { class: 's-btns' }, h('button', { class: 'btn big', onclick: function () { W.setControls({}); closeCtl(); } }, 'Done')));
     }
     draw();
@@ -852,7 +854,16 @@
   var artT = 0;
   function artShown(a) { if (!H.art) { H.art = h('div', { class: 'h-art', 'aria-hidden': 'true' }); hud.append(H.art); } H.art.innerHTML = ''; H.art.append(h('b', null, a.name)); var p = h('span'); for (var i = 0; i < 5; i++) p.append(h('i', { class: i < a.flow ? 'on' : '' })); H.art.append(p); H.art.classList.add('show'); clearTimeout(artT); artT = setTimeout(function () { H.art.classList.remove('show'); }, 1600); }
   var RACK = { spear: 'Longest reach. Leaves a hand for the shield. Flies best.', shield: (phone ? 'Hold Guard. ' : 'Hold X. ') + 'Raise it at the last moment and the blow is turned.', sword: 'Even in everything.', axe: 'Slow, and bites deep.', hammer: 'Slowest. Breaks what stands in front of it.', staff: 'Two hands, wide and quick to turn.', dagger: 'Quickest. You must be close.', bow: 'Two hands. Strikes from far away.' };
-  function openArms() { if (W && W.encounter) return toast('Not in the middle of a fight.', 'bad'); openStatus('gear'); }
+  function openArms() { openStatus('gear'); }
+  /* v32: one key (0) empties your hands, and the same key fills them again with what was in them */
+  var handsBusy = false; function lastHeld() { try { return JSON.parse(localStorage.getItem('ely.held.' + me().id) || '[]').filter(function (id) { return id && ((me().kit || {}).items || []).some(function (i) { return i.id === id; }); }); } catch (e) { return []; } }
+  async function hands() {
+    var eq = ((me().kit || {}).eq) || {}, held = [eq.main, eq.off].filter(Boolean); if (handsBusy) return; handsBusy = true;
+    try {
+      if (held.length) { try { localStorage.setItem('ely.held.' + me().id, JSON.stringify(held)); } catch (e) {} if (await call('unequip', { slot: 'both' })) { W && W.setMe && W.setMe(me()); X.SFX && 0; toast('Put away. Your hands are free. ' + (phone ? 'Tap Hands' : 'Press 0') + ' to take it up again.'); } }
+      else { var L = lastHeld(); if (!L.length) { openArms(); return; } for (var i = 0; i < L.length; i++) await call('equip', { id: L[i] }, i > 0); W && W.setMe && W.setMe(me()); }
+    } finally { handsBusy = false; }
+  }
   function armsCards() {
     var A = window.ELY_ARTS, IT = window.ELY_ITEMS;
     var m = me(), k = SYS.kit(m), main = IT.equipped(m, 'main'), off = IT.equipped(m, 'off'), st = main ? A.styleOf(main.form) : 'fist', S = A.STYLES[st], lv = A.level(m, st), sp = SYS.sp(m).free, sk = (k.sk || {})['a:' + st] || { lv: 1, xp: 0 };
@@ -1045,62 +1056,73 @@
       seen: function (i, j) { if (!grid) load(); return !!grid[j * N + i]; }
     };
   })();
-  /* the drawn map: relief lit from the north-west, contours every 12 m, water by depth; painted a few rows at a time so nothing stalls */
-  var MAPIMG = null, MAPN = 640, mapRow = 0, mapPrev = null, mapDone = [];
+  /* the drawn map (v32): an old atlas page. Relief lit from the north-west in inks on parchment, water with a hard shore, the real trees stamped where they really stand,
+     and a small coloured drawing for every place. Painted a few rows at a time so nothing stalls */
+  var MAPIMG = null, MAPN = 860, mapRow = 0, mapPrev = null, mapDone = [], PIC = window.ELY_PIC;
   function mapImage() { if (!MAPIMG) { MAPIMG = document.createElement('canvas'); MAPIMG.width = MAPIMG.height = MAPN; paintMap(); } return MAPIMG; }
   function paintMap() {
-    var R = MAPN, x = MAPIMG.getContext('2d'), ZC = { city: [150, 136, 158], edge: [86, 128, 82], hollows: [136, 122, 136], jungle: [52, 118, 98], grove: [98, 132, 70], heart: [66, 126, 120] }, t0 = performance.now(), px = GEO.SIZE / R;
+    var R = MAPN, x = MAPIMG.getContext('2d'), ZC = { city: [196, 182, 170], edge: [160, 172, 116], hollows: [168, 156, 142], jungle: [118, 160, 122], grove: [190, 164, 104], heart: [128, 172, 158] }, t0 = performance.now(), px = GEO.SIZE / R;
     while (mapRow < R && performance.now() - t0 < 9) {
       var img = x.createImageData(R, 1), row = new Float32Array(R), wz = -GEO.SIZE / 2 + (mapRow + 0.5) * px;
       for (var i = 0; i < R; i++) {
-        var wx = -GEO.SIZE / 2 + (i + 0.5) * px, y = row[i] = GEO.height(wx, wz), o = i * 4, up = mapPrev ? mapPrev[i] : y, lf = i ? row[i - 1] : y, c, sh;
-        if (y < 0) { var dp = Math.min(1, -y / 5); c = [44 - 18 * dp, 92 - 38 * dp, 128 - 34 * dp]; sh = 1; if (up >= 0 || lf >= 0) sh = 1.45; }
-        else { c = ZC[GEO.zoneAt(wx, wz)]; sh = Math.max(0.45, Math.min(1.5, 0.82 + ((y - up) + (y - lf)) * 0.075 + Math.min(0.25, y / 420))); if (Math.floor(y / 12) !== Math.floor(up / 12) || Math.floor(y / 12) !== Math.floor(lf / 12)) sh *= 0.8; sh *= 0.95 + 0.1 * GEO.hash2(i, mapRow); }
+        var wx = -GEO.SIZE / 2 + (i + 0.5) * px, y = row[i] = GEO.height(wx, wz), o = i * 4, up = mapPrev ? mapPrev[i] : y, lf = i ? row[i - 1] : y, c, sh, sl = Math.abs(y - up) + Math.abs(y - lf);
+        if (y < 0) { var dp = Math.min(1, -y / 5); c = [112 - 44 * dp, 158 - 52 * dp, 170 - 42 * dp]; sh = up >= 0 || lf >= 0 ? 0.55 : 1; if (((mapRow + Math.round(Math.sin(i / 7) * 2)) % 9) === 0 && dp > 0.3) sh *= 1.08; }
+        else { var zj = Math.hypot(wx - GEO.CITY.x, wz) < 175 ? 0 : (GEO.fbm(wx * 0.012 + 7, wz * 0.012, 3) - 0.5) * 110 + (GEO.hash2(i, mapRow) - 0.5) * 16; c = ZC[GEO.zoneAt(wx + zj, wz + zj * 0.6)]; sh = Math.max(0.5, Math.min(1.28, 0.95 + ((y - up) + (y - lf)) * 0.085 + Math.min(0.1, y / 900))); if (Math.floor(y / 16) !== Math.floor(up / 16) || Math.floor(y / 16) !== Math.floor(lf / 16)) sh *= 0.88; if (sl > 3.2 && (i * 2 + mapRow) % 5 < 2) sh *= 0.72; sh *= 0.97 + 0.06 * GEO.hash2(i, mapRow); if (up < 0 || lf < 0) sh *= 0.5; }
         img.data[o] = c[0] * sh; img.data[o + 1] = c[1] * sh; img.data[o + 2] = c[2] * sh; img.data[o + 3] = 255;
       }
       x.putImageData(img, 0, mapRow); mapPrev = row; mapRow++;
     }
     if (mapRow < R) return void setTimeout(paintMap, 12);
-    var toP = function (p) { return [(p[0] + GEO.SIZE / 2) / px, (p[1] + GEO.SIZE / 2) / px]; };
-    [['rgba(40,26,16,.55)', 4.2, []], ['#d9b98a', 1.8, [5, 3]]].forEach(function (st) { x.strokeStyle = st[0]; x.lineWidth = st[1]; x.setLineDash(st[2]); x.lineJoin = x.lineCap = 'round'; GEO.PATHS.forEach(function (pl) { x.beginPath(); pl.forEach(function (p, k) { var q = toP(p); if (k) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); }); x.stroke(); }); });
-    x.setLineDash([]); GEO.CITY_PLACES.forEach(function (p) { if (!p.w) return; var q = toP([p.x - p.w / 2, p.z - p.d / 2]); x.fillStyle = p.col || '#e9b65c'; x.fillRect(q[0], q[1], p.w / px, p.d / px); x.strokeStyle = '#1a1420'; x.lineWidth = 1; x.strokeRect(q[0], q[1], p.w / px, p.d / px); });
     mapDone.forEach(function (f) { f(); }); mapDone = [];
   }
   var veil = null, veilAt = 0;
-  function veilImage() { // what you have not seen is darkness, soft at its edge
+  function veilImage() { // where you have not been the page is bare, soft at its edge
     var N = fog.N; if (veil && Date.now() - veilAt < 1500) return veil; veil = veil || document.createElement('canvas'); veil.width = veil.height = N; veilAt = Date.now();
-    var x = veil.getContext('2d'), img = x.createImageData(N, N); for (var j = 0; j < N; j++) for (var i = 0; i < N; i++) { var o = (j * N + i) * 4; img.data[o] = 9; img.data[o + 1] = 8; img.data[o + 2] = 18; img.data[o + 3] = fog.seen(i, j) ? 0 : 255; } x.putImageData(img, 0, 0); return veil;
+    var x = veil.getContext('2d'), img = x.createImageData(N, N); for (var j = 0; j < N; j++) for (var i = 0; i < N; i++) { var o = (j * N + i) * 4; img.data[o] = 176; img.data[o + 1] = 156; img.data[o + 2] = 118; img.data[o + 3] = fog.seen(i, j) ? 0 : 255; } x.putImageData(img, 0, 0); return veil;
   }
-  var ICON = { well: ['◉', '#7dffd6'], guild: ['⚑', '#ffd98a'], shrine: ['✦', '#c9f7ff'], tablet: ['▤', '#e8dcc8'], dojo: ['⚔', '#ff9a8a'], library: ['❖', '#9dbcff'], smithy: ['⚒', '#f0a060'], tailor: ['✂', '#dba6f2'], pagoda: ['▲', '#ffd98a'], training: ['✊', '#ffb4a0'], stones: ['●', '#d8d0dc'], gate: ['≡', '#e9dcc0'] };
   function seenPlaces() {
     var known = (W ? W.known() : []).concat(SYS.kit(me()).found || []), cs = GEO.SIZE / fog.N;
     return GEO.allPlaces().filter(function (p) { return p.kind !== 'cache' && p.kind && (p.zone ? known.indexOf(p.id) >= 0 : fog.seen(Math.floor((p.x + GEO.SIZE / 2) / cs), Math.floor((p.z + GEO.SIZE / 2) / cs))); });
   }
+  var woods = null; function woodsOf() { if (woods || !W || !W.trees || !W.trees.length) return woods || []; woods = W.trees.map(function (t, i) { return [t.x, t.z, GEO.zoneAt(t.x, t.z), GEO.hash2(i, 3), t]; }).sort(function (a, b) { return a[1] - b[1]; }); return woods; }
+  function landOf(p) { return p.id === 'tree' ? 'tree' : ({ hamlet: 1, glade: 1, site: 1 })[p.kind] ? p.kind : p.kind; }
   /* draw the world round (cx, cz) at k pixels a metre; used by the big map and the small one */
   function drawMap(ctx, w, hh, cx, cz, k, o) {
-    var X = function (x) { return w / 2 + (x - cx) * k; }, Y = function (z) { return hh / 2 + (z - cz) * k; }, S = GEO.SIZE * k, ox = X(-GEO.SIZE / 2), oy = Y(-GEO.SIZE / 2);
-    ctx.fillStyle = '#090812'; ctx.fillRect(0, 0, w, hh); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(mapImage(), ox, oy, S, S); ctx.globalAlpha = 0.6; ctx.drawImage(veilImage(), ox, oy, S, S); ctx.globalAlpha = 1; // where you have not been is dim, not missing
-    var up = function (x, y, f) { if (!o.turn) return f(x, y); ctx.save(); ctx.translate(x, y); ctx.rotate(-o.turn); f(0, 0); ctx.restore(); }, s = o.s || (W ? W.state : null), way = s && s.objective && s.objective.way;
-    if (way && way.length) [['rgba(20,12,6,.75)', 6], ['#ffd98a', 3]].forEach(function (st) { ctx.strokeStyle = st[0]; ctx.lineWidth = st[1]; ctx.lineJoin = ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(X(s.x), Y(s.z)); way.forEach(function (q) { ctx.lineTo(X(q[0]), Y(q[1])); }); ctx.stroke(); });
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-    var text = function (t, x, y, font, col) { ctx.font = font; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(9,8,18,.85)'; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y); };
-    if (o.big && k < 1.4) [['edge', -290, -260], ['hollows', 0, -420], ['jungle', 0, 420], ['grove', 310, -300], ['heart', 620, -330]].forEach(function (z) { var i = Math.floor((z[1] + GEO.SIZE / 2) / (GEO.SIZE / fog.N)), j = Math.floor((z[2] + GEO.SIZE / 2) / (GEO.SIZE / fog.N)); if (z) text(zoneName(z[0]), X(z[1]), Y(z[2]), 'italic 600 24px "Cormorant Garamond", serif', 'rgba(244,234,214,.6)'); });
-    var r = o.big ? 9 : 7, placed = [];
+    var X = function (x) { return w / 2 + (x - cx) * k; }, Y = function (z) { return hh / 2 + (z - cz) * k; }, S = GEO.SIZE * k, ox = X(-GEO.SIZE / 2), oy = Y(-GEO.SIZE / 2), again = o.again, s = o.s || (W ? W.state : null), way = s && s.objective && s.objective.way;
+    ctx.fillStyle = '#8f7d5c'; ctx.fillRect(0, 0, w, hh); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(mapImage(), ox, oy, S, S);
+    var up = function (x, y, f) { if (!o.turn) return f(x, y); ctx.save(); ctx.translate(x, y); ctx.rotate(-o.turn); f(0, 0); ctx.restore(); }, off = function (x, y, m) { return x < -m || y < -m || x > w + m || y > hh + m; };
+    ctx.lineJoin = ctx.lineCap = 'round';
+    var line = function (pl) { ctx.beginPath(); pl.forEach(function (p, i) { if (i) ctx.lineTo(X(p[0]), Y(p[1])); else ctx.moveTo(X(p[0]), Y(p[1])); }); ctx.stroke(); };
+    [['rgba(70,46,28,.55)', Math.max(2.4, k * 3.4)], ['#e2cda0', Math.max(1.3, k * 2.4)]].forEach(function (st) { ctx.strokeStyle = st[0]; ctx.lineWidth = st[1]; GEO.PATHS.forEach(line); if (k > 0.7) GEO.EDGES.forEach(function (e) { line([GEO.NODES[e[0]], GEO.NODES[e[1]]]); }); });
+    var steps = function (x0, z0, x1, z1, wd, along) { var n = Math.round((along ? Math.abs(x1 - x0) : Math.abs(z1 - z0)) * k / 3.2), xa = X(x0), xb = X(x1), ya = Y(z0), yb = Y(z1), hw = wd * k; if (off((xa + xb) / 2, (ya + yb) / 2, 400) || n < 4) return; ctx.fillStyle = '#d8ccb4'; ctx.strokeStyle = '#3a2a20'; ctx.lineWidth = 1.1; if (along) { ctx.fillRect(xa, ya - hw, xb - xa, hw * 2); ctx.strokeRect(xa, ya - hw, xb - xa, hw * 2); } else { ctx.fillRect(xa - hw, yb, hw * 2, ya - yb); ctx.strokeRect(xa - hw, yb, hw * 2, ya - yb); } ctx.lineWidth = 0.7; ctx.beginPath(); for (var i = 1; i < n; i++) { var t = i / n; if (along) { ctx.moveTo(xa + (xb - xa) * t, ya - hw); ctx.lineTo(xa + (xb - xa) * t, ya + hw); } else { ctx.moveTo(xa - hw, ya + (yb - ya) * t); ctx.lineTo(xa + hw, ya + (yb - ya) * t); } } ctx.stroke(); };
+    steps(GEO.RAMP.x0, GEO.RAMP.z, GEO.RAMP.x1, GEO.RAMP.z, GEO.RAMP.w, true); steps(GEO.CLIMB.x, GEO.CLIMB.z0, GEO.CLIMB.x, GEO.CLIMB.z1, GEO.CLIMB.w, false);
+    if (PIC) { var ts = Math.max(6, Math.min(24, k * 9)), part = Math.min(1, Math.max(0.1, k * k * 0.9)); woodsOf().forEach(function (t) { if (t[3] > part || t[4].down) return; var x = X(t[0]), y = Y(t[1]); if (off(x, y, 20)) return; var im = PIC.flora(t[2], again); if (im) up(x, y, function (x, y) { ctx.drawImage(im, x - ts / 2, y - ts * 0.86, ts, ts); }); }); }
+    ctx.globalAlpha = 0.66; ctx.drawImage(veilImage(), ox, oy, S, S); ctx.globalAlpha = 1;
+    if (way && way.length) [['rgba(58,30,12,.8)', o.big ? 7 : 5.5, []], ['#ffb93f', o.big ? 4 : 3, []], ['#fff3cf', 1.4, [2, 9]]].forEach(function (st) { ctx.strokeStyle = st[0]; ctx.lineWidth = st[1]; ctx.setLineDash(st[2]); ctx.beginPath(); ctx.moveTo(X(s.x), Y(s.z)); way.forEach(function (q) { ctx.lineTo(X(q[0]), Y(q[1])); }); ctx.stroke(); ctx.setLineDash([]); });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    var text = function (t, x, y, font, col, halo) { ctx.font = font; ctx.lineWidth = 4; ctx.strokeStyle = halo || 'rgba(238,224,190,.86)'; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y); };
+    if (o.big && k < 1.4) [['edge', -330, -230], ['hollows', 0, -460], ['jungle', 0, 420], ['grove', 270, -240], ['heart', 600, -400]].forEach(function (z) { ctx.save(); try { ctx.letterSpacing = '4px'; } catch (e) {} text(zoneName(z[0]).toUpperCase(), X(z[1]), Y(z[2]), '600 ' + (k < 0.6 ? 12 : 20) + 'px "Cormorant Garamond", serif', 'rgba(74,46,30,.72)', 'rgba(238,224,190,.4)'); ctx.restore(); });
+    /* places: the drawing first, then its name wherever there is room for it. What there is no room for is named when you come closer */
+    var box = [], hit = function (b) { return box.some(function (q) { return b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]; }); }, sz = o.big ? Math.max(27, Math.min(46, 24 + k * 9)) : 25, names = [], gx = null, gy = null;
+    if (W && s.objective && o.big) { gx = X(s.objective.x); gy = Y(s.objective.z); ctx.font = '700 16px "Cormorant Garamond", serif'; var gw = ctx.measureText(s.objective.label || '').width / 2 + 9; box.push([gx - gw, gy - 40, gx + gw, gy + 6]); }
     seenPlaces().concat([{ id: 'tree', kind: 'tree', name: 'The great tree', x: GEO.TREE.x, z: GEO.TREE.z, zone: 'heart' }]).forEach(function (p) {
-      var x = X(p.x), y = Y(p.z); if (x < -20 || y < -20 || x > w + 20 || y > hh + 20) return;
-      if (!p.zone && o.big && k < 1.1 && p.kind !== 'well') return; // the City's houses appear as you look closer
-      var ic = p.kind === 'tree' ? ['♣', '#6fe0b0'] : ICON[p.kind] || ['•', '#fff'];
-      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = 'rgba(12,10,22,.82)'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = ic[1]; ctx.stroke(); ctx.fillStyle = ic[1]; ctx.font = (r + 3) + 'px sans-serif'; up(x, y, function (x, y) { ctx.fillText(ic[0], x, y + 0.5); });
-      if (o.big) { var nm = !p.zone && k < 1.1 ? 'City of Monks' : p.name, ly = y - r - 9; while (placed.some(function (q) { return Math.abs(q[0] - x) < 90 && Math.abs(q[1] - ly) < 14; }) && ly > y - 60) ly -= 14; placed.push([x, ly]); text(nm, x, ly, '600 15px "Cormorant Garamond", serif', '#f4ead6'); }
+      var x = X(p.x), y = Y(p.z), far = !p.zone && o.big && k < 1.1; if (off(x, y, 24) || far && p.kind !== 'well') return; // the City's houses appear as you look closer
+      var kind = far ? 'city' : landOf(p), q = far ? sz * 1.35 : p.kind === 'pagoda' || p.kind === 'tree' ? sz * 1.3 : sz, im = PIC && PIC.land(kind, again); if (im) up(x, y, function (x, y) { ctx.drawImage(im, x - q / 2, y - q * 0.72, q, q); });
+      if (o.big) names.push([far ? 'City of Monks' : p.name, x, y, q, far || p.kind === 'pagoda' || p.kind === 'tree' ? 0 : p.zone ? 1 : 2]); if (o.big) box.push([x - q * 0.36, y - q * 0.6, x + q * 0.36, y + q * 0.2]);
     });
-    (o.pins || []).forEach(function (p) { var x = X(p[0]), y = Y(p[1]); ctx.fillStyle = '#ff6b6b'; ctx.strokeStyle = '#2a0a0a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 5, y - 11); ctx.arc(x, y - 13, 5.4, 2.7, 6.72); ctx.closePath(); ctx.fill(); ctx.stroke(); });
-    if (!W) return;
-    W.radar(o.big ? 60 : 75).forEach(function (m) { ctx.fillStyle = m[2] === 'remote' ? '#7db8ff' : m[2] === 'pet' ? '#9dff9d' : m[3] === 'boss' ? '#ff3b2e' : '#ff8a6a'; ctx.beginPath(); ctx.arc(X(m[0]), Y(m[1]), m[3] === 'boss' ? 4.5 : 3, 0, 7); ctx.fill(); });
-    if (s.objective) { var gx = X(s.objective.x), gy = Y(s.objective.z), dx = gx - w / 2, dy = gy - hh / 2, L = Math.hypot(dx, dy), lim = o.big ? 1e9 : w / 2 - 9; if (L > lim) { gx = w / 2 + dx / L * lim; gy = hh / 2 + dy / L * lim; } ctx.save(); ctx.translate(gx, gy); ctx.rotate(Math.PI / 4); ctx.fillStyle = '#ffd98a'; ctx.strokeStyle = '#3a2408'; ctx.fillRect(-5.5, -5.5, 11, 11); ctx.strokeRect(-5.5, -5.5, 11, 11); ctx.restore(); if (o.big) text(s.objective.label, gx, gy + 20, '700 16px "Cormorant Garamond", serif', '#ffd98a'); }
-    ctx.save(); ctx.translate(X(s.x), Y(s.z)); ctx.rotate(s.heading * Math.PI / 180);
-    var g = ctx.createRadialGradient(0, 0, 2, 0, 0, 34); g.addColorStop(0, 'rgba(255,217,138,.45)'); g.addColorStop(1, 'rgba(255,217,138,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 34, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#ffd98a'; ctx.strokeStyle = '#1a1208'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(0, 3.5); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    names.sort(function (a, b) { return a[4] - b[4]; }).forEach(function (n) { var font = (n[4] ? '600 14px' : '700 17px') + ' "Cormorant Garamond", serif'; ctx.font = font; var hw = ctx.measureText(n[0]).width / 2 + 3, spots = [[0, n[3] * 0.28 + 9], [0, -n[3] * 0.72 - 8], [hw + n[3] * 0.44, -3], [-hw - n[3] * 0.44, -3]]; for (var i = 0; i < 4; i++) { var tx = n[1] + spots[i][0], ty = n[2] + spots[i][1], b = [tx - hw, ty - 7, tx + hw, ty + 7]; if (hit(b)) continue; box.push(b); text(n[0], tx, ty, font, '#2c1a12'); return; } });
+    (o.pins || []).forEach(function (p) { var x = X(p[0]), y = Y(p[1]); ctx.fillStyle = '#c8372f'; ctx.strokeStyle = '#2a0a0a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 5, y - 11); ctx.arc(x, y - 13, 5.4, 2.7, 6.72); ctx.closePath(); ctx.fill(); ctx.stroke(); });
+    if (W) {
+      W.radar(o.big ? 60 : 75).forEach(function (m) { ctx.fillStyle = m[2] === 'remote' ? '#2f7fd8' : m[2] === 'pet' ? '#3fa04a' : '#d8301f'; ctx.strokeStyle = '#1c1010'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(X(m[0]), Y(m[1]), m[3] === 'boss' ? 5 : 3.2, 0, 7); ctx.fill(); ctx.stroke(); });
+      if (s.objective) { gx = X(s.objective.x); gy = Y(s.objective.z); var dx = gx - w / 2, dy = gy - hh / 2, L = Math.hypot(dx, dy), lim = o.big ? 1e9 : w / 2 - 11; if (L > lim) { gx = w / 2 + dx / L * lim; gy = hh / 2 + dy / L * lim; } up(gx, gy, function (x, y) { ctx.fillStyle = '#ffc64f'; ctx.strokeStyle = '#3a2008'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y - 10); ctx.lineTo(x + 7, y); ctx.lineTo(x, y + 10); ctx.lineTo(x - 7, y); ctx.closePath(); ctx.fill(); ctx.stroke(); if (o.big) { var t = s.objective.label || ''; ctx.font = '700 16px "Cormorant Garamond", serif'; var hw = ctx.measureText(t).width / 2 + 9; ctx.fillStyle = '#2a1712'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - hw, y - 36, hw * 2, 21, 10) : ctx.rect(x - hw, y - 36, hw * 2, 21); ctx.fill(); ctx.fillStyle = '#ffd98a'; ctx.fillText(t, x, y - 25); } }); }
+      ctx.save(); ctx.translate(X(s.x), Y(s.z)); ctx.rotate(s.heading * Math.PI / 180);
+      var g = ctx.createRadialGradient(0, 0, 2, 0, 0, 40); g.addColorStop(0, 'rgba(255,250,225,.75)'); g.addColorStop(1, 'rgba(255,250,225,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 40, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff6dc'; ctx.strokeStyle = '#7a1e18'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(7.5, 8); ctx.lineTo(0, 4); ctx.lineTo(-7.5, 8); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+    if (!o.big) return; // the edge of the page: a double rule, a compass, a scale
+    ctx.strokeStyle = '#2c1a12'; ctx.lineWidth = 5; ctx.strokeRect(2.5, 2.5, w - 5, hh - 5); ctx.lineWidth = 1; ctx.strokeRect(9.5, 9.5, w - 19, hh - 19);
+    ctx.save(); ctx.translate(w - 50, 54); ctx.fillStyle = 'rgba(238,224,190,.85)'; ctx.beginPath(); ctx.arc(0, 0, 30, 0, 7); ctx.fill(); ctx.stroke(); for (var i = 0; i < 8; i++) { ctx.save(); ctx.rotate(i * Math.PI / 4); var l = i % 2 ? 15 : 25; ctx.beginPath(); ctx.moveTo(0, -l); ctx.lineTo(4, -5); ctx.lineTo(0, 0); ctx.closePath(); ctx.fillStyle = i ? '#2c1a12' : '#a8261c'; ctx.fill(); ctx.beginPath(); ctx.moveTo(0, -l); ctx.lineTo(-4, -5); ctx.lineTo(0, 0); ctx.closePath(); ctx.fillStyle = i ? '#f2e6c6' : '#e2604c'; ctx.fill(); ctx.stroke(); ctx.restore(); } ctx.restore(); text('N', w - 50, 17, '700 15px "Cormorant Garamond", serif', '#a8261c');
+    var m = [10, 25, 50, 100, 200, 500].filter(function (v) { return v * k < 150; }).pop() || 10; ctx.fillStyle = 'rgba(238,224,190,.85)'; ctx.fillRect(18, hh - 38, m * k + 16, 23); for (i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? '#f2e6c6' : '#2c1a12'; ctx.fillRect(26 + m * k / 4 * i, hh - 21, m * k / 4, 4); } ctx.strokeRect(26, hh - 21, m * k, 4); text(m + ' m', 26 + m * k / 2, hh - 30, '700 12px "Cormorant Garamond", serif', '#2c1a12');
   }
   function openMap() {
     tutorial.did('map');
@@ -1109,7 +1131,7 @@
     function fit() { var hx = SW / 2 / k, hz = SH / 2 / k, m = GEO.SIZE / 2; cx = hx >= m ? 0 : Math.max(-m + hx, Math.min(m - hx, cx)); cz = hz >= m ? 0 : Math.max(-m + hz, Math.min(m - hz, cz)); }
     function frame() { /* you, the way, and where it goes, all in view */ var n = W ? W.state : s, L = [[n.x, n.z]].concat(n.objective && n.objective.way || []), a = L.map(function (q) { return q[0]; }), b = L.map(function (q) { return q[1]; }), x0 = Math.min.apply(0, a), x1 = Math.max.apply(0, a), z0 = Math.min.apply(0, b), z1 = Math.max.apply(0, b); cx = (x0 + x1) / 2; cz = (z0 + z1) / 2; k = Math.max(min, Math.min(2.4, (SW - 160) / Math.max(1, x1 - x0), (SH - 130) / Math.max(1, z1 - z0))); }
     frame();
-    function draw() { fit(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawMap(ctx, SW, SH, cx, cz, k, { big: true, pins: pins }); }
+    function draw() { fit(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawMap(ctx, SW, SH, cx, cz, k, { big: true, pins: pins, again: later }); } var due = 0; function later() { if (!due) due = setTimeout(function () { due = 0; draw(); }, 60); }
     function at(e) { var r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * SW, (e.clientY - r.top) / r.height * SH]; }
     function zoom(f, q) { var x = cx + (q[0] - SW / 2) / k, z = cz + (q[1] - SH / 2) / k; k = Math.max(min, Math.min(8, k * f)); cx = x - (q[0] - SW / 2) / k; cz = z - (q[1] - SH / 2) / k; draw(); }
     cv.addEventListener('wheel', function (e) { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0014), at(e)); }, { passive: false });
@@ -1127,9 +1149,9 @@
     });
     draw(); if (mapRow < MAPN) mapDone.push(draw);
     live = setInterval(function () { if (!document.body.contains(cv)) return clearInterval(live); if (!Object.keys(ptr).length) draw(); }, 700);
-    var b = function (t, f) { return h('button', { class: 'mini', onclick: f }, t); };
-    openPanel('map', 'Map', null, null, h('div', { class: 'mapbox' }, cv, h('div', { class: 'row' }, b('closer', function () { zoom(1.5, [SW / 2, SH / 2]); }), b('further', function () { zoom(1 / 1.5, [SW / 2, SH / 2]); }), b('me and where I am going', function () { frame(); draw(); }), b('everything', function () { k = min; cx = cz = 0; draw(); })),
-      h('p', { class: 'note' }, 'The gold line is the way to your next step; the lamps along it are lit. North is up. Scroll or pinch to zoom, drag to move, click to leave or lift a pin.')));
+    var b = function (pic, t, f) { return h('button', { class: 'map-b', title: t, 'aria-label': t, onclick: f }, PIC(pic, 24)); }, key1 = function (pic, t) { return h('span', null, PIC(pic, 18), t); };
+    openPanel('map', 'Map', null, null, h('div', { class: 'mapbox' }, h('div', { class: 'map-wrap' }, cv, h('div', { class: 'map-tools' }, b('plus', 'Closer', function () { zoom(1.5, [SW / 2, SH / 2]); }), b('minus', 'Further out', function () { zoom(1 / 1.5, [SW / 2, SH / 2]); }), b('diamond', 'Me, and where I am going', function () { frame(); draw(); }), b('all', 'Everything', function () { k = min; cx = cz = 0; draw(); }))),
+      h('p', { class: 'map-key' }, key1('arrow', 'you'), key1('diamond', 'go here next'), key1('lamp', 'the lit way'), key1('dot', 'danger'), h('span', { class: 'dim' }, phone ? 'drag, pinch · tap to pin' : 'drag, scroll · click to pin'))));
   }
   var miniAt = 0;
   function miniMap(s) { // the ground near you, in the corner; click it for the whole map
@@ -1148,7 +1170,7 @@
     var b = function (txt, fn, cls) { return h('button', { class: 't-btn ' + (cls || ''), onpointerdown: function (e) { e.preventDefault(); fn(); } }, txt); };
     H.use = b('Use', function () { W && W.interact(); }, 'use'); H.use.disabled = true;
     var held = function (txt, fn, cls) { return h('button', { class: 't-btn ' + cls, onpointerdown: function (e) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); fn(true); }, onpointerup: function () { fn(false); }, onpointercancel: function () { fn(false); } }, txt); };
-    hud.append(stick, h('div', { class: 't-btns' }, b('Arms', openArms), held('Throw', function (d) { W && W.throwArm(d); }, ''), held('Guard', function (d) { W && W.guard(d); }, ''), held('Jump', function (d) { if (!W) return; if (d) W.jump(); W.hop(d); }, ''), b('Roll', function () { W && W.roll(); }), H.use, b('Target', function () { W && W.cycleTarget(); }, 'tg')));
+    hud.append(stick, h('div', { class: 't-btns' }, b('Hands', hands), b('View', function () { W && W.swapView(); }), held('Throw', function (d) { W && W.throwArm(d); }, ''), held('Guard', function (d) { W && W.guard(d); }, ''), held('Jump', function (d) { if (!W) return; if (d) W.jump(); W.hop(d); }, ''), b('Roll', function () { W && W.roll(); }), H.use, b('Target', function () { W && W.cycleTarget(); }, 'tg')));
     hud.classList.add('touch');
   }
 
