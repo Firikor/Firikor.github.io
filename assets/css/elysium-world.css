@@ -414,3 +414,16 @@ html.at-gate .ely { animation: gatein 1.5s ease both .5s; } @keyframes gatein { 
 .h-compass b { font-family: var(--disp); font-size: 18px; font-weight: 600; line-height: 1.1; color: #fff4dc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .h-compass small { font-size: 12.5px; line-height: 1.2; color: #ffd98a; white-space: nowrap; }
 .map-cv { max-width: 100%; aspect-ratio: auto; }
 .hud.touch .h-compass:not(.none) + .h-zone { display: none; }
+
+/* v28: the tutorial says what it is teaching, and every step has a way past it */
+.sg-goal .sg-lesson { display: block; margin-bottom: 4px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold2); text-shadow: 0 1px 6px #000; }
+.sg-skips { position: absolute; right: 18px; top: 18px; display: grid; gap: 8px; justify-items: end; pointer-events: auto; } .sg-skips .sg-skip { position: static; } .sg-skips .linkish { font-size: 15px; opacity: .85; padding: 6px 4px; } .sg.fall .sg-skips, .sg.far .sg-skips { display: none; }
+.sg.run .sg-say { top: 176px; } html.on-board .sg-win ~ * .sg-skips { display: none; }
+@media (max-width: 760px) { .sg-skips { top: 56px; right: 12px; } }
+html.perished .h-hotbar, html.perished .h-menu, html.perished .h-prompt, html.perished .h-talk, html.perished .sg { display: none; }
+.h-btn .pip { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #ffd98a; color: #1a1208; font: 700 12px/20px system-ui, sans-serif; } .h-btn { position: relative; }
+.sysw .btn + .linkish { margin-left: 14px; }
+.sg.run .sg-goal { padding: 8px 18px 10px; background: rgba(10, 8, 20, .62); border-radius: 10px; }
+@media (max-width: 760px) { .sg-goal { top: 112px; } .sg.run .sg-say { top: 236px; } .sg-feed { top: 330px; } .sg-skips { top: 50px; gap: 2px; } }
+html.perished #hud { display: none !important; }
+@media (max-width: 760px) { .sg.run .sg-goal span { font-size: 20px; } .sg.run .sg-goal { padding: 6px 10px 8px; } .sg-goal .sg-lesson { font-size: 11.5px; } .sg.run .sg-say { top: 262px; } .sg-feed { top: 352px; } }

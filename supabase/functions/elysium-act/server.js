@@ -160,9 +160,9 @@ export async function handle(req, sb) {
       if (!alias) return json({ error: "This account has no alias." }, 400, h);
       const have = await sb.from("characters").select("id").eq("id", user.id).maybeSingle();
       if (have.data) return json({ error: "You already have a character." }, 409, h);
-      const row = ACT.create(user.id, alias, args.pick || {});
+      const row = ACT.create(user.id, alias, { species: args.pick?.species, look: args.pick?.look }); // where you are from and what magic you have are not choices (v28)
       const ins = await sb.from("characters").insert(row).select().single();
-      if (ins.error) return json({ error: /duplicate|unique/.test(ins.error.message) ? "That alias is taken." : ins.error.message }, 400, h);
+      if (ins.error) return json({ error: /duplicate|unique/.test(ins.error.message) ? "That name is taken." : ins.error.message }, 400, h);
       return json({ me: ins.data, res: {} }, 200, h);
     }
 

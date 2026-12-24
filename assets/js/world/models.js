@@ -160,7 +160,7 @@ export function animate(model, dt, st) {
     }
     u.chest.rotation.x += lean; u.chest.rotation.y += twist;
     const ra = pun ? 45 : 17; if (tuck > 0.01) { aL += (-1.3 - aL) * tuck; aR += (-1.3 - aR) * tuck; eL += (1.9 - eL) * tuck; eR += (1.9 - eR) * tuck; }
-    u.arms[0].sh.rotation.x = to('aL', aL, ra); u.arms[1].sh.rotation.x = to('aR', aR, ra); u.arms[0].el.rotation.x = -to('eL', eL, ra); u.arms[1].el.rotation.x = -to('eR', eR, ra);
+    u.arms[0].sh.rotation.y = u.arms[1].sh.rotation.y = 0; u.arms[0].sh.rotation.x = to('aL', aL, ra); u.arms[1].sh.rotation.x = to('aR', aR, ra); u.arms[0].el.rotation.x = -to('eL', eL, ra); u.arms[1].el.rotation.x = -to('eR', eR, ra);
     u.arms[0].sh.rotation.z = to('zL', -0.12 + zL - air * 0.35, ra); u.arms[1].sh.rotation.z = to('zR', 0.12 + zR + air * 0.35, ra);
     u.castLight.visible = !!(st.cast > 0 || st.charge);
     if (st.castCol) u.castLight.material = glow(st.castCol, 1.5);

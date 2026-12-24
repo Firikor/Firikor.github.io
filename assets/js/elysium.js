@@ -5,7 +5,7 @@
   var OWNER = 'i de bez';
   var isOwner = function (alias) { return String(alias || '').toLowerCase() === OWNER; };
   var ALIAS_RE = /^[A-Za-z0-9][A-Za-z0-9 _.\-]{1,23}$/;
-  var MIN_BITS = 256; // ≥128-bit security even against Grover's search
+  var MIN_PW = 8;
 
   /* ───────────── game rules live in elysium-sys.js; this file is the interface ───────────── */
   var D = window.ELY_DATA, SCH = D.schools, SYS = window.ELY_SYS, LOOK = window.ELY_LOOK;
@@ -22,15 +22,6 @@
   function guard(c) { return ACT.guard(c); }
   function lookOf(c) { if (isOwner(c.alias) && !(c.kit && c.kit.look)) return GOD_LOOK; return (c.kit && c.kit.look) || LOOK.auto(c.alias, c.species); }
 
-  /* ───────────── password entropy ───────────── */
-  function bits(pw) {
-    if (!pw) return 0;
-    var pool = 0;
-    if (/[a-z]/.test(pw)) pool += 26; if (/[A-Z]/.test(pw)) pool += 26; if (/[0-9]/.test(pw)) pool += 10;
-    if (/[^A-Za-z0-9]/.test(pw)) pool += 33;
-    var uniq = new Set(pw).size, eff = Math.min(pw.length, uniq * 2);
-    return Math.round(eff * Math.log2(Math.max(pool, 2)));
-  }
   function genPassword(n) {
     var set = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!#$%&*+-=?@^_~:;.,()[]{}<>';
     var out = '', buf = new Uint32Array(n);
@@ -59,7 +50,7 @@
       return !q.data.length;
     };
     this.signUp = async function (alias, pw, pick) {
-      if (!(await self.aliasFree(alias))) throw new Error('That alias is taken.');
+      if (!(await self.aliasFree(alias))) throw new Error('That name is taken.');
       var r = await sb.auth.signUp({ email: emailFor(alias), password: pw }); err(r.error);
       if (!r.data.session) throw new Error('Realm setup: turn off "Confirm email" in Supabase Auth settings.');
       return self.create(r.data.user.id, alias, pick);
@@ -88,7 +79,7 @@
     this.perish = async function (me) { await self.act(me, 'perish'); await sb.auth.signOut({ scope: 'local' }); };
     this.signIn = async function (alias, pw) {
       var r = await sb.auth.signInWithPassword({ email: emailFor(alias), password: pw });
-      if (r.error) throw new Error('Alias or password not recognised.');
+      if (r.error) throw new Error('That name and password do not match.');
       return self.session();
     };
     this.signOut = async function () { await sb.auth.signOut(); };
@@ -152,7 +143,7 @@
     this.book = async function () { return load('book', []); };
     this.signUp = async function (alias, pw, pick) {
       var cs = chars();
-      if (cs.some(function (c) { return c.alias.toLowerCase() === alias.toLowerCase(); })) throw new Error('That alias is taken.');
+      if (cs.some(function (c) { return c.alias.toLowerCase() === alias.toLowerCase(); })) throw new Error('That name is taken.');
       var salt = crypto.getRandomValues(new Uint8Array(16));
       var creds = load('creds', {}); creds[alias.toLowerCase()] = { salt: Array.from(salt), hash: await kdf(pw, salt) }; store('creds', creds);
       if (!pick.look) pick = Object.assign({}, pick, { look: LOOK.auto(alias, pick.species) });
@@ -161,7 +152,7 @@
     };
     this.signIn = async function (alias, pw) {
       var cr = load('creds', {})[alias.toLowerCase()];
-      if (!cr || (await kdf(pw, new Uint8Array(cr.salt))) !== cr.hash) throw new Error('Alias or password not recognised.');
+      if (!cr || (await kdf(pw, new Uint8Array(cr.salt))) !== cr.hash) throw new Error('That name and password do not match.');
       var c = chars().find(function (x) { return x.alias.toLowerCase() === alias.toLowerCase(); });
       store('session', c.id); return c;
     };
@@ -335,7 +326,7 @@
     function set(k, v) { state.look[k] = v; draw(); if (opts.onchange) opts.onchange(state.look); }
     function draw() {
       var L = state.look, sp = state.species, skinList = (D.look.skin[sp] || []).concat(D.look.skin.common);
-      prev.innerHTML = LOOK.svg(L, sp, { size: 170, alias: 'preview' });
+      prev.innerHTML = LOOK.svg(L, sp, { size: opts.size || 170, alias: 'preview' });
       var outfits = D.look.outfit.map(function (o) {
         var owned = !o.cost || (opts.owned || []).indexOf(o.id) >= 0;
         return { id: o.id, name: o.name + (o.cost && !owned ? ' · ' + Object.keys(o.cost).map(function (m) { return o.cost[m] + ' ' + m; }).join(', ') : ''), locked: !owned && !opts.craft, why: owned ? null : 'craft it in the wardrobe' };
@@ -374,31 +365,24 @@
     }));
     return [h('div', { class: 'lbl' }, label), row];
   }
+  var KIND = { 'Human': 'Good at everything', 'Giant': 'Huge and tough, but slow', 'Elf-kin': 'Fast, strong spells, easily hurt', 'Mer-folk': 'Tough, with plenty of mana' };
+  /* the big mirror: everything about how you look, on its own page */
+  function mirror(st, done) {
+    var le = lookEditor(st, { size: Math.min(340, innerWidth * 0.6, innerHeight * 0.42), onchange: function (l) { st.look = l; } });
+    function shut() { removeEventListener('keydown', key, true); w.remove(); done(); } function key(e) { if (e.key === 'Escape') { e.preventDefault(); shut(); } }
+    var w = h('div', { class: 'mirror', role: 'dialog', 'aria-label': 'How you look' }, h('header', null, h('h2', null, 'How you look'), h('button', { type: 'button', class: 'btn', onclick: shut }, 'Done')), le.el); document.body.append(w); addEventListener('keydown', key, true); w.querySelector('header .btn').focus();
+  }
   function pickers() {
-    var st = { species: 'Human', origin: 'The Main Continent', school: 'Electromagnetic', look: LOOK.auto(String(Math.random()), 'Human') };
-    var box = h('div', { class: 'pickers' }), lookBox = h('div');
-    var le = null;
+    var st = { species: 'Human', look: LOOK.auto(String(Math.random()), 'Human') }, box = h('div', { class: 'pickers' });
     function draw() {
-      if (!validPick(st.species, st.origin)) st.origin = Object.keys(D.origins).filter(function (o) { return validPick(st.species, o); })[0];
-      var lean = D.species[st.species].lean || {};
-      var top = function (k) { var l = D.species[k].lean || {}; if (D.species[k].innate) return 'almost always ' + D.species[k].innate; return Object.keys(l).sort(function (a, b) { return l[b] - l[a]; }).slice(0, 2).map(function (x) { return x + ' ' + l[x] + '%'; }).join(' · '); };
-      var share = function (k) { var v = lean[k]; if (v == null) return null; return v === 0 ? 'unheard of in ' + st.species : v < 2 ? 'rare: under 1 in 50 ' + st.species : v + '% of ' + st.species; };
-      box.innerHTML = '';
+      box.innerHTML = ''; var face = h('div', { class: 'face-prev' }); face.innerHTML = LOOK.svg(st.look, st.species, { size: 96, alias: 'preview' });
       box.append.apply(box, [].concat(
-        choiceRow('Species', Object.keys(D.species), st.species, { info: function (k) { return { note: top(k) }; } }, function (k) {
-          st.species = k; if (D.species[k].innate) st.school = D.species[k].innate; var sk = (D.look.skin[k] || []).concat(D.look.skin.common); if (sk.indexOf(st.look.skin) < 0) st.look.skin = sk[0]; draw(); }),
-        choiceRow('Starting location', Object.keys(D.origins).filter(function (o) { return validPick(st.species, o); }), st.origin, { wide: true }, function (k) { st.origin = k; draw(); }),
-        choiceRow('Magic type', Object.keys(SCH).filter(function (k) { return k !== 'Demon'; }).concat(D.sealed), st.school, { info: function (k) {
-          if (D.sealed.indexOf(k) >= 0) return { sealed: true, g: '⌖', note: 'sealed' };
-          return { c: SCH[k].c, g: SCH[k].g, note: share(k) };
-        } }, function (k) { st.school = k; draw(); }),
-        st.species === 'Giant' ? h('p', { class: 'note' }, st.school === 'Kinetic' ? 'A giant’s soul never stops holding its body up. Kinetic giants are born with Bear the Weight and Mountain Stride, and enhance their own bodies at half the mana.' : 'A giant whose soul is not kinetic is almost unheard of. It can be done; their bodies will not thank them.') : null,
-        h('div', { class: 'lbl' }, 'Your face'), lookBox));
-      if (!le) { le = lookEditor({ look: st.look, species: st.species }, { onchange: function (l) { st.look = l; } }); lookBox.append(le.el); }
-      else { le.el.remove(); le = lookEditor({ look: st.look, species: st.species }, { onchange: function (l) { st.look = l; } }); lookBox.append(le.el); }
+        choiceRow('What are you?', Object.keys(D.species).filter(function (k) { return KIND[k]; }), st.species, { info: function (k) { return { note: KIND[k] }; } }, function (k) { st.species = k; var sk = (D.look.skin[k] || []).concat(D.look.skin.common); if (sk.indexOf(st.look.skin) < 0) st.look.skin = sk[0]; draw(); }),
+        h('div', { class: 'face-row' }, face, h('div', null, h('p', { class: 'note' }, 'You can change how you look later. Your magic is decided when you are born: nobody chooses it.'),
+          h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn ghost', onclick: function () { st.look = LOOK.auto(Math.random().toString(36), st.species); draw(); } }, 'Random look'), h('button', { type: 'button', class: 'btn ghost', onclick: function () { mirror(st, draw); } }, 'Change how I look'))))));
     }
     draw();
-    return { el: box, value: function () { return { species: st.species, origin: st.origin, school: st.school, look: st.look }; } };
+    return { el: box, value: function () { return { species: st.species, look: st.look }; } };
   }
 
   /* ───────────── gate ───────────── */
@@ -406,8 +390,8 @@
     mode = mode || 'arrive';
     var msg = h('p', { class: 'msg', role: 'status' });
     var tabs = h('div', { class: 'gate-tabs' },
-      h('button', { class: mode === 'arrive' ? 'on' : '', onclick: function () { mount(gate('arrive')); } }, 'Arrive'),
-      h('button', { class: mode === 'return' ? 'on' : '', onclick: function () { mount(gate('return')); } }, 'Return'));
+      h('button', { class: mode === 'arrive' ? 'on' : '', onclick: function () { mount(gate('arrive')); } }, 'New here'),
+      h('button', { class: mode === 'return' ? 'on' : '', onclick: function () { mount(gate('return')); } }, 'I have played before'));
     var alias = h('input', { name: 'alias', required: true, maxlength: 24, autocomplete: 'username', spellcheck: 'false' });
     var pw = h('input', { name: 'password', type: 'password', required: true, maxlength: 72, autocomplete: mode === 'arrive' ? 'new-password' : 'current-password', spellcheck: 'false' });
     if (mode === 'return') {
@@ -416,34 +400,25 @@
           e.preventDefault(); msg.textContent = 'opening the gate…';
           try { me = await realm.signIn(alias.value.trim(), pw.value); render(); } catch (x) { msg.textContent = x.message; }
         } },
-          h('label', null, 'Alias', alias), h('label', null, 'Password', pw),
+          h('label', null, 'Your name in the game', alias), h('label', null, 'Password', pw),
           h('button', { class: 'gold', type: 'submit' }, 'Return'), msg));
     }
     var pk = pickers();
-    var meter = h('div', { class: 'meter' }, h('i')), mlabel = h('span', { class: 'mlabel' });
-    function upd() {
-      var b = bits(pw.value), ok = b >= MIN_BITS;
-      meter.firstChild.style.width = Math.min(100, b / MIN_BITS * 100) + '%';
-      meter.classList.toggle('ok', ok);
-      mlabel.textContent = b + ' bits · ' + Math.floor(b / 2) + '-bit vs quantum search' + (ok ? ' · post-quantum ✓' : ' · need ' + MIN_BITS);
-    }
-    pw.addEventListener('input', upd); upd();
-    var show = h('button', { type: 'button', class: 'mini', onclick: function () { pw.type = pw.type === 'password' ? 'text' : 'password'; show.textContent = pw.type === 'password' ? 'show' : 'hide'; } }, 'show');
-    var gen = h('button', { type: 'button', class: 'mini', onclick: function () { pw.value = genPassword(44); pw.type = 'text'; show.textContent = 'hide'; upd(); } }, 'generate');
-    var copy = h('button', { type: 'button', class: 'mini', onclick: function () { navigator.clipboard && navigator.clipboard.writeText(pw.value); copy.textContent = 'copied'; setTimeout(function () { copy.textContent = 'copy'; }, 1200); } }, 'copy');
+    var copied = h('p', { class: 'note pw-note' }, 'At least ' + MIN_PW + ' characters. Nobody can recover it for you, so keep it somewhere.');
+    var show = h('button', { type: 'button', class: 'btn ghost', onclick: function () { pw.type = pw.type === 'password' ? 'text' : 'password'; show.textContent = pw.type === 'password' ? 'Show' : 'Hide'; } }, 'Show');
+    var gen = h('button', { type: 'button', class: 'btn ghost gen', onclick: async function () { pw.value = genPassword(16); pw.type = 'text'; show.textContent = 'Hide'; var ok = false; try { await navigator.clipboard.writeText(pw.value); ok = true; } catch (e) {} msg.textContent = ''; copied.textContent = 'This is your password' + (ok ? ', and it has been copied' : '') + '. Save it somewhere before you go in.'; } }, 'Make a password for me');
     return h('section', { class: 'panel gate' }, tabs,
       h('form', { onsubmit: async function (e) {
         e.preventDefault();
         var a = alias.value.trim();
-        if (!ALIAS_RE.test(a)) { msg.textContent = 'Alias: 2–24 letters, numbers, spaces, . _ -'; return; }
-        if (bits(pw.value) < MIN_BITS) { msg.textContent = 'Password needs ≥ ' + MIN_BITS + ' bits. Try generate.'; return; }
+        if (!ALIAS_RE.test(a)) { msg.textContent = 'Your name can be 2 to 24 letters, numbers, spaces, or . _ -'; alias.focus(); return; }
+        if (pw.value.length < MIN_PW) { msg.textContent = 'Your password needs at least ' + MIN_PW + ' characters.'; pw.focus(); return; }
         msg.textContent = 'binding your soul…';
         try { me = await realm.signUp(a, pw.value, pk.value()); if (window.FX) FX.burst(innerWidth / 2, innerHeight / 2, { n: 260, power: 900 }); render(); } catch (x) { msg.textContent = x.message; }
       } },
-        h('label', null, 'Alias', alias),
+        h('label', null, 'Your name in the game', alias),
         pk.el,
-        h('label', null, h('span', null, 'Password ', h('span', { class: 'pw-tools' }, gen, show, copy)), pw),
-        meter, mlabel,
+        h('label', null, 'Password', pw), h('div', { class: 'row pw-row' }, gen, show), copied,
         h('button', { class: 'gold', type: 'submit' }, 'Arrive'), msg));
   }
 
@@ -489,20 +464,31 @@
         h('ul', { class: 'skills' }, me.skills.map(function (s) { return h('li', { class: 'sk sov' }, h('b', null, s.name), h('span', null, 'power ' + fmt(s.power))); })),
         h('div', { class: 'row' }, h('button', { class: 'btn storm', onclick: storm }, '☀ Release a mana storm'), h('span', { class: 'note' }, 'storms so far: ' + world.count))));
     }
-    var statRows = SYS.STATS.map(function (x) {
-      var inf = STAT_INFO[x], v = k.alloc[x] || 0;
-      return h('div', { class: 'srow' }, h('div', null, h('b', null, inf[0]), h('small', null, window.ELY_BODY ? window.ELY_BODY.explain(me)[x] : inf[1])), h('span', { class: 'sval' }, fmt(st[inf[2]])), v ? h('div', { class: 'flesh', title: 'What your body has reached, of what your soul can sustain' }, h('i', { style: { width: Math.min(100, SYS.flesh(me, x) / v * 100) + '%' } }), h('small', null, SYS.flesh(me, x) >= v ? 'body at your soul’s limit' : 'body ' + SYS.flesh(me, x).toFixed(1) + ' of ' + v)) : null,
-        h('div', { class: 'pm' }, h('button', { class: 'mini', disabled: v <= 0, onclick: async function () { if (await act('alloc', { stat: x, d: -1 })) show('sheet'); } }, '−'),
-          h('span', null, '+' + v), h('button', { class: 'mini', disabled: SYS.pointsFree(me) <= 0 || v >= SYS.statCeiling(me), onclick: async function () { if (await act('alloc', { stat: x, d: 1 })) show('sheet'); } }, '+')));
-    });
+    var bodyBox = h('div', { class: 'planner' }), plan = {};
+    function planned() { return SYS.STATS.reduce(function (n, x) { return n + (plan[x] || 0); }, 0); }
+    function room(x) { return SYS.statCeiling(me) - (k.alloc[x] || 0) - (plan[x] || 0); }
+    function drawBody() { // nothing is sent until you save, so nothing jumps
+      var all = SYS.pointsFree(me) + Math.max(0, sp.free) * 5, left = all - planned(), dirty = SYS.STATS.some(function (x) { return plan[x]; }), cost = Math.max(0, Math.ceil((planned() - SYS.pointsFree(me)) / 5)), was = bodyBox.contains(document.activeElement) && document.activeElement.dataset.k;
+      function step(x, d) { return function () { plan[x] = (plan[x] || 0) + (d > 0 ? Math.min(d, left, room(x)) : Math.max(d, -(k.alloc[x] || 0) - (plan[x] || 0))); drawBody(); }; }
+      function b(x, d, t, off) { return h('button', { class: 'mini', type: 'button', disabled: off, 'data-k': x + d, 'aria-label': (d > 0 ? 'Add ' : 'Take ') + Math.abs(d) + ' ' + STAT_INFO[x][0], onclick: step(x, d) }, t); }
+      bodyBox.innerHTML = '';
+      bodyBox.append(h('p', { class: 'pts' + (left ? ' some' : '') }, h('b', null, String(left)), left === 1 ? ' point to place' : ' points to place', dirty && cost ? h('small', null, 'this uses ' + cost + ' of your ' + sp.free + ' SP') : sp.free ? h('small', null, 'from ' + sp.free + ' SP, 5 points each') : null),
+        h('div', { class: 'srows' }, SYS.STATS.map(function (x) {
+          var inf = STAT_INFO[x], v = k.alloc[x] || 0, p = plan[x] || 0;
+          return h('div', { class: 'srow' }, h('div', null, h('b', null, inf[0]), h('small', null, window.ELY_BODY ? window.ELY_BODY.explain(me)[x] : inf[1])), h('span', { class: 'sval' }, fmt(st[inf[2]])), v ? h('div', { class: 'flesh', title: 'What your body has reached, of what your soul can sustain' }, h('i', { style: { width: Math.min(100, SYS.flesh(me, x) / v * 100) + '%' } }), h('small', null, SYS.flesh(me, x) >= v ? 'body at your soul’s limit' : 'body ' + SYS.flesh(me, x).toFixed(1) + ' of ' + v)) : null,
+            h('div', { class: 'pm' }, b(x, -1, '−', v + p <= 0), h('span', { class: p ? 'plan' : '' }, String(v + p)), b(x, 1, '+', left < 1 || room(x) < 1), b(x, 5, '+5', left < 1 || room(x) < 1)));
+        })),
+        h('div', { class: 'row save' }, h('button', { class: 'btn ghost', type: 'button', disabled: left < 1, onclick: function () { var go = true, n = left; while (n > 0 && go) { go = false; SYS.STATS.forEach(function (x) { if (n > 0 && room(x) > 0) { plan[x] = (plan[x] || 0) + 1; n--; go = true; } }); } drawBody(); } }, 'Share them out evenly'),
+          h('button', { class: 'btn', type: 'button', disabled: !dirty, onclick: async function (e) { e.currentTarget.disabled = true; var add = plan; if (await act('distribute', { add: add })) { plan = {}; toast('Saved.'); show('sheet'); } else drawBody(); } }, 'Save'), dirty ? h('button', { class: 'linkish', type: 'button', onclick: function () { plan = {}; drawBody(); } }, 'undo') : null));
+      if (was) { var f = bodyBox.querySelector('[data-k="' + was + '"]'); if (f && !f.disabled) f.focus({ preventScroll: true }); }
+    }
+    drawBody();
     var mats = Object.keys(k.mats).filter(function (m) { return k.mats[m] > 0; });
-    return h('div', { class: 'stack' }, head, stormCard(), gatePanel(), firstSteps(), bountyCard(),
+    return h('div', { class: 'stack' }, head, stormCard(), gatePanel(),
       h('div', { class: 'cols' },
-        h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Body'), chip(sp.free + ' SP free', sp.free > 0 ? 'ok' : '')),
-          h('p', { class: 'note' }, 'One SP becomes 5 points. A point raises what your soul can sustain; your body feels a little of it at once and has to be trained to the rest by using it: sprint and roll for Speed, strike for Might, cast for Capacity and Control, take and block blows for Vitality, vary your movements for Dexterity, run long for Endurance. It comes quickly at first and slowly near the limit. At your level a stat can hold ' + SYS.statCeiling(me) + '.'),
-          h('div', { class: 'row' }, h('button', { class: 'btn', disabled: sp.free < 1, onclick: async function () { if (await act('body')) show('sheet'); } }, 'Put 1 SP into body'),
-            chip(SYS.pointsFree(me) + ' points to place', SYS.pointsFree(me) > 0 ? 'ok' : '')),
-          h('div', { class: 'srows' }, statRows)),
+        h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Body')),
+          h('p', { class: 'note' }, 'Each level gives you 2 soul points (SP), and 1 SP is 5 points here. Your body gets a little of a point at once and grows into the rest by using it: run and roll for Speed, strike for Might, cast for Capacity and Control, take blows for Vitality. A stat can hold ' + SYS.statCeiling(me) + ' at your level.'),
+          bodyBox),
         h('section', { class: 'card' }, h('h3', null, 'Soul'),
           h('div', { class: 'kv' }, h('span', null, 'Health'), h('b', null, fmt(st.hp)), h('span', null, 'Mana'), h('b', null, fmt(st.mp)),
             h('span', null, 'Manicules'), h('b', null, fmt(me.manicules || 0)), h('span', null, 'Prana'), h('b', null, fmt(me.prana || 0)),
@@ -517,20 +503,6 @@
         canSecond() ? h('section', { class: 'card' }, h('h3', null, 'Second magic type'), h('p', { class: 'note' }, 'A storm has passed. Your soul can take a second type, but no more.'),
           h('div', { class: 'affs' }, Object.keys(SCH).filter(function (k2) { return k2 !== me.affinity && k2 !== 'Demon'; }).map(function (k2) {
             return h('button', { type: 'button', class: 'aff', style: { '--c': SCH[k2].c }, onclick: function () { learnSecond(k2); } }, h('span', { class: 'g' }, SCH[k2].g), k2); }))) : null));
-  }
-  function firstSteps() {
-    if (isOwner(me.alias)) return null;
-    var k = SYS.kit(me), killed = Object.keys(k.kills).length > 0, styled = JSON.stringify(k.habits) !== JSON.stringify(D.defaultStyle);
-    var steps = [
-      ['Put an SP into your body and place the points', k.bodySP > 0, function () { sub.sheet = 'overview'; show('sheet'); }],
-      ['Change your fighting style, then test it in the lab', styled, function () { show('style'); }],
-      ['Hunt in the Forest Edge', killed, function () { show('map', 'edge'); }],
-      ['Drill a skill at the training ground', k.trained > 0, function () { show('map', 'city'); }],
-      ['Forge a spell of your own', k.forged.length > 0, function () { sub.magic = 'forge'; show('magic'); }]
-    ];
-    if (steps.every(function (x) { return x[1]; }) || k.hideSteps) return null;
-    return h('section', { class: 'card steps' }, h('div', { class: 'cardhead' }, h('h3', null, 'First steps'), h('button', { class: 'linkish', onclick: async function () { await act('prefs', { hideSteps: true }); show('sheet'); } }, 'hide')),
-      h('ol', { class: 'blist' }, steps.map(function (x) { return h('li', { class: x[1] ? 'claimed' : '' }, h('span', { class: 'tick' }, x[1] ? '✓' : ''), h('span', null, x[0]), h('span'), x[1] ? null : h('button', { class: 'mini', onclick: x[2] }, 'go')); })));
   }
   function bountyCard() {
     if (isOwner(me.alias)) return null;

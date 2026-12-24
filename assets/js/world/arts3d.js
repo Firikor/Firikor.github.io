@@ -2,7 +2,7 @@
    Each shape is three moments: w drawn back · h where it lands · f where it comes to rest. The next movement begins from wherever the last one left the body.
    Degrees, joints as in gesture3d.js (r is the weapon's hand). we: how high the weapon points · wy: how far round (+ is to the left) · wr: the edge rolled over. */
 import * as THREE from 'three';
-import { weaponModel, point } from './items3d.js';
+import { weaponModel, point, reach, faceShield, bothHands } from './items3d.js';
 const D = Math.PI / 180, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), S = Math.sin, C = Math.cos;
 const REST = { sx: 0, sy: 0, rs: 18, ra: 8, re: 30, ls: 12, la: 8, le: 26, rh: 0, rk: 6, lh: 0, lk: 6, y: 0, t: 0, we: 34, wy: 0, wr: 0 }, J = Object.keys(REST), P = (o) => Object.assign({}, REST, o);
 const FIST = { ls: 62, la: 2, le: 112, rs: 58, ra: 2, re: 116 }, F = (o) => P(Object.assign({}, FIST, o));
@@ -25,7 +25,7 @@ export const SHAPES = {
   plunge: { w: P({ sx: -22, sy: -20, rs: 172, ra: 10, re: 70, ls: 150, la: 10, le: 50, rh: 30, rk: 80, lh: 44, lk: 88, we: -20 }), h: P({ sx: 36, sy: 14, rs: 82, ra: -4, re: 8, ls: 40, la: 10, le: 40, rh: -10, rk: 40, lh: 58, lk: 76, we: -46 }), f: P({ sx: 44, sy: 16, rs: 60, ra: -4, re: 14, ls: 20, la: 14, le: 44, rh: -6, rk: 56, lh: 58, lk: 84, we: -54 }) },
   flurry: { w: P({ sx: 6, sy: -34, rs: 40, ra: 16, re: 100, ls: 70, la: 4, le: 80, rh: 0, rk: 34, lh: 24, lk: 36, we: 6, wy: 24 }), h: P({ sx: 16, sy: 28, rs: 86, ra: -2, re: 4, ls: 20, la: 10, le: 80, rh: -22, rk: 16, lh: 40, lk: 46, we: 4, wy: -24 }), f: P({ sx: 10, sy: 8, rs: 56, ra: 4, re: 70, ls: 40, la: 8, le: 80, rh: -10, rk: 20, lh: 30, lk: 38, we: 14 }), jab: 3 },
   jabk: { w: P({ sx: 4, sy: -24, rs: 46, ra: 14, re: 96, ls: 66, la: 2, le: 90, rk: 24, lh: 16, lk: 26, we: 8, wy: 18 }), h: P({ sx: 12, sy: 24, rs: 86, ra: -2, re: 4, ls: 30, la: 8, le: 90, rh: -16, rk: 12, lh: 30, lk: 34, we: 4, wy: -20 }), f: P({ sx: 6, sy: 6, rs: 56, ra: 4, re: 66, ls: 40, la: 8, le: 80, rh: -6, rk: 14, lh: 18, lk: 24, we: 14 }) },
-  shoot: { w: P({ sx: -2, sy: 62, rs: 90, ra: 56, re: 2, ls: 88, la: -34, le: 60, rh: 14, rk: 12, lh: -10, lk: 14, we: 90, wy: 0 }), h: P({ sx: -4, sy: 66, rs: 90, ra: 60, re: 0, ls: 86, la: 34, le: 134, rh: 16, rk: 12, lh: -10, lk: 14, we: 90 }), f: P({ sx: -6, sy: 64, rs: 88, ra: 62, re: 2, ls: 78, la: 92, le: 50, rh: 16, rk: 12, lh: -10, lk: 12, we: 76 }), draw: 1 },
+  shoot: { w: P({ sx: -2, sy: 62, rs: 90, ra: 56, re: 2, ls: 88, la: -34, le: 60, rh: 14, rk: 12, lh: -10, lk: 14, we: 90, wy: -62 }), h: P({ sx: -4, sy: 66, rs: 90, ra: 60, re: 0, ls: 86, la: 34, le: 134, rh: 16, rk: 12, lh: -10, lk: 14, we: 90, wy: -66 }), f: P({ sx: -6, sy: 64, rs: 88, ra: 62, re: 2, ls: 84, la: 62, le: 112, rh: 16, rk: 12, lh: -10, lk: 12, we: 76, wy: -64 }), draw: 1 },
   javelin: { w: P({ sx: -18, sy: -62, rs: 96, ra: 62, re: 74, ls: 96, la: 0, le: 4, rh: -26, rk: 40, lh: 34, lk: 10, we: 14, wy: 58 }), h: P({ sx: 24, sy: 40, rs: 128, ra: 0, re: 8, ls: -30, la: 20, le: 40, rh: -36, rk: 14, lh: 46, lk: 40, we: 10, wy: -36 }), f: P({ sx: 46, sy: 52, rs: 40, ra: -22, re: 8, ls: -46, la: 24, le: 40, rh: 10, rk: 46, lh: 34, lk: 40 }) },
   toss: { w: P({ sx: -20, sy: -44, rs: 172, ra: 24, re: 78, ls: 88, la: 2, le: 8, rh: -24, rk: 32, lh: 30, lk: 12, we: 160 }), h: P({ sx: 22, sy: 34, rs: 104, ra: -4, re: 6, ls: -20, la: 20, le: 40, rh: -32, rk: 14, lh: 42, lk: 40, we: 40 }), f: P({ sx: 44, sy: 46, rs: 32, ra: -20, re: 10, ls: -40, la: 24, le: 40, rh: 4, rk: 40, lh: 36, lk: 42 }) },
   jab: { w: F({ sx: 4, sy: 20, ls: 50, le: 124, rk: 20, lh: 16, lk: 22 }), h: F({ sx: 8, sy: -26, ls: 90, la: -4, le: 0, rh: -14, rk: 12, lh: 28, lk: 28 }), f: F({ sx: 4, sy: -4, ls: 74, le: 70, rh: -6, rk: 14, lh: 18, lk: 24 }) },
@@ -39,7 +39,7 @@ export const SHAPES = {
   rise0: { w: F({ sx: 40, sy: -30, rs: 6, re: 60, rh: 40, rk: 94, lh: 40, lk: 90 }), h: F({ sx: -10, sy: 26, rs: 136, ra: 0, re: 24, rh: -16, rk: 6, lh: 20, lk: 14, y: 0.12 }), f: F({ sx: -8, sy: 20, rs: 120, re: 50, rk: 8, lh: 14, lk: 14 }) }
 };
 const eo = (t) => 1 - (1 - t) * (1 - t) * (1 - t), ei = (t) => t * t * (1.6 - 0.6 * t);
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
+const _n = new THREE.Vector3(), _want = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
 
 export function createArts({ scene, player, ground, solidAt, entities, land, lost, emit, me }) {
   let cur = null, last = null;
@@ -68,11 +68,11 @@ export function createArts({ scene, player, ground, solidAt, entities, land, los
     c.w = clamp(c.w + (c.phase === 'end' ? -dt / 0.3 : dt / 0.07), 0, 1); if (c.phase === 'end' && c.w <= 0) { cur = null; player.st.art = 0; trail(u, false, dt); return pts.length > 0; }
     const j = c.j, w = c.w * c.w * (3 - 2 * c.w), mix = (o, k, v, q) => { o[k] += (v - o[k]) * (q == null ? w : q); }, held = u.held, sh = held && held.shield, up = player.st.guard || 0;
     mix(u.chest.rotation, 'x', j.sx * D); mix(u.chest.rotation, 'y', j.sy * D);
-    [['r', -1], ['l', 1]].forEach(([s, side], i) => { const A = u.arms[i]; let a = j[s + 's'], b = j[s + 'a'], e = j[s + 'e']; if (i === 1 && sh) { a = 46 + 32 * up; b = -2; e = 74 - 10 * up; } // a shield stays between you and them whatever the other arm is doing
+    [['r', -1], ['l', 1]].forEach(([s, side], i) => { const A = u.arms[i]; let a = j[s + 's'], b = j[s + 'a'], e = j[s + 'e']; if (i === 1 && sh) { a = 46 + 8 * up; b = -14 - 6 * up; e = 70; } // a shield stays between you and them whatever the other arm is doing
       mix(A.sh.rotation, 'x', -a * D); mix(A.sh.rotation, 'z', side * (0.08 + b * D)); mix(A.el.rotation, 'x', -e * D); });
     const still = (M.legs ? 1 : clamp(1.15 - (player.st.speed || 0) / 5, 0, 1)) * w; if (still > 0.02) { const L2 = u.H * 0.235, h = []; [['r', 0], ['l', 1]].forEach(([s, i]) => { const l = u.legs[i]; mix(l.thigh.rotation, 'x', -j[s + 'h'] * D, still); mix(l.knee.rotation, 'x', j[s + 'k'] * D, still); h.push(C(l.thigh.rotation.x) + C(l.thigh.rotation.x + l.knee.rotation.x)); }); u.hips.position.y += (L2 * Math.max(h[0], h[1]) + j.y * u.H / 1.76 - u.hips.position.y) * still; }
     if (j.t && c.phase !== 'end') u.hips.rotation.y += j.t * D;
-    if (held && held.hand) { point(u, held, j.we + j.sx, j.wy, j.wr, w); if (held.string) held.string(M.draw && c.phase === 'cast' ? clamp((c.T / c.ms - 0.3) / 0.7, 0, 1) : 0, M.draw && c.phase === 'cast'); }
+    if (held && held.hand) { point(u, held, j.we + j.sx, j.wy, j.wr, w); if (held.string) { const dr = M.draw && c.phase === 'cast', k = dr ? eo(clamp((c.T / c.ms - 0.3) / 0.6, 0, 1)) : 0; held.string(k, dr); if (dr) { /* the other hand goes to the string and brings it back to the jaw, elbow high behind it */ const A = u.arms[0], B2 = u.arms[1], H = u.H; _n.set(0, 0.136 * held.rec.L + 0.5 * k, 0).applyQuaternion(held.hand.quaternion).add(held.hand.position).applyQuaternion(A.el.quaternion).add(A.el.position).applyQuaternion(A.sh.quaternion).add(A.sh.position); reach(B2, _n, B2.el.position.length(), H * 0.16, _want.set(0.75, 0.35, -0.7).normalize(), w * clamp(c.T / c.ms / 0.28, 0, 1)); } } bothHands(u, held, w, dt); if (sh) faceShield(u, held, 0.62 + 0.38 * up); } else if (sh) faceShield(u, held, 0.62 + 0.38 * up);
     trail(u, fast, dt); if (u.castLight) u.castLight.visible = false; return true;
   }
   pose._g = false;

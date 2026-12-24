@@ -38,6 +38,8 @@
     return out;
   }
   function validPick(species, origin) { var o = D.origins[origin]; return !!(o && o.species.indexOf(species) >= 0); }
+  /* v28: nobody chooses their magic. It falls the way it falls for their species (D.species[…].lean) */
+  function born(species) { var sp = D.species[species] || D.species.Human, L = sp.lean || {}, ks = Object.keys(L).filter(function (k) { return SCH[k] && k !== 'Demon' && k !== 'Divine'; }), all = ks.reduce(function (n, k) { return n + L[k]; }, 0), r = Math.random() * all; for (var i = 0; i < ks.length; i++) { r -= L[ks[i]]; if (r < 0) return ks[i]; } return ks[0]; }
   function newCharacter(alias, pick) {
     var sp = D.species[pick.species] || D.species.Human, h = hash(alias.toLowerCase()), j = function (n, r) { return n + ((h >>> r) % 7) - 3; };
     var c = { alias: alias, affinity: pick.school, species: pick.species, origin: pick.origin, school2: null,
@@ -246,7 +248,7 @@
     var was = boundAs(c, recipe); if (was && !(old && old.name === was)) fail('You already bound that: ' + was + '. Cast it from your hand.');
     var ck = PHYS.check(c, recipe, text), rq = T.required(c, recipe);
     var match = rq.ok && rq.tech && !T.knows(c, rq.tech) && rq.learn ? rq.tech : null, slot = owner || !!old || k.forged.length < SYS.slots(c), cost = owner || !root.ELY_WEAVE ? 0 : root.ELY_WEAVE.sp(recipe, c); if (old && root.ELY_WEAVE && old.recipe && root.ELY_WEAVE.kind(old.recipe) === root.ELY_WEAVE.kind(recipe)) cost = 0; // the same thing with other numbers costs nothing
-    if (ck.ok && slot && cost > 0 && cost > SYS.sp(c).free + back) fail('To have that as a skill at once takes ' + cost + ' SP, and you have ' + (SYS.sp(c).free + back) + '. Or weave it ' + Math.ceil(root.ELY_WEAVE.need(recipe) - root.ELY_WEAVE.done(c, recipe)) + ' more times and it is yours for nothing.');
+    if (ck.ok && slot && cost > 0 && cost > SYS.sp(c).free + back) fail('To have that as a skill at once takes ' + cost + ' SP, and you have ' + (SYS.sp(c).free + back) + '. Or cast it ' + Math.ceil(root.ELY_WEAVE.need(recipe) - root.ELY_WEAVE.done(c, recipe)) + ' more times and it is yours for nothing.');
     if (ck.ok && !slot && !match) fail('No free slot to bind it: unbind a spell first.');
     cool(c, 'forge', now);
     var left = T.attempts(c, now);
@@ -319,6 +321,11 @@
         k.wardrobe.push(o.id); res.crafted = o.name; break;
       }
       case 'alloc': if (owner || SYS.STATS.indexOf(a.stat) < 0 || !SYS.alloc(c, a.stat, a.d > 0 ? 1 : -1)) fail('Cannot move that point.'); break;
+      case 'distribute': { // v28: the whole plan at once. add: { stat: points }, minus takes back; soul points are spent as they are needed
+        if (owner || !a.add || typeof a.add !== 'object') fail('Nothing to place.'); var plan = SYS.STATS.map(function (s) { return [s, Math.round(+a.add[s] || 0)]; }).filter(function (x) { return x[1] && Math.abs(x[1]) < 1e4; }).sort(function (x, y) { return x[1] - y[1]; });
+        var want = plan.reduce(function (n, x) { return n + x[1]; }, 0) - SYS.pointsFree(c); while (want > 0) { if (!SYS.spendBody(c)) fail('You do not have that many points.'); want -= 5; }
+        plan.forEach(function (x) { if (!SYS.alloc(c, x[0], x[1])) fail(x[1] > 0 ? 'At your level one stat can hold ' + SYS.statCeiling(c) + '.' : 'There is not that much to take back.'); }); break;
+      }
       case 'body': if (owner || !SYS.spendBody(c)) fail('No SP to spend.'); break;
       case 'second': {
         var s2 = a.school;
@@ -587,7 +594,8 @@
     if (!ALIAS_RE.test(alias)) fail('That alias will not do.');
     pick = pick || {};
     if (!isOwner({ alias: alias })) {
-      if (!SCH[pick.school] || pick.school === 'Divine') fail('Choose a magic type.');
+      if (!D.species[pick.species] || pick.species === 'God') fail('Choose a species.'); if (!pick.origin) pick.origin = validPick(pick.species, 'The Main Continent') ? 'The Main Continent' : Object.keys(D.origins).filter(function (o) { return validPick(pick.species, o); })[0];
+      if (!pick.school) pick.school = born(pick.species); if (!SCH[pick.school] || pick.school === 'Divine') fail('Choose a magic type.');
       if (pick.school === 'Demon') fail('Nobody is born with demon magic. Demons are somebody you meet.');
       if (!validPick(pick.species, pick.origin)) fail('That species cannot start there.');
     }

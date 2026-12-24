@@ -26,7 +26,7 @@
     [/\b(turn|transform|change|morph)\w* (it|them|him|her|the \w+|myself|me) into\b|\bpolymorph\w*|\bpetrif\w*/, 'You can heat, break, push or poison a body. You cannot tell it to be another one.'],
     [/\b(summon|conjure|create|make|call)\w* (a |an |the |my |some |\w+ ){0,3}(wolf|wolves|beast|creature|monster|minion|army|soldier|skeleton|golem|demon|ghost|spirit|clone|copy|double|pet)s?\b|\bclones?\b|\braise the dead\b|\bresurrect\w*/, 'You cannot make something that lives. You can give a cast its shape: “a serpent of fire”, “three birds of light”.'],
     [/\b(control|read|take over|enter|charm)\w* (its|their|his|her|the) (mind|thoughts|body)\b|\bmind control\b|\bhypnoti\w*|\bpossess\w*|\bput (it|them|him|her) to sleep\b/, 'A mind is not a lever. You can scramble a soul for a moment: “I disrupt 30% of their mana”.'],
-    [/\billusions?\b|\bdecoy\b/, 'You cannot weave a picture of something yet. You can take the light away: “no light leaves my body”.'],
+    [/\billusions?\b|\bdecoy\b/, 'You cannot make a picture of something yet. You can take the light away: “no light leaves my body”.'],
     [/\bblack holes?\b|\bsingularit\w*/, 'That takes more mass than this world has.'],
     [/\b(kill|destroy|end|erase)\w* (it|them|him|her|everything|everyone) (instantly|at once|in one)\b|\binstant(ly)? kill\w*|\binfinite\b|\bunlimited\b|\binvincib\w*|\bimmortal\w*/, 'It takes the energy it takes. Say what you do to them, and how hard.'],
     [/\b(grow|shrink|enlarge)\w* (it|them|him|her|me|myself)\b|\bgiant form\b/, 'A body has the mass it has.'],
@@ -102,7 +102,7 @@
       seq.push({ mech: mech, t: lead + ' ' + b, then: then, end: at + b.length }); lead = '';
     });
     if (!seq.length) { out.none = true; if (!t.trim()) out.empty = true; }
-    if (seq.length > MAXP) { out.cannot.push({ w: seq.slice(MAXP).map(function (x) { return x.t.trim(); }).join(', '), why: 'One weave holds ' + MAXP + ' parts at most.' }); seq = seq.slice(0, MAXP); }
+    if (seq.length > MAXP) { out.cannot.push({ w: seq.slice(MAXP).map(function (x) { return x.t.trim(); }).join(', '), why: 'One spell holds ' + MAXP + ' parts at most.' }); seq = seq.slice(0, MAXP); }
     var parts = seq.map(function (s) { var la = LAY.read(s.t, s.mech); if (la) { var q = LAY.make(c, la), co = modifiers(s.t, 'light').col, J = s.t.match(/(\d+(?:\.\d+)?) ?(k|m)?j\b/); if (co && la.el !== 'dark') q.col = co; if (J) { q.energy = +J[1] * (J[2] === 'k' ? 1e3 : J[2] === 'm' ? 1e6 : 1); q._said = 1; } if (s.then) q.wait = modifiers(s.t, 'light').wait || 0.45; return q; } var r = parse1(c, strip(s.t), null, s.mech), o = modifiers(s.t, s.mech); for (var k in o) r[k] = o[k]; if (r.on && s.mech === 'launch' && (o.form || o.n || o.from)) delete r.on; if (r.on) { delete r.form; delete r.from; delete r.n; delete r.path; delete r.dir; } if (s.then && !r.wait) r.wait = 0.45; if (r.leap && !/m\/s|metres per|mph|km/.test(s.t)) r.speed = 10; r._said = /\d/.test(strip(s.t)); return r; });
     // a push, a pull or a lift is worth nothing without weight behind it; how hard you say it counts everywhere
     var amt = /\b(gently|softly|lightly|a little|weakly)\b/.test(t) ? 0.12 : /\b(with everything|everything i have|all (of )?my (strength|power|might|energy|soul|mana)|as hard as i can|full (power|force)|(extreme|immense|maximum|tremendous|overwhelming|insane) (\w+ )?(intensity|power|force|strength|energy|heat|light))\b|\b(extremely|as (bright|hot|strong) as (i can|possible))\b/.test(t) ? 0.94 : 0;

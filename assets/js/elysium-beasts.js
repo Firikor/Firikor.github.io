@@ -85,7 +85,7 @@
 
   /* ───── what the God of Games puts into the soul of somebody who lived through his board (v27) ─────
      A whole spell, awake from the first minute. You do not understand it and you do not have to: he does. It takes no room, and it grows when you do.
-     Hell gives the Rook. Normal gives something half as strong, and Easy a little less than that. A clear counts only if you did not go down once. */
+     Hell gives the Rook. Normal gives something half as strong, and Easy a little less than that. Skipping any part of it forfeits this. */
   var GIFTS = {
     hell: { name: 'The Rook Comes Down', of: 1, what: 'The floor holds them where they stand. A rook the size of a house comes down on them. The square burns.', text: 'the ground holds them where they stand, then a rook comes down out of the sky on them and breaks, then a ring of fire bursts up out of the ground where it fell', share: [0.16, 0.5, 0.28], fx: ['stun', 'burn'],
       r: { mech: 'press', force: 4000, travel: 0.5, distance: 9, shape: 'bolt', dir: 'hold', then: [{ mech: 'launch', mass: 400, speed: 20, distance: 9, shape: 'bolt', form: 'rook', from: 'sky', size: 3, boom: 1, wait: 0.5 }, { mech: 'heat', mass: 0.6, dT: 300, distance: 9, shape: 'bolt', form: 'ring', from: 'ground', size: 2.4, wait: 0.9 }] } },
@@ -94,7 +94,7 @@
     easy: { name: 'The Pawn Goes First', of: 0.4, what: 'A stone pawn as big as you are comes up through the floor under them, and they go up with it.', text: 'a stone pawn comes up out of the ground under them', share: [0.5],
       r: { mech: 'launch', mass: 90, speed: 18, distance: 9, shape: 'bolt', form: 'pawn', from: 'ground', size: 1.8 } }
   };
-  function giftOf(c) { var k = SYS.kit(c), g = k && !SYS.isOwner(c) && k.clear && !k.clear.downs && GIFTS[k.clear.d]; return g || null; }
+  function giftOf(c) { var k = SYS.kit(c), g = k && !SYS.isOwner(c) && k.clear && !(k.clear.d === 'hell' && k.clear.downs) && GIFTS[k.clear.d]; return g || null; }
   function borrowed(c, fn) { // whoever made the spell understands it, so it is worked out with their understanding and not with yours
     var k = SYS.kit(c), was = k.study, all = JSON.parse(JSON.stringify(was || {})); all.f = all.f || {}; if (B) Object.keys(B.FIELDS).forEach(function (q) { all.f[q] = Math.max(all.f[q] || 0, 60); }); k.study = all; var dv = k.deviant; k.deviant = dv || { lent: 1 }; try { return fn(); } finally { if (dv) k.deviant = dv; else delete k.deviant; if (was) k.study = was; else delete k.study; }
   }

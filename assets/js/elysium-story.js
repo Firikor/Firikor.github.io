@@ -6,7 +6,7 @@
   var SYS = function () { return root.ELY_SYS; }, TECH = function () { return root.ELY_TECH; };
   /* the chapters in order. fight: the encounter that must be over first */
   var STEPS = [
-    { id: 'wake' }, { id: 'arms', tech: ['dodge', 'block'] }, { id: 'road', fight: 'stray', coin: 8 }, { id: 'ent', fight: 'ent', xp: 0.6, item: 'sacred leaf' }, { id: 'leaf', gives: 'sacred leaf', coin: 12, bread: 2 },
+    { id: 'wake' }, { id: 'arms', tech: ['dodge', 'block'] }, { id: 'road', fight: 'stray', coin: 8, xp: 1.05 }, { id: 'ent', fight: 'ent', xp: 0.6, item: 'sacred leaf' }, { id: 'leaf', gives: 'sacred leaf', coin: 12, bread: 2 },
     { id: 'storm' }, { id: 'wren', fight: 'wren', xp: 0.5, item: 'wren’s ribbon', failed: 1 }, { id: 'road2' }, { id: 'king', xp: 0.3 }
   ];
   var STAND = 30; // the level at which you can stand in a storm beside somebody
@@ -15,7 +15,13 @@
   function at(k) { var s = st(k); return s && s.s < STEPS.length ? STEPS[s.s].id : null; }
   function done(k) { return !!(st(k) && st(k).s >= STEPS.length); }
   /* the first time through is the only life you get: on the God's board, and in Lastlight until the last chapter. Never the owner, never a second walk */
-  function mortal(c) { var k = c && c.kit; if (!k || SYS().isOwner(c)) return false; var s = st(k); if (s) return !!(at(k) && s.fresh && !s.skipped && !(s.paid || {}).king); return !k.path && !((k.tut || 0) > 0) && (c.level || 1) === 1; }
+  /* v28: how many times you may still die in it. Easy: as often as you like. Normal: three. Hell: once */
+  function diff(k) { return ((k.tl || k.clear || k.board || {}).d) || null; }
+  function lives(c) { var k = (c && c.kit) || {}, d = diff(k); return d === 'easy' ? Infinity : d === 'hell' ? 1 : Math.max(1, 3 - ((k.tl || {}).n || 0)); }
+  /* nobody leaves the tutorial, by any door, without knowing how to dodge and how to block */
+  function basics(k, c) { if (!TECH() || SYS().isOwner(c)) return []; k.tech = k.tech || {}; return ['dodge', 'block'].filter(function (id) { if (k.tech[id]) return false; TECH().learn(c, id); return true; }).map(function (id) { return TECH().BY[id].name; }); }
+  function mortal(c) { var d = diff((c && c.kit) || {}); return d !== 'easy' && !!d && inside(c); }
+  function inside(c) { var k = c && c.kit; if (!k || SYS().isOwner(c)) return false; var s = st(k); if (s) return !!(at(k) && s.fresh && !s.skipped && !(s.paid || {}).king); return !k.path && !((k.tut || 0) > 0) && (c.level || 1) === 1; }
   function foe(c, k, who, fail) {
     if (at(k) !== who && !(who === 'stray' && at(k) === 'road')) fail('That is not where you are in the story.');
     var L = SYS().isOwner(c) ? 1 : Math.max(1, Math.min(60, c.level || 1)), f;
@@ -39,7 +45,7 @@
   var EXT = root.ELY_ACT_EXT = root.ELY_ACT_EXT || {}, COOL = root.ELY_ACT_COOL = root.ELY_ACT_COOL || {}; COOL.story = 0.3;
   EXT.story = function (c, k, a, ctx, tl) {
     var s = st(k);
-    if (a.go === 'begin') { if (!s) k.story = { s: 0, f: {}, paid: {}, fresh: (k.tut || 0) < 1 ? 1 : 0 }; else if (s.s >= STEPS.length) { s.s = 0; s.f = {}; } return { at: at(k) }; }
+    if (a.go === 'begin') { if (k.tl) k.tl.n = 0; /* the lives come back with the ground */ if (!s) k.story = { s: 0, f: {}, paid: {}, fresh: (k.tut || 0) < 1 ? 1 : 0 }; else if (s.s >= STEPS.length) { s.s = 0; s.f = {}; } return { at: at(k) }; }
     if (!s) tl.fail('Your story has not begun.');
     /* the end of it (v26): she waits at the Heart, and somebody has to stand next to her and take the weight */
     if (a.go === 'stand' || a.go === 'home') {
@@ -48,10 +54,12 @@
       if (!s.stood || tl.now - s.stood < 40000 || tl.now - s.stood > 30 * 60000) tl.fail('You have to stand there the whole time.');
       s.home = tl.now; s.stood = 0; var gh = tl.owner ? { gained: 0 } : SYS().addXp(c, SYS().needAt(c.level) * 1.5); k.g = k.g || {}; k.g.storm = (k.g.storm || 0) + 1; k.storms = (k.storms || 0) + 1; return { home: 1, xp: gh.gained };
     }
-    if (a.go === 'skip') { s.s = STEPS.length; s.skipped = 1; s.fresh = 0; return { skipped: 1 }; }
+    if (a.go === 'skip') { s.s = STEPS.length; s.skipped = 1; s.fresh = 0; return { skipped: 1, tech: basics(k, c) }; }
+    if (a.go === 'next') { var N0 = STEPS[s.s]; if (!N0) tl.fail('There is nothing left to skip.'); s.s++; if (N0.id === 'arms') basics(k, c); if (done(k)) { s.skipped = 1; s.fresh = 0; basics(k, c); } return { at: at(k), done: done(k) }; } // one step passed over: it gives nothing
     var S = STEPS[s.s]; if (!S || S.id !== a.done) tl.fail('The story is not there.'); if (S.fight && !(s.f || {})[S.fight]) tl.fail('That is not over yet.');
     var got = pay(c, k, S, tl.owner); s.s++; if (/^[SABC]$/.test(a.rank || '')) { s.rank = s.rank || {}; s.rank[S.id] = a.rank; } if (S.id === 'king') k.tut = Math.max(0, k.tut || 0);
     return { got: got, at: at(k), done: done(k) };
   };
-  root.ELY_STORY = { STEPS: STEPS, IDX: IDX, at: at, done: done, foe: foe, need: need, after: after, mortal: mortal, STAND: STAND };
+  root.ELY_STORY = { STEPS: STEPS, IDX: IDX, at: at, done: done, foe: foe, need: need, after: after, mortal: mortal, lives: lives, diff: diff, basics: basics, STAND: STAND };
+  (root.ELY_ACT_HOOKS = root.ELY_ACT_HOOKS || []).push({ after: function (c, k, action, a, ctx, res) { var s = k && k.story; if (s && (s.skipped || s.s >= STEPS.length) && !(k.tech && k.tech.dodge && k.tech.block)) basics(k, c); } });
 })(typeof window !== 'undefined' ? window : globalThis);

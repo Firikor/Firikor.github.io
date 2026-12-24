@@ -90,7 +90,7 @@ export function attach(model, main, off, o = {}) {
   if (main) {
     const hand = new THREE.Group(); hand.position.set(0, -H * 0.16, 0); hand.rotation.set(REST[0], REST[1], REST[2]);
     hand.add(weaponModel(main)); u.arms[0].el.add(hand);
-    held.model = hand.children[0]; held.rec = main; held.tip = main.form === 'spear' || main.form === 'staff' ? main.L * 0.62 : main.L + 0.08; held.string = held.model.userData.string; held.hand = hand; held.thrust = I().FORMS[main.form].mode === 'thrust'; held.two = I().two(main);
+    held.model = hand.children[0]; held.rec = main; held.tip = main.form === 'spear' || main.form === 'staff' ? main.L * 0.62 : main.L + 0.08; held.string = held.model.userData.string; held.hand = hand; held.thrust = I().FORMS[main.form].mode === 'thrust'; held.two = I().two(main) || (main.form === 'spear' && !off);
   }
   if (off && off.form === 'shield') {
     const sh = weaponModel(off); sh.rotation.z = -Math.PI / 2; sh.position.set(0.05 * H, -H * 0.09, 0.02); u.arms[1].el.add(sh); held.shield = sh;
@@ -104,14 +104,34 @@ export function point(u, held, we, wy, wr, w = 1) {
   _qc.setFromEuler(_e.set(0, wy * RAD, 0)).multiply(_qb.setFromEuler(_e.set(-we * RAD, 0, 0))).multiply(_qb.setFromEuler(_e.set(0, -Math.PI / 2, 0))).multiply(_qb.setFromEuler(_e.set((wr || 0) * RAD, 0, 0))); _qa.multiply(_qc);
   if (w >= 1) held.hand.quaternion.copy(_qa); else held.hand.quaternion.slerp(_qa, w);
 }
+/* a shield faces what it is meant to stop: k 0 hangs at your side, 1 is between you and them */
+const _dir = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+export function faceShield(u, held, k) {
+  const A = u.arms[1], H = u.H, s = held.shield; if (!s) return; k = Math.max(0, Math.min(1, k)); _qa.setFromEuler(A.sh.rotation).multiply(_qb.setFromEuler(A.el.rotation)).invert(); // ground the board in the body, not in the arm
+  _dir.set(1 - k, 0.06 * k, 0.25 + 0.9 * k).normalize(); s.quaternion.copy(_qa).multiply(_qc.setFromUnitVectors(UP, _dir)); _v.copy(_dir).multiplyScalar(0.085 * H).add(_w.set(-0.05 * H * k, 0, 0)).applyQuaternion(_qa); s.position.set(0, -H * 0.1, 0).add(_v);
+}
+/* put the hand of an arm at a point given in the chest's own space: how far the elbow bends follows from the distance, and the elbow goes where you ask */
+const _t = new THREE.Vector3(), _h = new THREE.Vector3(), _el = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _best = new THREE.Quaternion();
+export function reach(A, target, a, b, want, w = 1) {
+  _t.copy(target).sub(A.sh.position); const d = Math.max(Math.abs(a - b) + 0.01, Math.min(a + b - 0.005, _t.length())); _t.normalize(); const e = Math.PI - Math.acos(Math.max(-1, Math.min(1, (a * a + b * b - d * d) / (2 * a * b))));
+  _h.set(0, -a - b * Math.cos(e), b * Math.sin(e)).normalize(); _q1.setFromUnitVectors(_h, _t); let bd = -9; for (let i = 0; i < 24; i++) { _q2.setFromAxisAngle(_t, i / 24 * Math.PI * 2).multiply(_q1); const s = _el.set(0, -1, 0).applyQuaternion(_q2).dot(want); if (s > bd) { bd = s; _best.copy(_q2); } }
+  A.sh.quaternion.slerp(_best, w); A.el.rotation.x += (-e - A.el.rotation.x) * w;
+}
+/* the second hand on a long weapon: it takes hold of the shaft wherever it can comfortably get to, and slides */
+const _p = new THREE.Vector3(), _want = new THREE.Vector3(0.5, -0.6, -0.4).normalize();
+export function bothHands(u, held, w, dt = 1 / 60) {
+  if (!held.two || held.shield || !held.hand || held.rec.form === 'bow' || w <= 0) return; const A = u.arms[0], B = u.arms[1], a = B.el.position.length(), b = u.H * 0.16, at = (g) => _p.set(g, 0, 0).applyQuaternion(held.hand.quaternion).add(held.hand.position).applyQuaternion(A.el.quaternion).add(A.el.position).applyQuaternion(A.sh.quaternion).add(A.sh.position);
+  let g = -0.3, bd = 9; for (const x of [0.5, 0.38, 0.26, 0.16, -0.2, -0.32, -0.45]) { const d = at(x).distanceTo(B.sh.position), c = Math.max(0, d - (a + b) * 0.97) * 10 + Math.abs(x - 0.4) * 0.3; if (c < bd) { bd = c; g = x; } }
+  held.g2 = held.g2 == null ? g : held.g2 + (g - held.g2) * Math.min(1, dt * 14); reach(B, at(held.g2), a, b, _want, w);
+}
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
 const ease = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 /* after the body's own animation: the arm that holds the weapon. st.swing runs 0 → 1 over the wind-up and the blow; st.follow counts down after it lands. */
 export function pose(model, st) {
   const u = model.userData, held = u && u.held; if (!held || st.dead || st.roll > 0 || st.art) return; const g = st.guard || 0;
-  if (held.shield) { const A = u.arms[1], k = g > 0.02 ? g : 0; A.sh.rotation.x = lerp(A.sh.rotation.x * 0.4 - 0.45, -1.4, k); A.sh.rotation.z = lerp(0.12, -0.12, k); A.el.rotation.x = lerp(-1.0, -1.05, k); }
+  if (held.shield) { const A = u.arms[1], k = g > 0.02 ? g : 0; A.sh.rotation.x = lerp(A.sh.rotation.x * 0.4 - 0.3, -0.95, k); A.sh.rotation.z = lerp(0.14, -0.3, k); A.el.rotation.x = lerp(-0.8, -1.25, k); faceShield(u, held, Math.max(0.12, k)); }
   if (!held.hand) return; if (held.string) held.string(0, false);
-  if (g > 0.02 && !held.work) { const A = u.arms[0], s = held.shield; A.sh.rotation.x = lerp(A.sh.rotation.x, s ? -0.45 : -1.25, g); A.sh.rotation.z = -0.1; A.el.rotation.x = lerp(A.el.rotation.x, s ? -1.5 : -0.9, g); point(u, held, s ? 12 : 52, s ? 8 : 62, 0, 1); if (held.two && !s) { u.arms[1].sh.rotation.x = -1.2; u.arms[1].el.rotation.x = -0.7; } return; } // the weapon across the body, or level beside the shield
+  if (g > 0.02 && !held.work) { const A = u.arms[0], s = held.shield; A.sh.rotation.x = lerp(A.sh.rotation.x, s ? -0.45 : -1.25, g); A.sh.rotation.z = -0.1; A.el.rotation.x = lerp(A.el.rotation.x, s ? -1.5 : -0.9, g); point(u, held, s ? 12 : 52, s ? 8 : 62, 0, 1); if (held.two && !s) bothHands(u, held, g); return; } // the weapon across the body, or level beside the shield
   const R = u.arms[0], L = u.arms[1], hand = held.hand;
   let p = st.swing;
   if (held.work) { const c = (u.t % 2.4) / 1.2; p = c < 1 ? c : null; }

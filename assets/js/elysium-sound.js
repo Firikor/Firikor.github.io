@@ -64,3 +64,22 @@
   };
   ['pointerdown', 'keydown'].forEach(function (e) { document.addEventListener(e, start, { once: true }); });
 })();
+
+/* People speak aloud (v28), with the voices your own device already has: nothing is downloaded and nothing you hear is sent anywhere by the game. Everybody keeps their own voice: it is picked from their name. */
+(function () {
+  'use strict';
+  var T = window.speechSynthesis, busy = 0, until = 0, FIX = { 'The God of Games': [0.55, 0.92, 'm'], Wren: [1.7, 1.05, 'f'], Maren: [1.05, 0.95, 'f'], Dunstan: [0.75, 0.95, 'm'], 'Old Osk': [0.6, 0.85, 'm'], Osk: [0.6, 0.85, 'm'], Pell: [0.95, 1.12, 'm'], 'Old Hollowbark': [0.3, 0.7, 'm'], Azarius: [0.5, 0.85, 'm'], 'Brother Ilo': [0.9, 1, 'm'], Tallow: [0.8, 0.8, 'm'], 'Mother Quill': [0.85, 1.05, 'f'], 'The Under-Choir': [0.4, 0.8, 'm'] };
+  var FEM = /female|zira|susan|hazel|samantha|karen|moira|tessa|fiona|victoria|serena|libby|sonia|aria|jenny|kate|martha|stephanie/i, MAL = /\bmale|david|mark|george|daniel|alex|fred|oliver|ryan|guy|james|arthur|thomas/i;
+  function hash(t) { var n = 7; for (var i = 0; i < t.length; i++) n = (n * 31 + t.charCodeAt(i)) >>> 0; return n; }
+  function on() { try { return !!T && localStorage.getItem('ely.voice') !== '0' && !(window.ELY_UI && window.ELY_UI.SFX && window.ELY_UI.SFX.on === false); } catch (e) { return !!T; } }
+  function pick(who, sex) { var L = T.getVoices().filter(function (v) { return /^en/i.test(v.lang); }), G = L.filter(function (v) { return /GB/i.test(v.lang); }); if (G.length > 1) L = G; var M = L.filter(function (v) { return sex === 'f' ? FEM.test(v.name) : sex === 'm' ? MAL.test(v.name) && !FEM.test(v.name) : true; }); if (M.length) L = M; return L[hash(who) % (L.length || 1)] || null; }
+  function clean(t) { return String(t || '').replace(/https?:\/\/\S+/g, 'a link').replace(/[“”"*_`<>~|]/g, '').replace(/—+/g, ', ').slice(0, 400).trim(); }
+  if (T && T.getVoices) T.getVoices(); // the first call is what makes some browsers go and fetch the list
+  window.ELY_VOICE = {
+    get on() { return on(); }, get busy() { return busy > 0 && performance.now() < until && !!T && (T.speaking || T.pending); } /* some browsers lose their voice half way and never say so */, get able() { return !!T; },
+    set: function (v) { try { localStorage.setItem('ely.voice', v ? '1' : '0'); } catch (e) {} if (!v) this.stop(); },
+    stop: function () { busy = 0; until = 0; if (T) T.cancel(); },
+    /* say it now, instead of whatever was being said; or after it (queue) */
+    say: function (who, text, queue) { text = clean(text); if (!on() || !/[a-z0-9]/i.test(text)) return; who = who || 'narrator'; try { if (!queue) this.stop(); var u = new SpeechSynthesisUtterance(text), h = hash(who), f = FIX[who] || [0.75 + (h % 60) / 100, 0.92 + (h % 17) / 100, null], v = pick(who, f[2]); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB'; u.pitch = f[0]; u.rate = f[1]; u.volume = 0.95; busy++; until = Math.max(until, performance.now()) + 1800 + text.length * 95 / f[1]; u.onend = u.onerror = function () { busy = Math.max(0, busy - 1); }; T.speak(u); } catch (e) {} }
+  };
+})();
