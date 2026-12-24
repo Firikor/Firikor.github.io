@@ -24,8 +24,12 @@
   function fmtJ(j) { return PHYS ? PHYS.fmtJ(j) : Math.round(j) + ' J'; }
 
   /* ───────────── calls to the realm, from inside the world ───────────── */
+  /* a title you did not have a moment ago: said once, one at a time, when nothing else is speaking */
+  var told = {}, cards = [], carding = false;
+  function earned(had) { (SYS.kit(me()).titles || []).forEach(function (t) { if (had.indexOf(t.id) < 0 && !told[t.id]) { told[t.id] = 1; cards.push(t); } }); if (cards.length && !carding) { carding = true; nextCard(); } }
+  function nextCard() { if (!cards.length) { carding = false; return; } if (document.querySelector('.sysw, .sg, .fk, .subs.on, .heartbar, #curtain:not(.up)') || (H.dialog && !H.dialog.hidden) || (panel && !panel.hidden) || (W && W.encounter)) return setTimeout(nextCard, 900); titleCard(cards.shift()); setTimeout(nextCard, 5600); }
   async function call(action, args, quiet) {
-    try { var r = await X.realm().act(me(), action, args || {}); X.setMe(r.me); if (W) W.setMe(X.me()); if (r.res && r.res.page) addPage(r.res.page); if (r.res && r.res.land) { if (W && W.realm) { W.realm.apply(r.res.land); W.landChanged(); } delete r.res.land; } return r.res || {}; }
+    try { var r = await X.realm().act(me(), action, args || {}), had = (SYS.kit(me()).titles || []).map(function (t) { return t.id; }); X.setMe(r.me); earned(had); if (W) W.setMe(X.me()); if (r.res && r.res.page) addPage(r.res.page); if (r.res && r.res.land) { if (W && W.realm) { W.realm.apply(r.res.land); W.landChanged(); } delete r.res.land; } return r.res || {}; }
     catch (e) { if (!quiet) toast(e.message, 'bad'); return null; }
   }
 
@@ -96,7 +100,7 @@
       h('button', { class: 'h-btn', title: 'Help', onclick: function () { openHelp(); } }, h('span', null, '?'), h('small', null, 'Help')));
     hud.append(who, h('div', { class: 'h-top' }, H.compass, H.zone, H.target), menu, H.tut, H.prompt, H.cast, H.bar, H.phys, h('div', { class: 'h-talk' }, H.chat, H.say), H.floats, H.banner, H.dialog, H.spell, H.ctl, H.hint);
     setTimeout(function () { if (H.hint) H.hint.classList.add('gone'); }, 9000);
-    if (!localStorage.getItem('ely.ctl') && !isOwner()) setTimeout(function ask() { if (document.documentElement.classList.contains('entering') || document.documentElement.classList.contains('on-board') || (window.ELY_SAGA && window.ELY_SAGA.should())) return setTimeout(ask, 800); controlsCard(true); }, 4200);
+    if (!localStorage.getItem('ely.ctl') && !isOwner()) setTimeout(function ask() { if (document.documentElement.classList.contains('entering') || document.documentElement.classList.contains('on-board') || (window.ELY_SAGA && (window.ELY_SAGA.on || window.ELY_SAGA.should())) || (window.ELY_STORYUI && window.ELY_STORYUI.soon) || !H.dialog.hidden || !H.spell.hidden || (panel && !panel.hidden) || (W && W.encounter) || document.querySelector('.sysw, .sg, .fk, #curtain:not(.up)')) return setTimeout(ask, 800); if (!localStorage.getItem('ely.ctl')) controlsCard(true); }, 4200);
     if (phone) buildTouch();
     drawHotbar(W && W.hotbar ? W.hotbar : SYS.skills(m).slice(0, 6));
   }
@@ -191,17 +195,29 @@
     if (Math.hypot(s.x - scoutAt.x, s.z - scoutAt.z) > 200 || Date.now() - scoutAt.t > 5 * 60e3) scout(s.zone);
   }, 4000);
   function titleCard(t) { // a title earned: a slow moment and a card in gold
-    var buff = t.buff ? (t.buff.stat ? '+' + Math.round(t.buff.v * 100) + '% ' + ({ str: 'might', agi: 'agility', int: 'intellect', vit: 'vitality', wis: 'wisdom', hp: 'health', mp: 'mana' }[t.buff.stat] || t.buff.stat) : Object.keys(t.buff).map(function (k) { return k + ' ' + t.buff[k]; }).join(', ')) : '';
-    var el = h('div', { class: 'h-titlecard' }, h('small', null, 'A title is yours'), h('b', null, t.name || 'Untitled'), buff ? h('span', null, buff) : null, t.sp ? h('span', null, '+' + t.sp + ' stat point' + (t.sp > 1 ? 's' : '')) : null);
+    var BS = window.ELY_BEASTS, worth = BS ? BS.worth(t) : '', why = BS && BS.WHY[t.id];
+    var el = h('div', { class: 'h-titlecard' }, h('small', null, 'A title is yours'), h('b', null, t.name || 'Untitled'), why ? h('span', { class: 'why' }, why) : null, worth ? h('span', null, worth) : null);
     document.body.append(el); setTimeout(function () { el.classList.add('out'); }, 4200); setTimeout(function () { el.remove(); }, 5200);
   }
+  /* dying in the tutorial (v26) is dying: the server erases the character and the login, and the name is free again */
+  var perishing = false;
+  function perish() {
+    var m = me(); if (!window.ELY_STORY || !window.ELY_STORY.mortal(m)) return false; if (perishing) return true; perishing = true;
+    if (window.ELY_SOUND) window.ELY_SOUND.play('system'); var tries = 0, win;
+    function show(ok) {
+      if (win) win.remove(); W && W.pause(true); var go = async function (e) { e.currentTarget.disabled = true; if (ok) location.reload(); else ask(); };
+      win = h('section', { class: 'sysw bad in perish', role: 'alertdialog', 'aria-label': 'You died' }, h('small', null, 'Tutorial failed'), h('h2', null, 'You died'), h('dl', null, [['Name', m.alias], ['Level', String(m.level)], ['Lost', 'Everything']].map(function (r) { return h('div', null, h('dt', null, r[0]), h('dd', null, r[1])); })),
+        h('p', null, ok ? 'This character and its account no longer exist. The name is free again, for you or for anyone.' : 'The realm did not answer.'), h('button', { class: 'btn', onclick: go }, ok ? 'Begin again' : 'Try again')); document.body.append(win); win.querySelector('button').focus({ preventScroll: true });
+    }
+    function ask() { X.realm().perish(m).then(function () { ['saw', 'path'].forEach(function (q) { try { localStorage.removeItem('ely.' + q + '.' + m.id); } catch (e) {} }); show(true); }, function () { if (++tries < 3) setTimeout(ask, 1200); else show(false); }); }
+    setTimeout(function () { ask(); }, 50); return true;
+  }
   var hooks = {
-    title: titleCard,
     sound: function (o) { if (window.ELY_SOUND) window.ELY_SOUND.play(o.k, { pos: o.pos, fam: o.fam, heavy: o.heavy, zone: o.zone, v: o.v, k: o.kk }); },
     saga: function (o) { if (window.ELY_SAGA) window.ELY_SAGA.event(o); },
     yield: function () { toast('You yield. The bout is over.'); },
     released: function (q) { if (X.SFX && X.SFX.release) X.SFX.release(q); },
-    'study-body': async function (o) { var r = await call('study', { what: 'corpse', id: o.fam }); if (r) tutorial.did('corpse'); if (r) banner('Anatomy, ' + window.ELY_BODY.FAMS[o.fam].toLowerCase() + ' ' + Math.floor(r.now), r.known.length ? 'now you know where to find the ' + r.known.join(' and the ') : 'you open it with care, and look', r.known.length ? 'win' : ''); },
+    'study-body': async function (o) { var story = window.ELY_BEASTS && window.ELY_BEASTS.STORY[o.name]; if (story) setTimeout(function () { showDialog(o.name, [story], [['Leave it', closeDialog]]); }, 1900); var r = await call('study', { what: 'corpse', id: o.fam }); if (r) tutorial.did('corpse'); if (r) banner('Anatomy, ' + window.ELY_BODY.FAMS[o.fam].toLowerCase() + ' ' + Math.floor(r.now), r.known.length ? 'now you know where to find the ' + r.known.join(' and the ') : 'you open it with care, and look', r.known.length ? 'win' : ''); },
     'camp-wake': async function () { var r = await call('campRest', { op: 'wake' }, true); if (r && W) { W.player.hp = Math.min(W.player.maxHp, W.player.hp + W.player.maxHp * (r.heal || 0)); for (var w in W.player.wounds) W.player.wounds[w] = Math.max(0, W.player.wounds[w] - r.warm * 2); toast('You rested ' + r.slept + ' s by the fire: ' + Math.round((r.heal || 0) * 100) + '% of your health came back.'); } },
     habit: function (x) { var el = H.slots && H.slots[x.i]; if (el) { el.classList.remove('fired'); void el.offsetWidth; el.classList.add('fired'); } },
     hud: function (s) { updateHud(s); doingTick(s); tutorial.tick(s); },
@@ -236,7 +252,9 @@
       if (H.lv) H.lv.textContent = 'LV ' + fmt(me().level);
       return { me: me(), tameFailed: r.tameFailed };
     },
+    perish: perish,
     died: function () {
+      if (perish()) return;
       var back = window.ELY_STORYUI && window.ELY_STORYUI.fell(); banner('You fell', back ? 'get up; it is not finished' : 'the well will wake you', 'lose');
       setTimeout(function () { if (W) W.respawn(back || undefined); }, 3500);
     },
@@ -499,7 +517,10 @@
   /* ───────────── speak a spell: any spell, in your own words, priced by physics ───────────── */
   var spellDraft = { text: '', res: null };
   /* ───────────── how you move: chosen in a few taps, kept on this device ───────────── */
-  function closeCtl() { H.ctl.hidden = true; if ((!panel || panel.hidden) && H.dialog.hidden && H.spell.hidden) W && W.pause(false); }
+  function titlesCard() { var L = SYS.kit(me()).titles || [], BS = window.ELY_BEASTS; if (!L.length || !BS) return null; return h('section', { class: 'card' }, h('h3', null, 'Titles'), h('ul', { class: 'rl-news' }, L.map(function (t) { return h('li', null, h('b', null, t.name), h('small', null, (BS.worth(t) ? ' ' + BS.worth(t) : '')), BS.WHY[t.id] ? h('div', { class: 'note' }, BS.WHY[t.id]) : null); }))); }
+  var moved = null;
+  function askMove() { if (localStorage.getItem('ely.ctl') || isOwner()) return Promise.resolve(); return new Promise(function (res) { moved = res; controlsCard(true); }); } // asked before the first step, not after it
+  function closeCtl() { H.ctl.hidden = true; if (moved) { var f = moved; moved = null; if (!localStorage.getItem('ely.ctl')) W.setControls({}); f(); } if ((!panel || panel.hidden) && H.dialog.hidden && H.spell.hidden) W && W.pause(false); }
   function controlsCard(first) {
     if (!W) return; W.pause(true); H.ctl.hidden = false; if (H.hint) H.hint.classList.add('gone');
     var c = W.controls;
@@ -703,7 +724,7 @@
       .filter(function (t) { return t && (!owner || ['magic', 'forge', 'style', 'skills', 'tech'].indexOf(t[0]) < 0); })
       .map(function (t) { t[3] = function () { openStatus(t[0], craftOk); }; return t; });
     var v = statusCur, body;
-    if (v === 'self') body = h('div', { class: 'stack' }, bodyCard(), X.views.overview());
+    if (v === 'self') body = h('div', { class: 'stack' }, bodyCard(), X.views.overview(), titlesCard());
     else if (v === 'skills') body = X.views.skillsView();
     else if (v === 'tech') body = techView();
     else if (v === 'study') body = studyView();
@@ -1143,17 +1164,23 @@
     function steps() { var p = ORDER[path()] ? path() : 'old', f = !!(k().story && k().story.fresh); if (f) p = p === 'road' ? 'fist' : p; var key2 = p + f; return memo[key2] || (memo[key2] = (ORDER[p] || OLD).filter(function (id) { return !(f && KNOWN[id]); }).map(function (id) { return BY[id]; })); }
     var val = function (x) { return typeof x === 'function' ? x() : x; };
     function cur() { return Math.min(steps().length, k().tut || 0); }
-    function active() { return W && !(window.ELY_STORYUI && (window.ELY_STORYUI.active || window.ELY_STORYUI.pending())) && !isOwner() && !(window.ELY_SAGA && window.ELY_SAGA.on && window.ELY_SAGA.should()) && !k().tutSkip && cur() < steps().length; }
+    function active() { return W && !(window.ELY_STORYUI && (window.ELY_STORYUI.active || window.ELY_STORYUI.soon || window.ELY_STORYUI.pending())) && !isOwner() && !(window.ELY_SAGA && window.ELY_SAGA.on && window.ELY_SAGA.should()) && !k().tutSkip && cur() < steps().length; }
     function show() {
       if (!H.tut) return;
-      if (!active()) { H.tut.hidden = true; W && W.setObjective(null); return; }
+      if (!active()) { if (!thread()) { H.tut.hidden = true; H.tut.dataset.sig = ''; W && W.setObjective(null); } return; }
       var i = cur(), s = steps()[i];
       if (stepAt !== i) { stepAt = i; enter(i); }
       var pr = s.progress ? s.progress() : '';
-      H.tut.hidden = false; H.tut.innerHTML = '';
+      var sig = i + '|' + steps().length + '|' + val(s.title) + '|' + val(s.text) + '|' + pr; H.tut.hidden = false; if (H.tut.dataset.sig === sig) { W.setObjective(val(s.to) || null); return; } /* the card is only redrawn when it changes: a button that is rebuilt under your finger never feels the press */ H.tut.dataset.sig = sig; H.tut.innerHTML = '';
       H.tut.append(h('small', null, (path() && window.ELY_SAGA.PATHS[path()] ? window.ELY_SAGA.PATHS[path()].name : 'The novice’s path') + ' · ' + (i + 1) + ' of ' + steps().length), h('b', null, val(s.title)), h('p', null, val(s.text)), pr ? h('p', { class: 'tq-prog' }, pr) : '',
         h('button', { class: 'linkish', onclick: function () { advance(true); } }, 'skip this one'), ' · ', h('button', { class: 'linkish', onclick: function () { skip(); } }, 'skip the path'));
       var to = val(s.to); W.setObjective(to || null);
+    }
+    /* when nobody is teaching you anything any more, there is still the thing you said you would do */
+    var hush = false;
+    function thread() {
+      var s = k().story, UI = window.ELY_STORYUI; if (!W || !s || s.home || hush || !((s.paid || {}).king || s.skipped) || (UI && (UI.active || UI.soon || UI.pending())) || W.story && W.story.standing) return false; var need = window.ELY_STORY.STAND, lv = me().level || 1, own = isOwner(), ok = lv >= need || own, sig = 'thread' + ok + lv; H.tut.hidden = false; W.setObjective(ok ? { x: W.story.HEART.x, z: W.story.HEART.z, label: 'Wren' } : null); if (H.tut.dataset.sig === sig) return true; H.tut.dataset.sig = sig; H.tut.innerHTML = '';
+      H.tut.append(h('small', null, 'What you said you would do'), h('b', null, ok ? 'She is waiting at the Heart' : 'Get strong enough'), h('p', null, ok ? 'Under the great tree. Somebody has to stand next to her and take the weight of it.' : 'Wren is at the Heart, under the great tree. At level ' + need + ' you could stand in a storm beside her. Hunt, spar, take work, or mend something in Underfold ' + key('(J)', '(⚑)') + '.'), ok ? '' : h('p', { class: 'tq-prog' }, 'Level ' + lv + ' of ' + need), h('button', { class: 'linkish', onclick: function () { hush = true; show(); } }, 'not now')); return true;
     }
     function enter(i) { var s = steps()[i]; if (s.lead && led !== i) { led = i; W.npcGoTo('guide', s.lead); } }
     var busy = false;
@@ -1162,7 +1189,7 @@
     var lastShow = 0;
     function check() { if (!active()) return; var s = steps()[cur()]; if (s.done()) advance(); else if (Date.now() - lastShow > 700) { lastShow = Date.now(); show(); } }
     async function skip() { await call('prefs', { tut: 99 }, true); show(); }
-    return { show: show, did: did, skip: skip, step: cur, tick: function () { if (active() && Date.now() - lastShow > 1000) check(); },
+    return { show: show, did: did, skip: skip, step: cur, tick: function () { if (Date.now() - lastShow > 1000) { if (active()) check(); else { lastShow = Date.now(); if (W && !(window.ELY_STORYUI && window.ELY_STORYUI.active)) show(); } } },
       line: function (i) { var s = steps()[Math.min(i, steps().length - 1)]; if (s && s.id === 'ilo' && k().story && k().story.fresh) return 'Azarius told me. You want to stand in a storm. Good. You are nowhere near it, and that is a fine place to start.'; return (s && s.line) || 'Walk well.'; }, done: function () { return cur() >= steps().length; },
       restart: async function () { toast('The path is walked once. Its lessons stay in Help.'); } };
   })();
@@ -1179,5 +1206,5 @@
   });
   X.world3d = { flyover: flyover, start: start, openStatus: openStatus, openSmith: openSmith, openMap: openMap, openGuild: openGuild, get W() { return W; }, tutorial: tutorial, did: function (x) { tutorial.did(x); }, stop: function () { if (room) room.leave(); room = null; if (W) { W.dispose(); W = null; } if (hud) hud.hidden = true; document.documentElement.classList.remove('in-world', 'flying'); } };
   X.world3d.present = function () { return present || []; }; X.world3d.hooks = hooks;
-  X.world3d.ui = { openPanel: openPanel, closePanel: closePanel, banner: banner, call: call, showDialog: showDialog, closeDialog: closeDialog, toast: toast, openArms: openArms, get H() { return H; } }; // for elysium-inventory-ui.js (the pack)
+  X.world3d.ui = { askMove: askMove, openPanel: openPanel, closePanel: closePanel, banner: banner, call: call, showDialog: showDialog, closeDialog: closeDialog, toast: toast, openArms: openArms, get H() { return H; } }; // for elysium-inventory-ui.js (the pack)
 })();

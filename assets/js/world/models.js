@@ -1,6 +1,7 @@
 /* Bodies and buildings for Elysium, built from simple solids so they load instantly and animate by joints. */
 import * as THREE from 'three';
 import G from './geo.js';
+import { BUILD } from './beasts3d.js';
 
 const mats = new Map();
 export function mat(col, o = {}) {
@@ -186,6 +187,7 @@ export function beast(name, fam, col, type) {
   const base = mix(col || '#8a8a8a', '#1d1a24', 0.45), dark = mix(base, '#0a0810', 0.5), eyeC = { wolves: '#9fd2ff', raptors: '#ffcf4d', ents: '#7dffb0', vines: '#d6ff6b', serpents: '#ff6b6b', wyverns: '#ffb347', swarms: '#ffe9a0' }[fam] || '#ff4b4b';
   const M = mat(base), D = mat(dark), E = glow(eyeC, 3);
   const scale = type === 'boss' ? 2.3 : type === 'micro' ? 0.5 : 1;
+  if (fam === 'humanoid') return humanoid(null, 'Human');
   let anim = null; const gait = { ph: Math.random() * 6 }; // the gait's own clock: speeding up never makes the legs jump
   if (fam === 'wolves') {
     const torso = mesh(sph(0.55, 10, 8), M); torso.scale.set(0.8, 0.75, 1.6); torso.position.y = 1.05; body.add(torso);
@@ -247,7 +249,7 @@ export function beast(name, fam, col, type) {
       w.add(new THREE.Mesh(g, mat(mix(base, '#3a1220', 0.3), { side: THREE.DoubleSide, transparent: true, opacity: 0.92 }))); wings.push({ w, s });
     }
     anim = (dt, st, t) => { const f = Math.sin(gait.ph += dt * (3.5 + Math.min(1, (st.speed || 0) / 3) * 2.5)); wings.forEach((x) => x.w.rotation.z = x.s * f * 0.7); body.position.y = Math.sin(t * 3.5) * 0.15; neck.rotation.x = st.windup ? -0.5 : 0; };
-  } else { // swarms
+  } else if (BUILD[fam]) anim = BUILD[fam]({ THREE, root, body, mesh, cyl, sph, box, mat, glow, mix, col, M, D, E }); else { // swarms
     const n = 26, g = new THREE.TetrahedronGeometry(0.06), im = new THREE.InstancedMesh(g, glow(eyeC, 2.5), n); body.add(im);
     const seeds = Array.from({ length: n }, (_, i) => [Math.random() * 6, 0.4 + Math.random() * 0.6, Math.random() * 6]);
     const m4 = new THREE.Matrix4();

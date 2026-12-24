@@ -6,6 +6,7 @@
    beats: [{ at: seconds after the tell, t: cone|line|circle|ring, …, on: 'you' (placed where you stand) , low: a jump clears it }] */
 import * as THREE from 'three';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), V = (x, y, z) => new THREE.Vector3(x, y, z), S = Math.sin, C = Math.cos;
+import { ATTACKS } from './beasts3d.js';
 const cone = (r, a, o) => Object.assign({ t: 'cone', r, a, at: 0 }, o), line = (L, w, o) => Object.assign({ t: 'line', L, w, at: 0 }, o), circle = (r, o) => Object.assign({ t: 'circle', r, at: 0 }, o);
 const ATT = {
   wolves: { bite: { tell: 0.62, hold: 0.26, act: 0.16, rec: 0.6, need: [0, 2.9], pose: 'snap', beats: [cone(3, 0.75)] }, pounce: { tell: 0.95, hold: 0.4, act: 0.42, rec: 1.15, need: [3, 8.5], pose: 'crouch', heavy: 1, dash: 1, beats: [line(8, 0.95)] }, worry: { tell: 0.8, hold: 0.3, act: 0.62, rec: 0.95, need: [0, 3], pose: 'snap', k: 0.6, beats: [cone(3, 0.75), cone(3.4, 0.75, { at: 0.48 })] },
@@ -25,6 +26,7 @@ const ATT = {
   humanoid: { jab: { tell: 0.55, hold: 0.24, act: 0.12, rec: 0.42, need: [0, 2.5], man: 'thrust', beats: [cone(2.7, 0.55)] }, palm: { tell: 0.9, hold: 0.36, act: 0.2, rec: 0.95, need: [0, 3.6], man: 'push', heavy: 1, step: 2.6, beats: [line(4, 0.75)] }, low: { tell: 0.75, hold: 0.3, act: 0.22, rec: 0.8, need: [0, 2.7], man: 'spin', beats: [circle(2.7, { low: 1 })] }, bolt: { tell: 0.85, hold: 0.34, act: 0.4, rec: 0.6, need: [3, 14], man: 'throw', cast: 'bolt', beats: [line(15, 0.55, { at: 0.28 })] }, fall: { tell: 1.25, hold: 0.5, act: 0.3, rec: 1.1, need: [3, 14], man: 'raise', heavy: 1, cast: 'fall', beats: [circle(2.1, { on: 'you' })] },
     order: ['bolt', 'jab', 'jab', 'low', 'fall', 'palm'], angry: ['jab', 'palm', 'bolt', 'low', 'fall'] }
 };
+Object.assign(ATT, ATTACKS);
 const SAY = { cone: 'step round it or back', line: 'step aside', circle: 'get out of it', low: 'jump it or back away', you: 'move off the spot' };
 
 /* soft patches of mesh laid over the land, a shape drawn in each: what is about to be hit (v23: anything may borrow them) */
@@ -52,11 +54,11 @@ export function createAttacks({ scene, player, ground, emit, MF, hit, knock, fla
   const of = (e) => ATT[e.fam] || ATT.malformed, size = (e) => clamp(Math.sqrt((e.type === 'boss' ? 1.55 : e.type === 'micro' ? 0.7 : 1)), 0.75, 1.3);
 
   /* which one is next: its own order, not a throw of dice; angrier below half its health */
-  function next(e) { const F = of(e), angry = e.hp < e.maxHp * 0.5; if (angry && !e.angry) { e.angry = true; e.step = 0; emit('sound', { k: 'growl', pos: e.pos, fam: e.fam }); emit('float', { text: e.fam === 'humanoid' ? 'it stops holding back' : 'it is angry now', pos: eyes(e).setY(e.pos.y + (e.H || 1.6) + 0.7), col: '#ff9a7a' }); } const L = angry ? F.angry : F.order; e.step = (e.step || 0) % L.length; return L[e.step]; }
+  function next(e) { const F = of(e), angry = e.hp < e.maxHp * 0.5; if (angry && !e.angry) { e.angry = true; e.step = 0; emit('sound', { k: 'growl', pos: e.pos, fam: e.fam }); emit('float', { text: e.fam === 'humanoid' ? 'it stops holding back' : 'it is angry now', pos: eyes(e).setY(e.pos.y + (e.H || 1.6) + 0.7), col: '#ff9a7a' }); } if (F.full && e.full) return F.full; const L = angry ? F.angry : F.order; e.step = (e.step || 0) % L.length; return L[e.step]; }
   function wants(e) { const F = of(e), id = next(e); return Object.assign({ id }, F[id]); }
   const reach = (e, A) => [A.need[0], A.need[1] * (A.need[1] > 9 ? 1 : size(e))];
   function begin(e, d) {
-    const F = of(e), L = e.angry ? F.angry : F.order; let id = next(e), A = F[id], n = 0; while (n++ < L.length) { const r = reach(e, A); if (d >= r[0] && d <= r[1]) break; e.step = (e.step + 1) % L.length; id = L[e.step]; A = F[id]; } { const r = reach(e, A); if (d < r[0] || d > r[1]) return false; } e.step = (e.step + 1) % L.length;
+    const F = of(e), L = e.angry ? F.angry : F.order; let id = next(e), A = F[id], n = 0; while (n++ < L.length) { const r = reach(e, A); if (d >= r[0] && d <= r[1]) break; e.step = (e.step + 1) % L.length; id = L[e.step]; A = F[id]; } if (id === F.full) e.full = 0; { const r = reach(e, A); if (d < r[0] || d > r[1]) return false; } e.step = (e.step + 1) % L.length;
     const M = e.src.monster ? e.src.skills : gap.moves(e), s = (A.heavy ? M[1] : M[0]) || M[0] || { id: 'm0', name: 'Strike', p: 6, mp: 0, fx: [], phys: 1 }, T = A.tell * foresight(e) * (e.angry ? 0.9 : 1), sz = size(e);
     e.windup = { s, t: T, t0: T, heavy: !!A.heavy, melee: false, A, id, hold: Math.min(A.hold, T * 0.55), beats: A.beats.map((b) => Object.assign({}, b, b.L ? { L: b.L * (b.L > 9 ? 1 : sz), w: b.w * sz } : { r: b.r * (b.r > 9 ? 1 : sz) })), lock: false };
     aim(e, e.windup); if (A.man && gesture) { e.gest = e.gest || gesture(e); e.gest.begin({ recipe: { mech: 'press' }, text: 'x (moving: ' + A.man + ')' }, T * 1000); }

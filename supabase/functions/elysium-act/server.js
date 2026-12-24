@@ -29,6 +29,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ffed4a7fc4a5d1b80a
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ffed4a7fc4a5d1b80ab4d7ac9d0394a871cb2c5a/assets/js/elysium-camp.js"; // camping, cold and food (v6): load after elysium-dig.js, before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ffed4a7fc4a5d1b80ab4d7ac9d0394a871cb2c5a/assets/js/elysium-story.js"; // Lastlight: how everyone begins (v22)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ffed4a7fc4a5d1b80ab4d7ac9d0394a871cb2c5a/assets/js/elysium-realm.js"; // what everyone shares (v25)
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ffed4a7fc4a5d1b80ab4d7ac9d0394a871cb2c5a/assets/js/elysium-beasts.js"; // new creatures and odd titles (v26)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@ffed4a7fc4a5d1b80ab4d7ac9d0394a871cb2c5a/assets/js/elysium-act.js";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
@@ -171,6 +172,12 @@ export async function handle(req, sb) {
     const me = q.data;
     ACT.guard(me);
     const rev = me.kit?.rev ?? null;
+
+    if (action === "perish") { // died in the tutorial (v26): the login goes, and the character with it (on delete cascade). Only ever your own, and only while the rules say you are still in it
+      if (!globalThis.ELY_STORY.mortal(me)) return json({ error: "It was not your time." }, 400, h);
+      const d = await sb.auth.admin.deleteUser(user.id); if (d.error) throw new Error(d.error.message);
+      return json({ me: null, res: { gone: 1 } }, 200, h);
+    }
 
     if (action === "speak") {
       if (!Deno.env.get("LLM_API_KEY")) return json({ error: "Azarius is in meditation." }, 503, h);

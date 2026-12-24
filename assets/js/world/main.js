@@ -13,6 +13,7 @@ import { createForms } from './forms3d.js';
 import { createLay } from './lay3d.js';
 import { createSouls } from './souls3d.js';
 import { createRealm } from './realm3d.js';
+import { createHabits, SPEED as SPEED2, RANGE as RANGE2, SIZE as SIZE2 } from './beasts3d.js';
 import { createGesture } from './gesture3d.js';
 import { createAttacks } from './attacks3d.js';
 import { createDragon } from './dragon3d.js';
@@ -32,6 +33,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const SCHOOL_COL = { Thermal: '#ff7a3d', Kinetic: '#d6dde8', Electromagnetic: '#ffe36b', Chemistry: '#9dff6b', Antimatter: '#b38bff', Healing: '#6bffb8', Manipulation: '#d46bff', Demon: '#ff3b4b', Divine: '#ffd98a' };
 const FAM_SPEED = { wolves: 7.5, raptors: 8.5, ents: 2.6, vines: 0, serpents: 4.2, wyverns: 9, swarms: 5.5, malformed: 6, humanoid: 4.6 };
 const FAM_RANGE = { wolves: 2.6, raptors: 2.4, ents: 4.2, vines: 6, serpents: 13, wyverns: 16, swarms: 1.8, malformed: 3, humanoid: 14 };
+Object.assign(FAM_SPEED, SPEED2); Object.assign(FAM_RANGE, RANGE2);
 const AGGRO = { normal: 18, boss: 28, micro: 9 };
 
 export function createWorld(opt) {
@@ -608,14 +610,29 @@ export function createWorld(opt) {
     if (u + v <= 1) { const ha = tp.getY(k); return ha + u * (hd - ha) + v * (hb - ha); }
     const hc = tp.getY(k + GW + 1); return hc + (1 - u) * (hb - hc) + (1 - v) * (hd - hc);
   }
+  /* v26: a fast body moves in short steps, so nothing passes through a wall between two frames; what a wall takes from it, it feels */
   function stepBody(e, want, speed, dt, o = {}) {
+    const v0 = Math.hypot(e.vel.x, e.vel.y, e.vel.z), n = Math.min(8, Math.max(1, Math.ceil(v0 * dt / 0.4))); let hit = 0; for (let i = 0; i < n; i++) hit = Math.max(hit, stepOnce(e, want, speed, dt / n, o)); return hit;
+  }
+  const MU = 0.42, MU_FEET = 1.05; // sliding on earth, and what a foot can hold
+  function slam(e, v, nx, nz) { // it met something that did not move
+    if ((e.slamT || 0) > gms || e.dead) return; e.slamT = gms + 500; const m = e.mass || 70, E = 0.5 * m * v * v, d = Math.min((e.maxHp || 100) * (e === player ? 0.12 : 0.2), 0.5 * m * (v * v - 20) / 55 * Math.pow(70 / Math.max(40, m), 0.3)); if (!(d > 0)) return;
+    MF.dust(e.pos.x - nx * (e.r || 0.5), e.pos.y + (e.H || 1.6) * 0.4, e.pos.z - nz * (e.r || 0.5), Math.min(30, 6 + E / 400), 0.8, 2, G.zoneAt(e.pos.x, e.pos.z), null, 0.6); if (e !== player && HABIT) HABIT.slam(e, v); if (e !== player && e.act) ATTK.cancel(e);
+    e.status.stun = Math.max(e.status.stun || 0, e === player ? 0.35 : clamp(v / 9, 0.5, 1.6)); MF.stagger(e, 0.6); emit('sound', { k: 'hit', pos: e.pos, heavy: 1 }); shake = Math.max(shake, e === player ? 0.35 : 0.16); worldHurt(e, { k: 'slam', d, J: E }); if (enc && enc.foe === e) enc.phys = (enc.phys || 0) + d;
+  }
+  function shoulder(e) { // a thrown body goes into the next one: bowls, not ghosts
+    const v = Math.hypot(e.vel.x, e.vel.z); if (v < 4.5) return; for (const q of entities) { if (q === e || q.dead || q.hidden || q.practice || q.kind !== 'monster' && q.kind !== 'foe' || Math.abs(q.pos.y - e.pos.y) > 1.6) continue; const dx = q.pos.x - e.pos.x, dz = q.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 0.01, R = (e.r || 0.5) + (q.r || 0.5); if (d > R || (q.bowled || 0) > gms) continue;
+      const ux = dx / d, uz = dz / d, rel = e.vel.x * ux + e.vel.z * uz; if (rel < 3) continue; q.bowled = gms + 700; const m1 = e.mass || 70, m2 = q.mass || 70, j = 1.2 * rel * m1 * m2 / (m1 + m2); e.vel.x -= ux * j / m1; e.vel.z -= uz * j / m1; knock(q, _q.set(ux, 0, uz), j / m2, 0.6); const Ed = 0.5 * m1 * m2 / (m1 + m2) * rel * rel; emit('sound', { k: 'hit', pos: q.pos, heavy: 1 }); worldHurt(q, { k: 'slam', d: Math.min((q.maxHp || 100) * 0.15, Ed / 60), J: Ed }); if (e !== player) { const d2 = Math.min((e.maxHp || 100) * 0.1, Ed / 90); worldHurt(e, { k: 'slam', d: d2, J: Ed }); if (enc && enc.foe === e) enc.phys = (enc.phys || 0) + d2; } } }
+  function stepOnce(e, want, speed, dt, o) {
     // horizontal: steer towards the wanted velocity (less control in the air)
     let ctrl = e.onGround ? (want.x || want.z ? 9 : 11) : e.swim ? 4 : 2;
     if (MATT && e.onGround) { speed *= MATT.footing(e); if (e.ice) ctrl = 1.1; if (e.kind === 'monster' && (want.x || want.z) && MATT.hazard(e, e.pos.x + want.x * 1.8, e.pos.z + want.z * 1.8)) speed = 0; } // mud, ice, and no beast walks into a fire
     if (e.slide > 0) { e.slide -= dt; ctrl = Math.min(ctrl, 1.2); } // momentum from a blow or a push-off carries the body before its legs take over again
     e.vel.x += (want.x * speed - e.vel.x) * Math.min(1, ctrl * dt);
     e.vel.z += (want.z * speed - e.vel.z) * Math.min(1, ctrl * dt);
-    if (!o.fly) e.vel.y -= g * dt;
+    if (!o.fly) { e.vel.y -= g * dt; const av = Math.abs(e.vel.y); if (av > 12) e.vel.y -= Math.sign(e.vel.y) * g * Math.min(1, (av / 55) * (av / 55)) * dt; } // the air pushes back: nothing falls faster than about 55 m/s
+    if (e.onGround && !o.fly && !e.swim && (e === player || e.slide > 0) && !(BOARD && (BOARD.on || BOARD.falling)) && !G.onStair(e.pos.x, e.pos.z)) { // gravity along the slope: a thrown body goes further downhill, and feet do not hold on a cliff
+      const sx = groundAt(e.pos.x + 0.5, e.pos.z) - groundAt(e.pos.x - 0.5, e.pos.z), sz = groundAt(e.pos.x, e.pos.z + 0.5) - groundAt(e.pos.x, e.pos.z - 0.5), gr = Math.hypot(sx, sz), hold = e.slide > 0 ? MU : MU_FEET; if (gr > hold && gr < 6) { const a = g * (gr - hold) / (1 + gr * gr); e.vel.x -= sx / gr * a * dt; e.vel.z -= sz / gr * a * dt; if (e.slide > 0 && gr > MU) e.slide = Math.max(e.slide, 0.08); } }
     const nx = e.pos.x + e.vel.x * dt, nz = e.pos.z + e.vel.z * dt;
     // too steep to walk up: the slope pushes back
     const gh = groundAt(nx, nz), here = groundAt(e.pos.x, e.pos.z);
@@ -625,7 +642,7 @@ export function createWorld(opt) {
     }
     else { e.pos.x = nx; e.pos.z = nz; }
     e.pos.y += e.vel.y * dt;
-    if (!(BOARD && (BOARD.on || BOARD.falling) && e === player)) { collide(e.pos, e.r || 0.45); if (MATT) MATT.push(e); if (FORMS3) FORMS3.push(e); }
+    if (!(BOARD && (BOARD.on || BOARD.falling) && e === player)) { const bx = e.pos.x, bz = e.pos.z; collide(e.pos, e.r || 0.45); const cx = e.pos.x - bx, cz = e.pos.z - bz, cl = Math.hypot(cx, cz); if (cl > 1e-4 && cl < 3) { const ux = cx / cl, uz = cz / cl, into = -(e.vel.x * ux + e.vel.z * uz); if (into > 0) { e.vel.x += ux * into; e.vel.z += uz * into; if (into > 4.5 && e.slide > 0 && !(e === player && player.rollT > 0)) slam(e, into, ux, uz); } } if (e.slide > 0) shoulder(e); if (MATT) MATT.push(e); if (FORMS3) FORMS3.push(e); }
     const gy = groundAt(e.pos.x, e.pos.z), lim = G.EDGE + 40;
     e.pos.x = clamp(e.pos.x, -lim, lim); e.pos.z = clamp(e.pos.z, -lim, lim);
     e.swim = gy < -0.6 && e.pos.y < 0.2;
@@ -635,7 +652,7 @@ export function createWorld(opt) {
       const impact = -e.vel.y; e.pos.y = gy; e.vel.y = 0; const was = e.onGround; e.onGround = true;
       return was ? 0 : impact;
     }
-    if (e.pos.y > gy + 0.25) e.onGround = false; else if (e.vel.y <= 0) { e.pos.y = gy; e.vel.y = 0; e.onGround = true; }
+    if (e.pos.y > gy + 0.25) e.onGround = false; else if (e.vel.y <= 0) { const impact = e.onGround ? 0 : -e.vel.y; e.pos.y = gy; e.vel.y = 0; e.onGround = true; return impact; } // the last hand's breadth still counts as the fall it was
     return 0;
   }
 
@@ -813,7 +830,7 @@ export function createWorld(opt) {
   function setTarget(t) { locked = t; emit('target', t ? targetInfo(t) : null); if (t && t.kind === 'monster' && !t.engaged && !t.dead && !t.practice) engage(t); }
   function cycleTarget(auto) { // auto: something was thrown with nothing chosen. It never picks a person for you, unless they are right in front of you
     const dOf = (e) => e.pos.distanceTo(player.pos) + (e.kind === 'remote' && !e.engaged ? 200 : 0); // people come last, unless you are already fighting one
-    const list = entities.filter((e) => ((e.kind === 'monster' || e.kind === 'foe') && e.pos.distanceTo(player.pos) < 140 || e.kind === 'remote' && (auto && !e.engaged ? flatDist(e, player) < 3 && Math.abs(angDiff(player.yaw, Math.atan2(e.pos.x - player.pos.x, e.pos.z - player.pos.z))) < 0.9 : e.pos.distanceTo(player.pos) < 30)) && !e.dead && e.model.visible)
+    const list = entities.filter((e) => ((e.kind === 'monster' || e.kind === 'foe') && !(e.st && e.st.hide) && e.pos.distanceTo(player.pos) < 140 || e.kind === 'remote' && (auto && !e.engaged ? flatDist(e, player) < 3 && Math.abs(angDiff(player.yaw, Math.atan2(e.pos.x - player.pos.x, e.pos.z - player.pos.z))) < 0.9 : e.pos.distanceTo(player.pos) < 30)) && !e.dead && e.model.visible)
       .sort((a, b) => dOf(a) - dOf(b));
     if (!list.length || auto && list[0].pos.distanceTo(player.pos) > 22) { const th = entities.filter((e) => e.kind === 'thing' && !e.hidden && flatDist(e, player) - e.r < 18 && Math.abs(angDiff(player.yaw, Math.atan2(e.pos.x - player.pos.x, e.pos.z - player.pos.z))) < 0.8).sort((a, b) => flatDist(a, player) - flatDist(b, player))[0]; if (th) { setTarget(th); return; } }
     if (!list.length) { setTarget(null); return; }
@@ -824,13 +841,13 @@ export function createWorld(opt) {
   async function engage(t) {
     if (enc || t.engaging || t.dead || (t.kind !== 'remote' && gms < person)) return; if (t.kind === 'remote') person = gms + 2500; // beasts wait their turn
     t.engaging = true; if (settling) { try { await settling; } catch (e) { /* it was refused; go on */ } if (enc) { t.engaging = false; return false; } }
-    const r = await emit('engage', t.spawn ? { kind: 'hunt', spawn: t.spawn.id } : t.engageArgs);
+    const r = await emit('engage', t.spawn ? { kind: 'hunt', spawn: t.spawn.id, fed: t.fed || undefined } : t.engageArgs);
     t.engaging = false;
     if (r && r.dragon) { t.cool = 6; wrath(t); return false; }
     if (!r || !r.foe) { t.cool = 6; return false; }
     if (enc || entities.indexOf(t) < 0) return false;
     enc = { id: r.enc, t0: performance.now(), casts: [], taken: 0, foe: t, pet: !!pet };
-    t.engaged = true; Object.assign(t, statsFor(r.foe)); t.src = r.foe; if (t.kind === 'remote') { t.hp = Math.max(1, Math.round(t.maxHp * (t.hpK || 1))); if (!locked) setTarget(t); }
+    t.engaged = true; if (HABIT) HABIT.begin(t); enc.low = 1; Object.assign(t, statsFor(r.foe)); t.src = r.foe; if (t.kind === 'remote') { t.hp = Math.max(1, Math.round(t.maxHp * (t.hpK || 1))); if (!locked) setTarget(t); }
     aimAcc = {}; combatT = 0; emit('combat', { on: true, foe: targetInfo(t) }); return true;
   }
   function statsFor(src) { const st = src.st || SYS().stats(src); return { maxHp: st.hp, hp: st.hp, mp: st.mp, maxMp: st.mp, agi: st.agi }; }
@@ -1018,7 +1035,7 @@ export function createWorld(opt) {
     }
   }
   // touch to sense: what something is made of, or the state of its flesh
-  const MATTER = { wolves: 'flesh, fur, bone', raptors: 'flesh, scale, bone', ents: 'wood, water, sap', vines: 'fibre, sap', serpents: 'flesh, scale', wyverns: 'flesh, scale, stormglass in the blood', swarms: 'chitin', malformed: 'flesh that should not hold together', humanoid: 'flesh, bone, cloth' };
+  const MATTER = { wolves: 'flesh, fur, bone', raptors: 'flesh, scale, bone', ents: 'wood, water, sap', vines: 'fibre, sap', serpents: 'flesh, scale', wyverns: 'flesh, scale, stormglass in the blood', swarms: 'chitin', mimics: 'wood, iron, a wick', gleaners: 'flesh, fur, somebody else', toads: 'flesh, one great drumskin', rollers: 'shell, slate, soft underneath', stags: 'glass, and one warm thing', malformed: 'flesh that should not hold together', humanoid: 'flesh, bone, cloth' };
   function senseTouch(s, t) {
     const who = t && t !== player && flatDist(t, player) - (t.r || 0.5) <= touchR(s) + 0.5 ? t : player;
     let txt;
@@ -1125,6 +1142,7 @@ export function createWorld(opt) {
       }
     }
     if (def.shield > 0) { const ab = Math.min(def.shield, dmg); def.shield -= ab; dmg -= ab; if (ab > 0) MF.ward(def, atk.pos.clone().setY(atk.pos.y + 1)); }
+    if (atk === player && def !== player && HABIT && BUILT[def.fam]) dmg *= HABIT.struck(def, s, o.J);
     if (atk === player && def !== player) { dmg = strikePart(def, s, dmg) * (s._q != null ? s._q : s.recipe ? 0.85 : 1); if (!def.engaged && def.kind !== 'pet') dmg = Math.min(dmg, Math.max(0, def.hp - 1)); }
     dmg = Math.round(dmg); if (!(dmg >= 0)) return null;
     if (def === player && !(enc && enc.foe && enc.foe.engageArgs)) woundMe(dmg);
@@ -1133,7 +1151,7 @@ export function createWorld(opt) {
     if (def !== player && def.windup && !def.windup.heavy && dmg > def.maxHp * tr().stagger) { def.windup = null; def.atk = Math.max(def.atk || 0, 0.5); emit('float', { text: 'staggered', pos: def.pos.clone().setY(def.pos.y + (def.H || 1.6) + 0.5), col: '#ffd98a' }); }
     MF.wound(def, dmg / Math.max(1, def.maxHp));
     if (def === player && dmg > 0 && !tag) { flow = 0; link = 0; } if (def === player) { sweat.vitality += tag ? 2 : 4; if (tag) sweat.endurance += 1; }
-    if (def === player && enc) enc.taken += dmg;
+    if (def === player && enc) { enc.taken += dmg; enc.low = Math.min(enc.low == null ? 1 : enc.low, Math.max(0.001, player.hp / player.maxHp)); }
     if (def === player) emit('hurt', dmg);
     emit('float', { text: (tag ? tag + ' · ' : '') + String(dmg) + J, pos: def.pos.clone().setY(def.pos.y + (def.H || 1.6)), col: def === player ? '#ff6b6b' : '#fff2c8' });
     for (const f of (s.fx || [])) {
@@ -1151,7 +1169,7 @@ export function createWorld(opt) {
   }
   function terrainHere(p) { return DATA().zoneTerrain[G.zoneAt(p.x, p.z)] || 'city'; }
   function kill(t) {
-    t.dead = true; t.hp = 0; t.deadT = 0; MF.fall(t); emit('sound', { k: 'fall', pos: t.pos, fam: t.fam });
+    t.dead = true; t.hp = 0; t.deadT = 0; if (HABIT) HABIT.dead(t); MF.fall(t); emit('sound', { k: 'fall', pos: t.pos, fam: t.fam });
     if (locked === t) setTarget(null);
     if (enc && enc.foe === t) finish('win');
   }
@@ -1171,7 +1189,7 @@ export function createWorld(opt) {
   async function finish(result) {
     const e = enc; if (!e) return; enc = null; queued = null;
     if (e.foe && e.foe.kind === 'foe') { const f = e.foe; setTimeout(() => endBout(f), 2200); } // a sparring partner bows out; the monk goes back to his place
-    const log = { enc: e.id, result, casts: e.casts, taken: Math.round(e.taken), dur: Math.round(performance.now() - e.t0), pet: e.pet, world: MATT ? MATT.record(e) : null, woven: e.woven };
+    const log = { enc: e.id, result, casts: e.casts, taken: Math.round(e.taken), dur: Math.round(performance.now() - e.t0), pet: e.pet, phys: Math.round(e.phys || 0), low: +(e.low == null ? 1 : e.low).toFixed(3), world: MATT ? MATT.record(e) : null, woven: e.woven };
     if (e.foe) { e.foe.engaged = false; if (result !== 'win') { e.foe.cool = e.foe.kind === 'remote' ? 4 : 8; if (result === 'tamed') { e.foe.dead = true; e.foe.hidden = true; e.foe.model.visible = false; } } }
     emit('combat', { on: false });
     const settle = Promise.resolve(emit('resolve', log)); settling = settle; const r = await settle; if (settling === settle) settling = null;
@@ -1196,9 +1214,9 @@ export function createWorld(opt) {
     const md = zone && zone.monsters.find((m) => m.name === sp.n); if (!md) return;
     const fam = DATA().families[sp.n] || 'beasts';
     const src = SYS().monster(md, sp.L, sp.t, 0);
-    const e = makeEntity({ id: sp.id, kind: 'monster', name: sp.n, level: sp.L, type: sp.t, fam, spawn: sp, src, model: M.beast(sp.n, fam, md.c, sp.t), r: (fam === 'ents' ? 1.1 : fam === 'wolves' ? 0.8 : 0.6) * (sp.t === 'boss' ? 2.2 : sp.t === 'micro' ? 0.5 : 1), H: (fam === 'ents' ? 4.5 : 1.6) * (sp.t === 'boss' ? 2.3 : sp.t === 'micro' ? 0.5 : 1) });
+    const e = makeEntity({ id: sp.id, kind: 'monster', name: sp.n, level: sp.L, type: sp.t, fam, spawn: sp, src, model: fam === 'humanoid' ? M.humanoid(me.kit && me.kit.look, me.species) : M.beast(sp.n, fam, md.c, sp.t), r: SIZE2[fam] ? SIZE2[fam][0] : fam === 'humanoid' ? 0.5 : (fam === 'ents' ? 1.1 : fam === 'wolves' ? 0.8 : 0.6) * (sp.t === 'boss' ? 2.2 : sp.t === 'micro' ? 0.5 : 1), H: SIZE2[fam] ? SIZE2[fam][1] : fam === 'humanoid' ? 1.8 : (fam === 'ents' ? 4.5 : 1.6) * (sp.t === 'boss' ? 2.3 : sp.t === 'micro' ? 0.5 : 1) });
     Object.assign(e, statsFor(src));
-    e.mass = { wolves: 240, raptors: 180, ents: 2500, vines: 400, serpents: 150, wyverns: 900, swarms: 2 }[fam] * Math.pow(sp.t === 'boss' ? 2.3 : sp.t === 'micro' ? 0.5 : 1, 3);
+    const kg = fam !== 'humanoid' && window.ELY_MATTER && window.ELY_MATTER.KG[fam]; if (!kg) e.mass = 70; else e.mass = kg * Math.pow(sp.t === 'boss' ? 2.3 : sp.t === 'micro' ? 0.5 : 1, 3);
     e.pos.set(sp.x, G.height(sp.x, sp.z), sp.z); e.home = { x: sp.x, z: sp.z }; e.wander = { x: sp.x, z: sp.z, t: 0 };
     e.model.userData.ent = e; e.model.traverse((m) => { m.userData.ent = e; });
     monsters.set(sp.id, e);
@@ -1224,14 +1242,16 @@ export function createWorld(opt) {
     e.home = { x: e.pos.x, z: e.pos.z }; e.wander = { x: e.pos.x, z: e.pos.z, t: 99 }; model.userData.ent = e; model.traverse((m) => { m.userData.ent = e; });
     return e;
   }
+  const _dead = new THREE.Vector3();
   function ai(e, dt) {
-    if (e.dead) { e.deadT += dt; const stay = e.kind === 'monster' && !e.studied && !SYS().isOwner(me) ? 60 : 0.4; if (e.deadT > stay) e.model.position.y -= dt * 0.6; e.model.rotation.z = Math.min(1.4, e.deadT * 2); if (e.deadT > stay + 3) { e.hidden = true; e.model.visible = false; } return; }
+    if (e.dead) { e.deadT += dt; const stay = e.kind === 'monster' && !e.studied && !SYS().isOwner(me) ? 60 : 0.4; if (e.deadT < 3 && !e.hidden && e.deadT < stay + 0.1) { if (e.slide > 0 || !e.onGround || e.model.userData.flying) stepBody(e, _dead.set(0, 0, 0), 0, dt); e.model.position.set(e.pos.x, e.pos.y - (e.sunkV || 0), e.pos.z); } if (e.deadT > stay) e.model.position.y -= dt * 0.6; e.model.rotation.z = Math.min(1.4, e.deadT * 2); if (e.deadT > stay + 3) { e.hidden = true; e.model.visible = false; } return; }
     for (const k in e.status) if (e.status[k] > 0) { e.status[k] -= dt; if (k === 'burn') e.hp -= e.maxHp * 0.04 * dt; if (k === 'poison') e.hp -= e.maxHp * 0.03 * dt; }
     if (e.hp <= 0 && !e.dead) { kill(e); return; }
     if (e.cool > 0) e.cool -= dt;
     if (e.st.recoil > 0) e.st.recoil -= dt;
     let toP = new THREE.Vector3(player.pos.x - e.pos.x, 0, player.pos.z - e.pos.z), d = toP.length();
     const engaged = enc && enc.foe === e, fam = e.fam, sp = (FAM_SPEED[fam] ?? 5) * CAMP.speedK(e) * (e.status.slow > 0 || e.status.shock > 0 ? 0.6 : 1) * (e.status.freeze > 0 ? 0 : 1), range = fam === 'humanoid' ? (e.closeIn ? 2.2 : Math.min(e.stands ? 7 : 14, PHYS().reach(e.src) * 0.85)) : (FAM_RANGE[fam] || 3);
+    if (HABIT) HABIT.tick(e, dt, engaged); const appetite = HABIT ? HABIT.aggro(e) : 1;
     const knows = d < 60 && perceives(e, d, engaged ? 45 : (AGGRO[e.type] || 18) * CAMP.aggroK(e)), unseen = false;
     if (engaged) { // it goes for where it last knew you to be; lost, it casts about and strikes at sounds that are not there
       if (knows) { e.last = { x: player.pos.x, z: player.pos.z }; e.lostT = 0; }
@@ -1239,7 +1259,7 @@ export function createWorld(opt) {
         const real = d; toP = new THREE.Vector3(e.last.x - e.pos.x, 0, e.last.z - e.pos.z); d = toP.length(); if (e.lostT > 1 && e.lostT - dt <= 1) emit('float', { text: 'it has lost you', pos: e.pos.clone().setY(e.pos.y + (e.H || 1.6) + 0.5), col: '#9fd0ff' }); if (real > 40 && e.lostT > 8) { finish('flee'); return; } }
     }
     let want = new THREE.Vector3();
-    if (!engaged && !player.dead && e.kind === 'monster' && !e.cool && !(HAMLET && HAMLET.step) && knows && d < (AGGRO[e.type] || 18) * CAMP.aggroK(e) && CAMP.aggroK(e) > 0 && !enc) { emit('sound', { k: 'growl', pos: e.pos, fam }); engage(e); } // v6-camp: night hunters see further; nothing comes into firelight
+    if (!engaged && !player.dead && e.kind === 'monster' && !e.cool && !(HAMLET && HAMLET.step) && knows && d < (AGGRO[e.type] || 18) * CAMP.aggroK(e) * appetite && CAMP.aggroK(e) > 0 && !enc) { emit('sound', { k: 'growl', pos: e.pos, fam }); engage(e); } // v6-camp: night hunters see further; nothing comes into firelight
     if (engaged && !player.dead) {
       const stunned = e.status.stun > 0 || e.status.freeze > 0;
       if (stunned || e.grabbed) { if (e.windup || e.act) ATTK.cancel(e); }
@@ -1257,16 +1277,18 @@ export function createWorld(opt) {
     } else if (!e.engaged) {
       if (e.act || e.st.tk || e.rec > 0 || e.st.open) { ATTK.cancel(e); e.st.open = 0; }
       // wander near home
+      if (!(HABIT && HABIT.idle(e, dt, want, d))) {
       e.wander.t -= dt;
       if (e.wander.t <= 0) { e.wander.t = 3 + Math.random() * 6; const a = Math.random() * 6.28, r = Math.random() * 14; e.wander.x = e.home.x + Math.cos(a) * r; e.wander.z = e.home.z + Math.sin(a) * r; }
-      const w = new THREE.Vector3(e.wander.x - e.pos.x, 0, e.wander.z - e.pos.z); if (w.length() > 1) want.copy(w.normalize().multiplyScalar(0.35));
+      const w = new THREE.Vector3(e.wander.x - e.pos.x, 0, e.wander.z - e.pos.z); if (w.length() > 1) want.copy(w.normalize().multiplyScalar(0.35)); }
       if (fam === 'vines') want.set(0, 0, 0);
     }
     if (e.kind === 'monster') CAMP.shy(e, want); // v6-camp: beasts keep away from fire
     // it commits: for the last third of a wind-up it can no longer turn, so stepping aside works
     if (engaged && !unseen) { if (!(e.windup && e.windup.lock) && !e.act && !(e.rec > 0)) e.yaw = lerpAngle(e.yaw, Math.atan2(toP.x, toP.z), 1 - Math.exp(-10 * dt)); } else if (want.lengthSq() > 0.001) e.yaw = lerpAngle(e.yaw, Math.atan2(want.x, want.z), 1 - Math.exp(-5 * dt));
     if (e.grounded > 0) e.grounded -= dt; const fly = e.model.userData.flying && !(e.grounded > 0);
-    stepBody(e, want, sp, dt, { fly, hover: fly ? 5 + Math.sin(gms / 700) : 0 });
+    if (fam === 'rollers') e.slope = G.height(e.pos.x + Math.sin(e.yaw), e.pos.z + Math.cos(e.yaw)) - G.height(e.pos.x, e.pos.z);
+    const drop = stepBody(e, want, sp, dt, { fly, hover: fly ? 5 + Math.sin(gms / 700) : 0 }); if (!fly && drop > G.SAFE_IMPACT) { const fd = Math.min(e.maxHp * 0.35, G.impactDamage(e.mass || 70, drop)); worldHurt(e, { k: 'fall', d: fd, J: 0.5 * (e.mass || 70) * drop * drop }); if (engaged) enc.phys = (enc.phys || 0) + fd; }
     e.st.speed = Math.hypot(e.vel.x, e.vel.z);
     // two bodies cannot stand in one place: they meet, and the lighter one gives more ground
     if (!fly && !player.dead && fam !== 'swarms') {
@@ -1383,7 +1405,8 @@ export function createWorld(opt) {
     return out;
   }
   const INTER = [];
-  const HAMLET = window.ELY_STORY && opt.mode === 'play' ? createHamlet({ scene, G, M, player, ground: groundAt, emit, npc, addCollider, INTER, spawnFoe, bout, endFoe: endBout, MF, sky: SKY, shakeIt: (v) => { shake = Math.max(shake, v); }, knock, sound: (o) => emit('sound', o) }) : null;
+  let storyT = 0;
+  const HAMLET = window.ELY_STORY && opt.mode === 'play' ? createHamlet({ me, scene, G, M, player, ground: groundAt, emit, npc, addCollider, INTER, spawnFoe, bout, endFoe: endBout, MF, sky: SKY, shakeIt: (v) => { shake = Math.max(shake, v); }, knock, sound: (o) => emit('sound', o) }) : null;
   INTER.push(...interactables());
   if (window.ELY_ARTS) { // the yard's rack: one of each, standing
     const t = G.place('training'), rk = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: '#5a4028', roughness: 0.95, flatShading: true }), bar = (w, h2, d, x, y, z) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h2, d), wood); q.position.set(x, y, z); q.castShadow = true; rk.add(q); };
@@ -1395,13 +1418,14 @@ export function createWorld(opt) {
   const DIG = createDig({ scene, G, player, me, terrain, inter: INTER, emit, lights: { sun, hemi } }); // digging (dig.js): pits, heaps, the pose, finds
   // v6-camp: camps and the body's heat (camp.js)
   const CAMP = createCamp({ scene, G, player, me, inter: INTER, emit, dig: DIG, combat: () => !!enc, bodies: () => { const o = []; for (const r of remotes.values()) o.push(r.pos); if (pet) o.push(pet.pos); return o; } });
+  const HABIT = createHabits({ player, me, emit, MF, entities, flatDist, ground: groundAt, shake: (v) => { shake = Math.max(shake, v); }, rain: () => (MATT ? MATT.rain : 0), sensing: () => sensed.size > 0, cancel: (e) => ATTK.cancel(e) }), BUILT = SIZE2;
   /* v14: the matter of the world. What it does to a body, whoever set it going. */
   const MATT = window.ELY_MATTER ? createMatter({ scene, G, player, me, HQ, ground: groundAt, solidAt, entities, emit, mark: (m) => REALM && !boarded() && REALM.leave(m), MF, trees: TREES, camera, active: () => enc, hurt: worldHurt }) : null;
   function worldHurt(e, h) {
     const d = Math.max(0, Math.round(h.d)), top = e.pos.clone().setY(e.pos.y + (e.H || 1.6) + 0.2); if (e === player && SYS().isOwner(me)) return;
     if (h.dv) { knock(e, _q.set(h.nx, 0, h.nz), Math.min(9, h.dv), h.dv > 2 ? 1 : 0); MF.stagger(e, 0.7); if (h.dv > 1.5) e.status.stun = Math.max(e.status.stun || 0, 0.7); emit('sound', { k: 'hit', pos: e.pos, heavy: 1 }); }
     if (h.k === 'shock' && h.J > 20) { e.status.stun = Math.max(e.status.stun || 0, Math.min(1.6, 0.5 + h.J / 200)); if (e.windup) { e.windup = null; e.st.windup = 0; } }
-    if (!d) return; emit('float', { text: d + ' · ' + { fire: 'burning', rock: 'crushed · ' + fmtJ(h.J), shock: 'current · ' + fmtJ(h.J), tree: 'felled on · ' + fmtJ(h.J) }[h.k], pos: top, col: e === player ? '#ff6b6b' : '#ffb56b' });
+    if (!d) return; emit('float', { text: d + ' · ' + { slam: 'into something hard · ' + fmtJ(h.J), fall: 'the fall · ' + fmtJ(h.J), fire: 'burning', rock: 'crushed · ' + fmtJ(h.J), shock: 'current · ' + fmtJ(h.J), tree: 'felled on · ' + fmtJ(h.J) }[h.k], pos: top, col: e === player ? '#ff6b6b' : '#ffb56b' });
     e.hurt = 0.2; e.hitDir = e.hitDir || new THREE.Vector3(1, 0, 0);
     if (e === player) { if (player.dead || (BOARD && (BOARD.on || BOARD.falling))) return; player.hp -= d; if (enc) enc.taken += d; emit('hurt', d); if (h.dv) shake = Math.max(shake, 0.35); if (player.hp <= 0) die(); return; }
     if (e.studio) { STUDIO.took(h.d); return; }
@@ -1671,6 +1695,7 @@ export function createWorld(opt) {
     DIG.tick(dt); // digging, and the weight of the pack on your breath
     if (!boarded()) CAMP.tick(dt); // v6-camp: heat, food, fires
     if (MATT && !boarded() && !(BOARD && BOARD.falling)) MATT.tick(dt);
+    if (HAMLET && HAMLET.step && !boarded() && (storyT -= dt) <= 0) { storyT = 1; const H = HAMLET.HEART; clearMonsters((e) => e.engaged || e.dead || !(e.pos.x > -350 && e.pos.x < 60 && Math.abs(e.pos.z) < 240 || HAMLET.standing && Math.hypot(e.pos.x - H.x, e.pos.z - H.z) < 70)); } // nothing wild walks into the middle of the story
     if (HAMLET && !boarded()) HAMLET.tick(dt); DRG.tick(dt);
     STUDIO.tick(dt); if (ART3) ART3.tick(dt); if (FORMS3) FORMS3.tick(dt);
     if (!boarded() && !(BOARD && BOARD.falling)) LIFE.tick(dt); tellTick(); ATTK.show(enc && enc.foe, dt, camera); reticleTick();

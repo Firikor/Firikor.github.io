@@ -144,7 +144,7 @@
     var E = 0.5 * m * (v + u) * (v + u) + 0.5 * 0.08 * (M || 70) * u * u;
     return Math.max(1, Math.min(4, E / E0));
   };
-  function checkFight(c, e, casts, dur, pet, wd, woven) {
+  function checkFight(c, e, casts, dur, pet, wd, woven, slam) {
     var sks = SYS.skills(c), byId = {}; sks.forEach(function (s) { byId[s.id] = s; });
     // v16: spells woven by hand in the fight: each description is checked again here, against your soul as it is
     Object.keys(woven || {}).slice(0, 16).forEach(function (id) { if (!/^r:[a-z0-9]{1,12}$/.test(id) || !woven[id] || typeof woven[id] !== 'object') return; var ck = PHYS.check(c, woven[id], ''); if (ck.ok) byId[id] = Object.assign({ id: id, woven: 1, lv: 1 }, PHYS.toSpell('Woven', '', ck)); });
@@ -179,12 +179,13 @@
         dmg += h; best = Math.max(best, h); if ((s.fx || []).some(function (f) { return f === 'burn' || f === 'poison'; })) dmg += foeHp * 0.1; }
     });
     if (laid.dot) dmg += foeHp * 0.1; if (e.help) dmg += foeHp * e.help; // a beast you once let live
+    slam = clamp(+slam || 0, 0, foeHp * 0.3); dmg += slam; // v26: walls, trees and falls
     var k = SYS.kit(c);
     if (pet && k.tamed.length && k.petOn) { var pp = SYS.petOf(c, k.tamed[Math.min(k.pet || 0, k.tamed.length - 1)]); if (pp) dmg += Math.floor(dur / 2000) * SYS.expectedHit(c, { p: pp.p, phys: 1, school: pp.school, fx: [] }, foe, { terrain: terrain }); }
     // v14: what the world did to them: the same casts run through the same matter (elysium-matter.js)
     var ws = { d: 0, mats: {} }; if (root.ELY_MATTER && wd) try { sks.forEach(function (s) { if (s.tech) byId[s.tech] = byId[s.tech] || s; }); ws = root.ELY_MATTER.judge(c, foe, wd, byId, used, dur, st, SYS.RT.mpRegen(st.mp), e.at); dmg += ws.d * 1.1; best = Math.max(best, ws.d); } catch (err) { ws = { d: 0, mats: {} }; }
     var hand = {}; Object.keys(used).forEach(function (id) { if (/^r:/.test(id)) { hand[id] = { n: used[id], s: byId[id] }; delete used[id]; } });
-    return { arts: arts, hand: hand, world: ws.d, mats: ws.mats, dmg: dmg + slack, best: best, aimed: aimed, used: used, schoolUse: schoolUse, foeHp: foeHp, blows: blows };
+    return { slam: slam, arts: arts, hand: hand, world: ws.d, mats: ws.mats, dmg: dmg + slack, best: best, aimed: aimed, used: used, schoolUse: schoolUse, foeHp: foeHp, blows: blows };
   }
   /* beasts leave something for the smithy */
   function dropFrom(c, mon, rnd, r) {
@@ -419,7 +420,7 @@
         if (kind === 'hunt') {
           var spn = ((k.scout || {}).list || []).filter(function (x) { return x.id === a.spawn && !x.used; })[0]; if (!spn) fail('That beast is gone.');
           var zz = D.region.zones.filter(function (z) { return z.id === k.scout.zone; })[0], mdef = zz.monsters.filter(function (m) { return m.name === spn.n; })[0];
-          foe = SYS.monster(mdef, spn.L, spn.t, world.count); spn.used = true; ez = k.scout.zone;
+          foe = SYS.monster(mdef, spn.L, spn.t, world.count); if (root.ELY_BEASTS) root.ELY_BEASTS.fed(foe, a.fed); spn.used = true; ez = k.scout.zone;
         } else if (kind === 'spar') { var mk = D.monks[a.monk | 0]; if (!mk) fail('No such monk.'); foe = monkAt(mk, c); ez = 'city'; }
         else if (kind === 'story') { foe = root.ELY_STORY.foe(c, k, String(a.who || ''), fail); ez = 'edge'; }
         else if (kind === 'duel') { var fr = ctx.foe; if (!fr || String(fr.id) === String(c.id)) fail('No one to duel.'); if (Math.abs((fr.level || 1) - (c.level || 1)) >= DRAGON_GAP) { res = { dragon: { foe: fr.id, weaker: (fr.level || 1) < (c.level || 1) ? fr.id : c.id } }; break; } // the king does not allow it
@@ -434,9 +435,9 @@
         if (now - e.at > ENC_MS) { k.enc = null; res = { result: 'flee', stale: true }; break; }
         var result = ['win', 'lose', 'flee', 'tamed'].indexOf(a.result) >= 0 ? a.result : 'flee';
         var casts = Array.isArray(a.casts) ? a.casts.slice(0, 800) : [], dur = clamp(+a.dur || 0, 0, now - e.at + 3000);
-        var chk = checkFight(c, e, casts, dur, !!a.pet, a.world, a.woven && typeof a.woven === 'object' ? a.woven : null);
+        var chk = checkFight(c, e, casts, dur, !!a.pet, a.world, a.woven && typeof a.woven === 'object' ? a.woven : null, a.phys);
         if ((result === 'win' || result === 'tamed') && !owner && chk.dmg < chk.foeHp * (e.kind === 'spar' ? 0.45 : e.kind === 'story' ? root.ELY_STORY.need(e.foe) : e.live ? 0.12 : 0.8)) fail(e.live ? 'They were already on their knees when you struck. That one does not count.' : 'That fight does not add up: your casts could not have done ' + Math.round(chk.foeHp) + ' damage.');
-        k.enc = null;
+        k.enc = null; if (root.ELY_BEASTS && !owner) root.ELY_BEASTS.resolved(c, k, e, result, chk, a);
         if (!owner) wearFrom(c, chk.blows);
         if (!owner && root.ELY_WEAVE) Object.keys(chk.used).forEach(function (id) { var f = /^f:/.test(id) && k.forged[+id.slice(2)]; if (f && f.recipe) root.ELY_WEAVE.practised(c, f.recipe, Math.min(12, chk.used[id])); }); // v24: a kept skill gathers faster the more it is used
         if (!owner && root.ELY_ARTS) { res.arts = {}; Object.keys(chk.arts).forEach(function (st) { var up = root.ELY_ARTS.gain(c, st, Math.min(60, chk.arts[st])); res.arts[st] = { lv: root.ELY_ARTS.level(c, st), ups: up }; }); }

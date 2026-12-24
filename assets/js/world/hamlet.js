@@ -4,7 +4,7 @@ import * as THREE from 'three';
 const S = Math.sin, C = Math.cos, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const WREN = { skin: '#e8bf98', hair: 'bob', hairCol: '#8a4a22', outfit: 'coat', outCol: '#7c3b3f', trim: '#f0d9a0', eyes: 'round', eyeCol: '#3d5a3a' };
 
-export function createHamlet({ scene, G, M, player, ground, emit, npc, addCollider, INTER, spawnFoe, bout, endFoe, MF, sky, shakeIt, knock, sound }) {
+export function createHamlet({ scene, G, M, player, ground, emit, npc, addCollider, INTER, spawnFoe, bout, endFoe, me, MF, sky, shakeIt, knock, sound }) {
   const L = G.LASTLIGHT, GL = G.GLADE, root = new THREE.Group(); scene.add(root); let step = null, t = 0;
   const mesh = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; }, box = (a, b, c) => new THREE.BoxGeometry(a, b, c), cyl = (a, b, h, n = 7) => new THREE.CylinderGeometry(a, b, h, n);
   const wood = M.mat('#6a4a30'), dark = M.mat('#3c2a1e'), plaster = M.mat('#a8967a'), thatch = M.mat('#8a7140'), stone = M.mat('#6d6a70'), lit = M.glow('#ffb45c', 1.1), cloth = M.mat('#b9a98a'), red = M.mat('#a63a34');
@@ -78,8 +78,22 @@ export function createHamlet({ scene, G, M, player, ground, emit, npc, addCollid
   }
   let stormOn = 0;
 
+  /* ───── the Heart ───── she has been sitting under the great tree since the storm. To stand beside her: stay close, and jump the waves that come off her */
+  const HT = { x: G.TREE.x - 58, z: G.TREE.z + 34 }, kitS = () => { const s = me && me.kit && me.kit.story; return s || {}; }, waiting = () => { const s = kitS(); return !!(s.paid && s.paid.king || s.skipped) && !s.home; };
+  let big = null, bigK = 0, stand = null; const waveM = new THREE.MeshBasicMaterial({ color: '#d9b4ff', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }), wave = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.55, 56, 1, true), waveM); wave.visible = false; scene.add(wave); let wr = 0;
+  const iHeart = { kind: 'story', x: HT.x, z: HT.z, r: 7, label: null, act: () => emit('story', { k: 'heart' }) }; INTER.push(iHeart); const iWren = { kind: 'npc', x: 0, z: 0, r: 3, label: null, act: () => emit('talk', 'st:wren') }; INTER.push(iWren);
+  function heartTick(dt) {
+    const d = Math.hypot(player.pos.x - HT.x, player.pos.z - HT.z), here = d < 190 && waiting(); iHeart.label = here && !stand ? 'Wren' : null; if (!here && !stand) { if (big) { scene.remove(big.m); big = null; } return; }
+    if (!big) { const m = monsterModel(); scene.add(m); big = { m, st: { speed: 0, crouch: 1 } }; } bigK += dt; const y = ground(HT.x, HT.z), left = stand ? clamp(stand.left / stand.of, 0, 1) : 1, sc = 0.45 + 0.55 * left; big.m.scale.setScalar(sc); big.m.position.set(HT.x, y - (stand ? 0 : 0.55) + S(bigK * 0.7) * 0.03, HT.z); big.m.rotation.y = d < 30 ? Math.atan2(player.pos.x - HT.x, player.pos.z - HT.z) : 1.2; M.animate(big.m, dt * 0.6, big.st);
+    if (!stand) return; const near = d < 7.5; stand.t += dt; if (player.dead) { const f = stand.done; stand = null; stormOn = 0; wave.visible = false; step = null; sky.hold = null; f(false); return; }
+    if (near) { stand.left -= dt; if (!stand.safe) player.hp = Math.max(1, player.hp - player.maxHp * 0.006 * dt); if (Math.random() < dt * 9) { const a = Math.random() * 6.28; MF.ember(HT.x + C(a) * 0.8, y + 1 + Math.random() * 1.6, HT.z + S(a) * 0.8, (player.pos.x - HT.x) * 0.9, 0.6, (player.pos.z - HT.z) * 0.9, 1.1, 0.16, 0.2, new THREE.Color('#d9b4ff'), 0.5, 0, 0.5, new THREE.Color('#ffffff')); } }
+    if (!wave.visible && (stand.next -= dt) <= 0) { wave.visible = true; wr = 1; stand.next = 2.2 + 2.6 * left; sound({ k: 'thunder', pos: new THREE.Vector3(HT.x, y, HT.z) }); shakeIt(0.12); strike(HT.x + (Math.random() - 0.5) * 26, HT.z + (Math.random() - 0.5) * 26, 2.2); }
+    if (wave.visible) { const was = wr; wr += dt * 8.5; wave.scale.set(wr, 1, wr); wave.position.set(HT.x, y + 0.3, HT.z); waveM.opacity = 0.85 * (1 - wr / 17); if (was < d && wr >= d && !player.dead) { if (player.pos.y - ground(player.pos.x, player.pos.z) < 0.45) { const h = Math.round(player.maxHp * 0.1); player.hp = Math.max(0, player.hp - h); emit('hurt', h); emit('float', { text: 'the weight of it', pos: player.pos.clone().setY(player.pos.y + 2), col: '#d9b4ff' }); knock(player, new THREE.Vector3(player.pos.x - HT.x, 0, player.pos.z - HT.z).normalize(), 6); if (player.hp <= 0) { player.hp = 1; stand.down = (stand.down || 0) + 1; if (stand.down > 2) { const f = stand.done; stand = null; stormOn = 0; wave.visible = false; step = null; sky.hold = null; f(false); return; } player.hp = player.maxHp * 0.35; emit('story', { k: 'heart-down', n: stand.down }); } } else sound({ k: 'chime', n: 3 }); } if (wr > 17) wave.visible = false; }
+    emit('story', { k: 'heart-time', left: stand.left, near }); if (stand.left <= 0) { const f = stand.done; stand = null; stormOn = 0; wave.visible = false; step = null; sky.hold = null; MF.screenFlash(0.95); shakeIt(0.6); scene.remove(big.m); big = null; const w = wren; w.mode = 'up'; w.x = HT.x; w.z = HT.z; w.lift = 0; w.yaw = 0; w.away = 1; f(true); }
+  }
+
   /* ───── moving the story along ───── */
-  const HOLD = { wake: 0.36, arms: 0.38, road: 0.41, ent: 0.45, leaf: 0.5, storm: 0.74, wren: 0.76, road2: 0.045, king: 0.09 };
+  const HOLD = { stand: 0.74, wake: 0.36, arms: 0.38, road: 0.41, ent: 0.45, leaf: 0.5, storm: 0.74, wren: 0.76, road2: 0.045, king: 0.09 };
   function set(id) { // the world as it is at this chapter
     step = id; sky.hold = id ? HOLD[id] : null; const W = wren; iLeaf.label = null; leaf.visible = false; if (id !== 'storm' && id !== 'wren') stormOn = 0; strips.forEach((s) => { s.visible = false; });
     W.to = null; W.lift = 0; W.mode = !id || id === 'wake' || id === 'arms' || id === 'road' || id === 'ent' || id === 'leaf' ? (id ? 'bed' : 'gone') : 'gone'; sleeper(id === 'wake' || id === 'arms' || id === 'road' || id === 'ent'); iEnt.label = id === 'ent' ? 'Wake the old ent' : null;
@@ -88,7 +102,7 @@ export function createHamlet({ scene, G, M, player, ground, emit, npc, addCollid
   const api = {
     set, get step() { return step; }, FIELD, TRAIL, CART, SLEEP, maren, dunstan: dun, wren, strike,
     get trail() { return trailI; }, target() { return trailI >= 0 && trailI < TRAIL.length ? { x: TRAIL[trailI][0], z: TRAIL[trailI][1] } : { x: FIELD.x, z: FIELD.z }; },
-    heal() { wren.mode = 'up'; wren.x = hx + 1.2; wren.z = hz - 2.2; wren.yaw = Math.PI; wren.v = 3.2; wren.to = [L.x + 1.9, L.z + 2]; sound({ k: 'chime', n: 6 }); }, storm(v) { stormOn = v; }, wrenGone() { wren.mode = 'gone'; },
+    heal() { wren.mode = 'up'; wren.x = hx + 1.2; wren.z = hz - 2.2; wren.yaw = Math.PI; wren.v = 3.2; wren.to = [L.x + 1.9, L.z + 2]; sound({ k: 'chime', n: 6 }); }, storm(v) { stormOn = v; }, wrenGone() { wren.mode = 'gone'; }, HEART: HT, get standing() { return !!stand; }, stand(done) { step = 'stand'; sky.hold = 0.74; stormOn = 1; stand = { left: 48, of: 48, t: 0, next: 2.5, done }; }, homeNow() { const w = wren; w.away = 0; w.mode = 'up'; w.x = hx - 1.4; w.z = hz - 5; w.yaw = Math.PI; },
     fight(who, src) { let f; if (who === 'wren') { f = spawnFoe(src, 'story', { kind: 'story', who }, { model: monsterModel(), H: 2.7, r: 0.7 }); f.closeIn = true; f.mass = 160; f.pos.set(wren.x, ground(wren.x, wren.z), wren.z); wren.mode = 'gone'; }
       else if (who === 'ent') { f = spawnFoe(src, 'story', { kind: 'story', who }, { H: 6.4, r: 1.5 }); f.model.scale.setScalar(1.5); f.mass = 5200; f.pos.set(SLEEP.x, ground(SLEEP.x, SLEEP.z), SLEEP.z); sleeper(false); iEnt.label = null; MF.quake(SLEEP.x, SLEEP.z, 9000, 6); shakeIt(0.5); }
       else { f = spawnFoe(src, 'story', { kind: 'story', who }); const a = Math.atan2(player.pos.x - L.x, player.pos.z - L.z); f.pos.set(player.pos.x + S(a) * 11, 0, player.pos.z + C(a) * 11); f.pos.y = ground(f.pos.x, f.pos.z); f.mass = 180; }
@@ -98,7 +112,7 @@ export function createHamlet({ scene, G, M, player, ground, emit, npc, addCollid
     change(then) { // the storm goes into her
       stormOn = 1; const W = wren; W.mode = 'storm'; api._ch = { t: 0, then }; }, flee(from) { const m = monsterModel(); scene.add(m); api._run = { m, x: from.x, z: from.z, t: 0, st: { speed: 0 } }; },
     tick(dt) {
-      t += dt; const d = Math.hypot(player.pos.x - L.x, player.pos.z - L.z), near = d < 190 || Math.hypot(player.pos.x - GL.x, player.pos.z - GL.z) < 120; root.visible = d < 420; wren.m.visible = false; if (step || storming > 0.01) stormTick(dt); if (!near) return;
+      t += dt; const d = Math.hypot(player.pos.x - L.x, player.pos.z - L.z), near = d < 190 || Math.hypot(player.pos.x - GL.x, player.pos.z - GL.z) < 120; root.visible = d < 420; wren.m.visible = false; if (step || storming > 0.01) stormTick(dt); heartTick(dt); if (!step && kitS().home && wren.mode === 'gone') api.homeNow(); iWren.label = wren.mode === 'up' && !step && !wren.away ? 'Talk to Wren' : null; iWren.x = wren.x; iWren.z = wren.z; if (wren.away) wrenTick(dt); if (!near) return;
       flames.forEach((f, i) => { f.scale.set(1 + S(t * 9 + i) * 0.12, 1 + S(t * 13 + i * 2) * 0.2, 1); }); fl.intensity = (storming > 0.4 ? 6 : 34) * (0.9 + S(t * 11) * 0.1);
       wrenTick(dt); if (cart.visible) cart.userData.goat.rotation.x = S(t * 0.7) > 0.6 ? 0.25 : 0;
       if (ent) { entK += dt; ent.m.position.y = ground(SLEEP.x, SLEEP.z) - 1.1 + S(t * 0.8) * 0.05; M.animate(ent.m, dt * 0.25, ent.st); }

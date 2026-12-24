@@ -17,7 +17,7 @@
   var DIFF = [
     { id: 'easy', name: 'Easy', text: 'You will be frightened. You will probably be fine.' },
     { id: 'normal', name: 'Normal', text: 'About half of you.' },
-    { id: 'hell', name: 'Hell', text: 'He has only put this one in to see who presses it.' }
+    { id: 'hell', name: 'Hell', text: 'He has only put this one in to see who presses it. Not recommended for your first playthrough.' }
   ];
   var PHASE = {
     floor: { goal: 'The floor is going. Get off the squares that glow', hint: ['W A S D to run · hold Shift to sprint · Space to jump · drag to look', 'left thumb to run · drag to look'], say: 'Begin.' },
@@ -57,11 +57,11 @@
   function sys(o) {
     return new Promise(function (res) {
       if (window.ELY_SOUND) window.ELY_SOUND.play('system'); W.pause(true);
-      var pick = function (v) { if (!win) return; removeEventListener('keydown', key, true); var w = win; win = null; w.classList.remove('in'); setTimeout(function () { w.remove(); }, 260); W && W.pause(false); res(v); };
-      var key = function (e) { var n = o.opts ? +((/^(?:Digit|Numpad)([1-9])$/.exec(e.code) || [])[1] || 0) : 0; if (n && o.opts[n - 1]) pick(o.opts[n - 1].id); else if (!o.opts && /^(Enter|KeyE|Space)$/.test(e.code)) pick(true); else return; e.preventDefault(); e.stopImmediatePropagation(); };
+      var mine = null, born = performance.now(), pick = function (v) { if (!win || performance.now() - born < (o.opts ? 700 : 350)) return; /* the press that ended the last line must not answer this one */ removeEventListener('keydown', key, true); var w = win; win = null; w.classList.remove('in'); setTimeout(function () { w.remove(); }, 260); W && W.pause(false); res(v); };
+      var key = function (e) { if (win !== mine) return removeEventListener('keydown', key, true); /* skipped: it must not go on eating your keys */ if (e.repeat) return; var n = o.opts ? +((/^(?:Digit|Numpad)([1-9])$/.exec(e.code) || [])[1] || 0) : 0; if (n && o.opts[n - 1]) pick(o.opts[n - 1].id); else if (!o.opts && /^(Enter|KeyE|Space)$/.test(e.code)) pick(true); else if (o.opts && /^(Enter|Space)$/.test(e.code) && !(document.activeElement && document.activeElement.classList.contains('sg-opt'))) { /* nothing chosen yet */ } else return; e.preventDefault(); e.stopImmediatePropagation(); };
       win = h('section', { class: 'sysw sg-win', role: 'dialog', 'aria-label': o.title }, h('small', null, o.tag), h('h2', null, o.title), o.rows ? h('dl', null, o.rows.filter(function (r) { return r && r[1]; }).map(function (r) { return h('div', null, h('dt', null, r[0]), h('dd', null, r[1])); })) : null, o.note ? h('p', null, o.note) : null,
         o.opts ? h('div', { class: 'sg-opts' }, o.opts.map(function (q) { return h('button', { class: 'sg-opt ' + q.id, onclick: function () { pick(q.id); } }, h('b', null, q.name), h('span', null, q.text)); })) : h('button', { class: 'btn', onclick: function () { pick(true); } }, o.btn || 'Accept'));
-      document.body.append(win); void win.offsetWidth; win.classList.add('in'); addEventListener('keydown', key, true); var b = win.querySelector('button:nth-of-type(' + (o.opts ? 2 : 1) + ')'); if (b) b.focus({ preventScroll: true });
+      mine = win; document.body.append(win); void win.offsetWidth; win.classList.add('in'); addEventListener('keydown', key, true); var b = o.opts ? win : win.querySelector('button'); if (o.opts) win.tabIndex = -1; if (b) b.focus({ preventScroll: true }); /* nobody chooses Normal by accident */
     });
   }
   function rank(r) { var n = (r.diff === 'hell' ? 2 : r.diff === 'normal' ? 1 : 0) + (r.saved ? 1 : 0) + (r.downs ? 0 : 2) + (r.struck < 3 ? 1 : 0) - Math.max(0, r.downs - 2); return ['D', 'C', 'B', 'A', 'A', 'S', 'S'][Math.max(0, Math.min(6, n))]; }
@@ -70,8 +70,9 @@
   async function run() {
     try {
       await say(['Ah. There you are. That makes all of you. Do not look down.', 'I am the God of Games. You are pieces. We will find out which.']); if (!on) return;
+      if (!replay) { await X.world3d.ui.askMove(); if (!on) return; }
       var d = await sys({ tag: 'The God of Games asks', title: 'How hard would you like it?', opts: DIFF }); if (!on) return;
-      await sys({ tag: 'Tutorial scenario #0', title: 'Everybody On The Board', rows: [['Difficulty', { easy: 'Easy', normal: 'Normal', hell: 'Hell' }[d]], ['Clear condition', 'Survive'], ['Time limit', '2:55'], ['Reward', 'Your first step' + (d === 'hell' ? ', and a name for it' : '')], ['Failure', 'You go home and think it was a dream']], btn: 'Accept' }); if (!on) return;
+      await sys({ tag: 'Tutorial scenario #0', title: 'Everybody On The Board', rows: [['Difficulty', { easy: 'Easy', normal: 'Normal', hell: 'Hell' }[d]], ['Clear condition', 'Survive'], ['Time limit', '2:55'], ['Reward', 'Your first step' + (d === 'hell' ? ', and a name for it' : '')], ['Failure', window.ELY_STORY && window.ELY_STORY.mortal(me()) ? 'Death. Your character and account are erased' : 'You go home and think it was a dream']], btn: 'Accept' }); if (!on) return;
       watch('start'); goal('Survive'); await W.board.play('survive', d); if (!on) return; hintEl.textContent = ''; box.classList.remove('run'); goal('');
       var R = W.board.result || { diff: d }, S = rank(R); cleared = R; W.player.hp = W.player.maxHp;
       await sys({ tag: 'Tutorial scenario #0', title: 'Cleared', rows: [['Rank', S], ['Still standing', R.alive + ' of ' + R.of], ['Times you fell', String(R.downs)], ['Hidden piece', R.saved ? 'You went back for someone' : 'Not found'], ['Reward', 'Your first step']], btn: 'Go on' }); if (!on) return;
@@ -93,7 +94,7 @@
   function land(id) {
     if (!replay) try { localStorage.setItem('ely.saw.' + me().id, '1'); } catch (e) {}
     on = false; document.documentElement.classList.remove('on-board'); box.remove(); box = null; W.player.wounds.legs = 0; W.setView(W.player.yaw + Math.PI, 0.3);
-    if (window.ELY_STORYUI && !replay) { X.world3d.ui.banner('Lastlight', 'someone has left a lamp on', ''); W.setView(Math.PI, 0.25); W.player.yaw = 0; setTimeout(function () { window.ELY_STORYUI.begin(W); }, 2600); } else { X.world3d.ui.banner('Your move', '', ''); X.world3d.tutorial.show(); }
+    if (window.ELY_STORYUI && !replay) { X.world3d.ui.banner('Lastlight', 'someone has left a lamp on', ''); W.setView(Math.PI, 0.25); W.player.yaw = 0; window.ELY_STORYUI.soon = true; X.world3d.tutorial.show(); setTimeout(function () { window.ELY_STORYUI.begin(W); }, 2600); } else { X.world3d.ui.banner('Your move', '', ''); X.world3d.tutorial.show(); }
   }
   function skip() { // straight to the choice; asked twice, straight to the ground
     if (!on) return; if (next) { next(); if (next) next(); }
@@ -101,7 +102,7 @@
     var was = box.dataset.skip; box.dataset.skip = '1'; if (was) { on = false; W.board.drop({ x: -214, z: 98 }).then(function () { land('fist'); }); return; }
     box.querySelector('.sg-skip').textContent = 'just let me fall'; lineEl.parentNode.classList.remove('on'); on = false; setTimeout(function () { on = true; choose(); }, 60);
   }
-  addEventListener('keydown', function (e) { if (!on || !next || e.code !== 'Enter') return; e.preventDefault(); e.stopImmediatePropagation(); next(); }, true);
+  addEventListener('keydown', function (e) { if (!on || !next || win || e.repeat || e.code !== 'Enter') return; e.preventDefault(); e.stopImmediatePropagation(); next(); }, true);
 
   window.ELY_SAGA = {
     PATHS: PATHS, get on() { return on || !!(W && W.board && W.board.falling); },

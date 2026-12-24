@@ -85,6 +85,7 @@
     };
     // one at a time: the world now asks for things by itself (marks, repairs), and two at once would refuse each other
     var turn = Promise.resolve(); this.act = function (me, action, args) { var p = turn.then(function () { return self.call(action, args); }); turn = p.catch(function () {}); return p; };
+    this.perish = async function (me) { await self.act(me, 'perish'); await sb.auth.signOut({ scope: 'local' }); };
     this.signIn = async function (alias, pw) {
       var r = await sb.auth.signInWithPassword({ email: emailFor(alias), password: pw });
       if (r.error) throw new Error('Alias or password not recognised.');
@@ -165,6 +166,7 @@
       store('session', c.id); return c;
     };
     this.signOut = async function () { store('session', null); };
+    this.perish = async function (me) { store('chars', chars().filter(function (c) { return c.id !== me.id; })); var cr = load('creds', {}); delete cr[me.alias.toLowerCase()]; store('creds', cr); store('session', null); };
     this.characters = async function () { return chars().slice().sort(function (a, b) { return b.level - a.level; }); };
     this.act = async function (me, action, args) {
       var cs = chars(), i = cs.findIndex(function (c) { return c.id === me.id; }); if (i < 0) throw new Error('No such soul.');

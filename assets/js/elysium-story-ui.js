@@ -27,35 +27,37 @@
   /* ───── a window from the Board ───── */
   function sys(o) { // {tag, title, rows, note, btn, bad}
     return new Promise(function (res) {
-      if (box) box.remove(); var done = false; snd('system');
-      var ok = function () { if (done) return; done = true; removeEventListener('keydown', key, true); if (box) { var b = box; box = null; b.classList.remove('in'); setTimeout(function () { b.remove(); }, 260); } if (o.btn !== false) W && W.pause(false); res(); };
-      var key = function (e) { if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') { e.preventDefault(); e.stopImmediatePropagation(); ok(); } };
+      if (box) { if (box.shut) box.shut(); else box.remove(); } var done = false, mine; snd('system');
+      var born = performance.now(), ok = function () { if (done || o.btn !== false && performance.now() - born < 350) return; done = true; removeEventListener('keydown', key, true); mine.classList.remove('in'); setTimeout(function () { mine.remove(); }, 260); if (box === mine) box = null; if (o.btn !== false) W && W.pause(false); res(); }; /* each window closes itself and no other */
+      var key = function (e) { if (!e.repeat && (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space')) { e.preventDefault(); e.stopImmediatePropagation(); ok(); } };
       box = h('section', { class: 'sysw' + (o.bad ? ' bad' : ''), role: 'dialog', 'aria-label': o.title }, o.tag ? h('small', null, o.tag) : null, h('h2', null, o.title), o.rows ? h('dl', null, o.rows.filter(function (r) { return r && r[1]; }).map(function (r) { return h('div', null, h('dt', null, r[0]), h('dd', null, r[1])); })) : null, o.note ? h('p', null, o.note) : null, o.btn === false ? null : h('button', { class: 'btn', onclick: ok }, o.btn || 'Accept'));
-      document.body.append(box); void box.offsetWidth; box.classList.add('in'); if (o.btn === false) setTimeout(ok, o.ms || 3200); else { W && W.pause(true); addEventListener('keydown', key, true); }
+      mine = box; mine.shut = function () { born = -1e9; ok(); }; document.body.append(box); void box.offsetWidth; box.classList.add('in'); if (o.btn === false) setTimeout(ok, o.ms || 3200); else { W && W.pause(true); addEventListener('keydown', key, true); }
     });
   }
-  function scenario(id) { var s = SC[id]; return sys({ tag: 'Tutorial scenario ' + (s.bad ? '#' : N[id]) + ' of 7', title: s.name, bad: s.bad, rows: [['Difficulty', s.diff], ['Clear condition', s.clear], ['Time limit', s.time], ['Reward', s.reward], ['Failure', s.fail]] }); }
+  function scenario(id) { var s = SC[id]; return sys({ tag: 'Tutorial scenario ' + (s.bad ? '#' : N[id]) + ' of 7', title: s.name, bad: s.bad, rows: [['Difficulty', s.diff], ['Clear condition', s.clear], ['Time limit', s.time], ['Reward', s.reward], ['Failure', s.fail === 'Death' && window.ELY_STORY.mortal(me()) ? 'Death. Your character and account are erased' : s.fail]] }); }
   function rank(id) { var s = SC[id], t = (performance.now() - t0) / 1000, p = s.par || 60, k = t < p * (1 - 0) ? 3 : t < p * 2 ? 2 : t < p * 4 ? 1 : 0; k = Math.max(0, k - falls); return { r: 'CBAS'[k], t: t }; }
   function mmss(t) { return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0'); }
   function got(g) { g = g || {}; return [g.tech && g.tech.length ? g.tech.join(', ') : null, g.item ? g.item : null, g.xp ? '+' + g.xp + ' xp' : null, g.coin ? '+' + g.coin + ' manicules' : null, g.bread ? '+' + g.bread + ' bread' : null, g.title ? 'Title: ' + g.title : null].filter(Boolean).join(' · '); }
 
   /* ───── people talking: one line at a time, the world waits ───── */
   function convo(name, lines, last) {
-    return new Promise(function (res) { var i = 0; function next() { if (i >= lines.length) { removeEventListener('keydown', key, true); ui().closeDialog(); return res(); } var l = lines[i++], who = name; if (Array.isArray(l)) { who = l[0]; l = l[1]; } ui().showDialog(who, [l], [[i >= lines.length ? last || 'Go on' : 'Go on', next]]); }
-      var key = function (e) { if ((e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); next(); } }; addEventListener('keydown', key, true); next(); });
+    return new Promise(function (res) { var i = 0; function next() { if (i >= lines.length || i < 0) { removeEventListener('keydown', key, true); ui().closeDialog(); return res(); } var l = lines[i++], who = name; if (Array.isArray(l)) { who = l[0]; l = l[1]; } ui().showDialog(who, [l], [[i >= lines.length ? last || 'Go on' : 'Go on', next]]); }
+      var key = function (e) { if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); i = -1; return next(); } /* leave: you have heard enough, and the story goes on */ if ((e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); next(); } }; addEventListener('keydown', key, true); next(); });
   }
   async function say(who, text, ms) { if (!subs) { subs = h('div', { class: 'subs', 'aria-live': 'polite' }); document.body.append(subs); } subs.innerHTML = ''; subs.append(who ? h('small', null, who) : '', h('p', null, text)); subs.classList.add('on'); await wait(ms || 1500 + text.length * 48); subs.classList.remove('on'); await wait(220); }
   async function says(L) { for (var i = 0; i < L.length; i++) await say(L[i][0], L[i][1], L[i][2]); }
 
   /* ───── the card that stays on screen ───── */
   function card() {
-    var H = ui().H; if (!H.tut || !cur) return; var s = SC[cur]; H.tut.hidden = false; H.tut.innerHTML = ''; H.tut.classList.toggle('bad', !!s.bad); H.tut.classList.add('sysc');
-    H.tut.append(h('small', null, s.name ? 'Scenario ' + (s.bad ? '#' : N[cur]) : 'Scenario ' + N[cur] + ', continued'), h('b', null, s.name || s.of), h('p', null, val(s.task)), h('button', { class: 'linkish', onclick: skip }, 'skip to the City'));
+    var H = ui().H; if (!H.tut || !cur) return; var s = SC[cur], sig = 'story' + [cur, s.name || s.of, val(s.task)].join('|'); H.tut.hidden = false; if (H.tut.dataset.sig === sig) { aim(s); return; } H.tut.dataset.sig = sig; H.tut.innerHTML = ''; H.tut.classList.toggle('bad', !!s.bad); H.tut.classList.add('sysc');
+    H.tut.append(h('small', null, s.name ? 'Scenario ' + (s.bad ? '#' : N[cur]) : 'Scenario ' + N[cur] + ', continued'), h('b', null, s.name || s.of), h('p', null, val(s.task)), h('button', { class: 'linkish', onclick: skip }, 'skip to the City')); aim(s);
+  }
+  function aim(s) {
     var to = s.to(), o = to ? { x: to.pos ? to.pos.x : to.x, z: to.pos ? to.pos.z : to.z, label: s.label } : cur === 'king' ? { place: 'pagoda', label: 'Azarius' } : null; W.setObjective(o);
   }
   async function skip() { if (!confirmSkip()) return; await ui().call('story', { go: 'skip' }, true); end(); W.place(-392, 0, -Math.PI / 2); X.world3d.tutorial.show(); }
   var armedSkip = 0; function confirmSkip() { if (Date.now() - armedSkip < 5000) return true; armedSkip = Date.now(); ui().toast('This leaves Lastlight for good. Press again to skip.'); return false; }
-  function end() { cur = null; clearInterval(tm); var H = ui().H; if (H.tut) { H.tut.classList.remove('sysc', 'bad'); H.tut.hidden = true; } if (P) P.set(null); W.setObjective(null); }
+  function end() { cur = null; if (box && box.shut) box.shut(); clearInterval(tm); var H = ui().H; if (H.tut) { H.tut.classList.remove('sysc', 'bad'); H.tut.hidden = true; H.tut.dataset.sig = ''; } if (P) P.set(null); W.setObjective(null); }
 
   async function finish(id, note, quiet) { // the chapter is over: say so, and turn the page
     if (busy) return; busy = true; var r = rank(id), res = await ui().call('story', { done: id, rank: SC[id].par ? r.r : undefined }); busy = false; if (!res) return false;
@@ -80,12 +82,13 @@
       else if (s === 'leaf') { await convo('Maren', ['You have it. You... give it here. Quick. Quick.', 'It goes on the tongue. That is all. It just goes on the tongue.'], 'Watch'); P.heal(); await says([['', 'The leaf goes out like a lamp. Wren takes a breath, and keeps it.', 3400], ['Wren', 'It is warm. It is warm all the way down.', 2600], ['Wren', 'Can I go outside? I am not tired. I am not even a little bit tired.', 3000]]);
         var r = await finish('leaf', 'Wren’s soul: full.'); if (r) { await convo('Maren', ['She has not run anywhere since the spring. Look at her go.', ['Wren', 'You can have my second best ribbon. Not this one. This one is my best one.'], ['Osk', 'That sky is a funny colour.'], ['Maren', 'It is only the sunset. Eat something. Stay tonight. Please, stay.']], 'Stay the night'); await night(); } }
       else if (s === 'arms' || s === 'road' || s === 'ent') await convo('Maren', [s === 'ent' ? 'The path north, then right at the fork. You will hear it before you see it. It snores.' : LAST.maren[0]], 'Go');
-      else if (s === 'road2' || s === 'king') await convo('Maren', ['Go. Please. Before I ask you to stay again.']); else await convo('Maren', ['Every evening I put the lamp in the window. It costs nothing.', 'If you hear anything. Anything at all.'], 'I will tell you');
+      else if (s === 'road2' || s === 'king') await convo('Maren', ['Go. Please. Before I ask you to stay again.']); else await convo('Maren', (kit().story || {}).home ? ['She has eaten everything in the house. Twice.', 'I still put the lamp in the window. For other people’s, now.'] : ['Every evening I put the lamp in the window. It costs nothing.', 'If you hear anything. Anything at all.'], 'I will tell you');
     } else if (who === 'dunstan') {
       if (s === 'arms' && !seen.dunstan) { seen.dunstan = 1; await convo('Dunstan', ['Maren sent you. Right. I keep some things for people who come through with nothing.', 'Take what you like the weight of. If you do not know, take the spear and the shield. The spear says stay there. The shield says I mean it.', 'There is only one way to swing: whichever way you are already going. Step in with it. Step back with it. You will feel the difference.'], 'Show me'); card(); ui().openArms(); }
       else if (s === 'ent') await convo('Dunstan', ['It is slow, and it tells you. The ground goes amber while it is thinking and red once it has decided. When it is red, be somewhere else.', 'After a big one it needs a moment to pull itself out of the earth. That is your moment.', seen.kneel || (kit().found || []).indexOf('shrine-edge') >= 0 ? 'You knelt at its shrine? Hm. It might remember that.' : 'My mother always knelt at the shrine before she went past it. I never asked why.'], 'Right');
       else await convo('Dunstan', LAST.dunstan);
-    } else if (who === 'osk') await convo('Old Osk', s === 'road2' || s === 'king' ? ['I have seen three storms. The first one had my brother in it.', 'They do not die of it. People tell you they do, because it is kinder.'] : ['I had an aunt who could smell a mana storm coming. She said it smells like a coin.', 'Can you smell that?'], 'Leave him');
+    } else if (who === 'wren') { W = X.world3d.W; P = W.story; await convo('Wren', [['I can run to the shrine and back before Maren finishes saying my name.', 'Did it hurt? When you were heavy?', 'I gave the ribbon to the goat. He looked like he needed one.'][Math.floor(Math.random() * 3)]], 'Go on, then'); }
+    else if (who === 'osk') await convo('Old Osk', s === 'road2' || s === 'king' ? ['I have seen three storms. The first one had my brother in it.', 'They do not die of it. People tell you they do, because it is kinder.'] : ['I had an aunt who could smell a mana storm coming. She said it smells like a coin.', 'Can you smell that?'], 'Leave him');
     else if (who === 'pell') { if (seen.pellroad) return convo('Pell', ['On you hop.']); await convo('Pell', ['You are the one Maren is waving at. City? I am going to the City. It is market day somewhere.', 'I heard. Half the road has heard. I have a girl nearly that age.', 'If anyone knows, it is the dragon. He kept a whole street of us under one wing the night my Fen was born. He knows what a storm does to people. Ask him what undoes it.', 'Hop up. The goat does the work, I do the talking. You do not have to say anything at all.'], 'Climb up'); ride(); }
   }
   async function night() {
@@ -97,9 +100,26 @@
   }
   async function arrive() { if (cur !== 'road2') return; seen.pellroad = 1; ui().banner('The City of Monks', 'one straight avenue, and a dragon at the end of it', ''); var r = await finish('road2', null, true); if (r) enter('king'); }
 
+  /* ───── the end of it ───── */
+  async function heart() {
+    if (busy || W.encounter) return; var need = ST.STAND, lv = (me() || {}).level || 1, own = window.ELY_SYS.isOwner(me()); busy = true;
+    if (lv < need && !own) { await convo('Wren', [['', 'She is sitting with her back to the tree. She is much too big for her coat.'], ['', 'She looks at the ribbon in your hand for a long time. The air around her weighs as much as a house. You get one step closer than you meant to, and your nose bleeds.'], ['Wren', 'Heavy.'], ['', 'Not yet. Azarius was right: level ' + need + ', or you will only be one more thing she has broken.']], 'Leave the ribbon where she can see it'); busy = false; return; }
+    await convo('Wren', [['', 'She does not get up. She has worn a place in the roots.'], ['Wren', 'You came. You got big too.'], ['Wren', 'It is so much. I put it down and it gets back up.'], ['', 'Somebody has to stand next to her and take some of it. Stay close. When it comes off her along the ground, do not be on the ground.']], 'Sit down next to her');
+    busy = false; var r = await ui().call('story', { go: 'stand' }); if (!r) return; W.player.hp = W.player.maxHp; var bar = h('div', { class: 'heartbar' }, h('small', null, 'Stay with her'), h('i', null, h('b'))); document.body.append(bar); heart.bar = bar; says([['Wren', 'Are you staying?', 2200]]);
+    P.stand(async function (ok) {
+      bar.remove(); heart.bar = null; if (!ok) { say('Wren', 'It is all right. You can go. Everybody goes.', 3600); return; }
+      var g = await ui().call('story', { go: 'home' }); if (!g) return; busy = true; await says([['', 'It goes up through the tree, all of it, and out of the top. Every leaf turns over once.', 3800], ['Wren', 'Oh. Everything is so tall.', 2600], ['Wren', 'You were very heavy. I could feel you being heavy. So I knew which way was down.', 4200]]);
+      var c = document.getElementById('curtain'); c.querySelector('p').textContent = 'You carry her most of the way. She talks for all of it.'; c.classList.remove('up'); await wait(4200); W.place(-214, 118, 0); P.homeNow(); await wait(900); c.classList.add('up'); await wait(900);
+      await convo('Maren', [['', 'The lamp is in the window. It is the middle of the day.'], 'I...', ['Wren', 'I was at a tree.'], 'Yes. Yes, you were. Come here. Come here. Come here.', ['', 'Nobody says anything to you for quite a while. Then Old Osk moves up, to make room by the fire.']], 'Sit down'); busy = false;
+      if (window.ELY_SOUND) window.ELY_SOUND.play('system'); await sys({ tag: 'Tutorial scenario #', title: 'Cleared', rows: [['Wren', 'home'], ['Reward', '+' + (g.xp || 0) + ' xp'], ['Failure', 'withdrawn']], note: 'The God of Games: I have taken the bad mark off your record. I did not know that could be done either.', btn: 'Close' }); X.world3d.tutorial.show(); ui().call('titles', {}, true);
+    });
+  }
+  function heartTime(o) { var b = heart.bar; if (!b) return; b.classList.toggle('far', !o.near); b.querySelector('b').style.width = Math.max(0, 100 - o.left / 48 * 100) + '%'; b.querySelector('small').textContent = o.near ? 'Stay with her' : 'Go back to her'; }
+
   /* ───── things that happen ───── */
   async function fight(who, before) { if (busy) return; busy = true; if (before) await before(); busy = false; falls = falls || 0; var ok = await P.fight(who, ST.foe(me(), kit(), who, function () {})); if (!ok) setTimeout(function () { if (cur && who === 'stray') seen.stray = 0; }, 1500); }
-  async function event(o) {
+  async function event(o) { if (!W || !P) { W = X.world3d.W; P = W && W.story; if (!P) return; }
+    if (o.k === 'heart') return heart(); if (o.k === 'heart-time') return heartTime(o); if (o.k === 'heart-down') return say('Wren', ['Do not go to sleep.', 'Please get up. Please.'][o.n - 1] || 'Up.', 2200);
     if (o.k === 'wake-ent') { if (W.encounter || busy) return; fight('ent', function () { return convo('Old Hollowbark', (kit().found || []).indexOf('shrine-edge') >= 0 ? ['...You knelt. Nobody kneels.', 'I know what you came for. I will not give it. Not tonight, not with the sky like this. But I will not try very hard to stop you.'] : ['...Small. Loud. Another one.', 'You want a leaf. They always want a leaf. Not tonight. Put your nose up, little thing. Can you not smell the sky?', 'No. You cannot. Then come and take it.'], 'Raise your weapon'); }); }
     else if (o.k === 'leaf') { seen.entdown = 0; var r = await finish('ent', seen.knelt ? 'Hidden piece: you knelt first.' : null); if (r) { enter('leaf'); says([['Old Hollowbark', 'It will fill her. That is what it does. ...Hide her from the sky.', 4200]]); } }
     else if (o.k === 'trail') { card(); if (o.n === 2) say('Wren', 'Can you hear it? It knows my name.', 2600); if (o.n === 4) say('', 'She is singing.', 1800); }
@@ -124,7 +144,7 @@
   }
   function tick() { // things that begin because of where you are
     if (!cur || !W || busy) return; var p = W.player.pos, L = W.GEO ? W.GEO.LASTLIGHT : window.ELY_GEO.LASTLIGHT; if (W.encounter && cur === 'wren') seen.wpos = { x: W.encounter.foe.pos.x, z: W.encounter.foe.pos.z };
-    if (cur === 'arms' && armed() && Object.keys(moves).length >= 3 && !box) { cur = 'arms'; finish('arms', K('Q throws you aside. X raises your guard: do it just before a blow lands and you turn it away.', 'Roll throws you aside. Guard: raise it just before a blow lands and you turn it away.')).then(function (r) { if (r) { seen.stray = 0; enter('road'); } }); return; }
+    if (cur === 'arms' && armed() && (Object.keys(moves).length >= 3 || seen.swings >= 8) && !box) { cur = 'arms'; finish('arms', K('Q throws you aside. X raises your guard: do it just before a blow lands and you turn it away.', 'Roll throws you aside. Guard: raise it just before a blow lands and you turn it away.')).then(function (r) { if (r) { seen.stray = 0; enter('road'); } }); return; }
     if (W.encounter || busy || box || W.player.dead) seen.quiet = Date.now(); // a fight that slipped away begins again
     if (Date.now() - (seen.quiet || 0) > 4500) { var fz = (kit().story || {}).f || {}; if (cur === 'road' && seen.stray) seen.stray = 0; if (cur === 'wren' && seen.wrenOn) { seen.quiet = Date.now(); if (fz.wren) return fought({ result: 'win' }); return fight('wren'); } }
     if (cur === 'road' && !W.encounter && !seen.stray && Math.hypot(p.x - L.x, p.z - L.z) > 34 && !box && !W.player.dead) { seen.stray = 1; if ((kit().story.f || {}).stray) { fought({ result: 'win' }); return; } fight('stray'); say('', 'Something steps onto the path. It has been there a while.', 2600); }
@@ -139,11 +159,11 @@
   window.ELY_STORYUI = {
     get active() { return !!cur; }, get at() { return cur; },
     pending: function () { var k = kit(); return !!(k.story && !ST.done(k)); },
-    begin: async function (world) { var r = await ui().call('story', { go: 'begin' }, true); start(world, (r && r.at) || 'wake'); if (!r) end(); },
+    begin: async function (world) { var r = await ui().call('story', { go: 'begin' }, true); start(world, (r && r.at) || 'wake'); this.soon = false; if (!r) end(); },
     resume: function (world) { var id = ST.at(kit()), q = SP[id]; world.place(q[0], q[1], q[2]); start(world, id, true); },
     again: async function (world) { if (cur || world.encounter) return; ui().closePanel(); var r = await ui().call('story', { go: 'begin' }); if (!r) return; var q = SP.wake; world.place(q[0], q[1], q[2]); start(world, 'wake'); },
     talk: talk, event: event, fought: fought, azarius: function () { if (cur !== 'king') return false; azarius(); return true; },
-    art: function (a) { if (cur === 'arms' && armed()) { moves[a.on] = 1; card(); } },
+    art: function (a) { if (cur === 'arms' && armed()) { moves[a.on] = 1; seen.swings = (seen.swings || 0) + 1; card(); } },
     fell: function () { if (!cur) return null; falls++; if (cur === 'wren') return { x: P.FIELD.x + 10, z: P.FIELD.z - 14 }; if (cur === 'ent') { setTimeout(function () { P.wakeAgain(); }, 3600); return { x: -230, z: -80 }; } if (cur === 'road') setTimeout(function () { seen.stray = 0; }, 6000); return { x: -213, z: 114 }; },
     dragon: function (o) { var L = { come: ['Twenty levels stand between you and ' + (o.foe || 'them') + '. Not in my City. Leave it, or lie down in it.', 'The dragon is coming. Run for the great stair.'], once: ['I see you. Out there it is your own business. Do not bring it home.'], left: ['Good. Come back when you are calmer.'], down: ['Get up. Go and do something kind.'], warned: ['He has gone back to his mountain.'], yours: ['Stay behind me.'] }[o.k]; if (!L) return;
       if (o.k === 'warned') return; say('Azarius', L[0], 4800); if (o.k === 'come') { ui().banner('Azarius', 'get out of the City, or go down in it', 'lose'); } },
