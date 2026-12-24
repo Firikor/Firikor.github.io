@@ -70,7 +70,7 @@
     k.arts = k.arts || {}; (k.arts[st] = k.arts[st] || []).push(on); return { style: st, on: on, name: STYLES[st][on][0] };
   };
   EXT.drill = function (c, k, a, x, tl) { // blows at the posts and at straw
-    if (tl.owner) return {}; var st = String(a.style || ''); if (!STYLES[st]) tl.fail('What art is that?'); var room = clamp((tl.now - (k.drillAt || tl.now - 6e4)) / 900, 0, 40), n = Math.min(Math.floor(+a.n || 0), Math.floor(room)); k.drillAt = tl.now; if (n < 1) return { n: 0 }; return { n: n, ups: gain(c, st, n * 0.5), lv: level(c, st), style: st };
+    if (tl.owner) return {}; var st = String(a.style || ''); if (!STYLES[st]) tl.fail('What art is that?'); var room = clamp((tl.now - (k.drillAt || tl.now - 6e4)) / 900, 0, 40), n = Math.min(Math.floor(+a.n || 0), Math.floor(room)); k.drillAt = tl.now; if (n < 1) return { n: 0 }; if (n >= 5) SYS().bountyTick(c, 'train'); return { n: n, ups: gain(c, st, n * 0.5), lv: level(c, st), style: st };
   };
   function gain(c, st, n) { return SYS().skillXp(c, 'a:' + st, n * SYS().skNeed(1) / 22); } // some twenty blows of real fighting to a level, at first
   function spent(k) { var n = 0, a = (k && k.arts) || {}; for (var s in a) n += a[s].length; return n; }

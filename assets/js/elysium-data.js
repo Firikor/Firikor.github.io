@@ -3,14 +3,14 @@
 (typeof window !== 'undefined' ? window : globalThis).ELY_DATA = {
   /* Magic types. effect: burn | corrode | crit | swift | annihilate | heal | interrupt | soulcost */
   schools: {
-    Electromagnetic: { c: '#ffd84d', g: 'λ', effect: 'swift',      skills: [['Infrared Burn', 16, 3], ['Ultraviolet Lance', 30, 9]] },
-    Kinetic:         { c: '#7fd1ff', g: '➶', effect: 'crit',       skills: [['Kinetic Push', 17, 3], ['Impact Wave', 31, 9]] },
-    Thermal:         { c: '#ff6a3d', g: '♨', effect: 'burn',       skills: [['Heat Draw', 15, 3], ['Thermal Surge', 30, 9]] },
-    Chemistry:       { c: '#8bea5a', g: '⚗', effect: 'corrode',    skills: [['Corrode', 14, 3], ['Reaction Cascade', 29, 9]] },
-    Antimatter:      { c: '#e04dff', g: '⊖', effect: 'annihilate', skills: [['Annihilation Spark', 22, 6], ['Pair Burst', 40, 14]] },
-    Healing:         { c: '#7affc7', g: '✚', effect: 'heal',       skills: [['Soul Blueprint', 18, 4], ['Restoration', 34, 9]] },
-    Manipulation:    { c: '#c6a8ff', g: '⌬', effect: 'interrupt',  skills: [['Spell Disruption', 12, 4], ['Soul Lock', 24, 9]] },
-    Demon:           { c: '#ff3b5c', g: '⛧', effect: 'soulcost',   skills: [['Demon Bite', 30, 0], ['Pact Unleashed', 48, 0]] }
+    Electromagnetic: { plain: 'lightning and light', c: '#ffd84d', g: 'λ', effect: 'swift',      skills: [['Infrared Burn', 16, 3], ['Ultraviolet Lance', 30, 9]] },
+    Kinetic:         { plain: 'throwing, pushing and moving things', c: '#7fd1ff', g: '➶', effect: 'crit',       skills: [['Kinetic Push', 17, 3], ['Impact Wave', 31, 9]] },
+    Thermal:         { plain: 'fire and heat', c: '#ff6a3d', g: '♨', effect: 'burn',       skills: [['Heat Draw', 15, 3], ['Thermal Surge', 30, 9]] },
+    Chemistry:       { plain: 'acid and poison', c: '#8bea5a', g: '⚗', effect: 'corrode',    skills: [['Corrode', 14, 3], ['Reaction Cascade', 29, 9]] },
+    Antimatter:      { plain: 'antimatter, which is rare and hits hardest', c: '#e04dff', g: '⊖', effect: 'annihilate', skills: [['Annihilation Spark', 22, 6], ['Pair Burst', 40, 14]] },
+    Healing:         { plain: 'mending bodies', c: '#7affc7', g: '✚', effect: 'heal',       skills: [['Soul Blueprint', 18, 4], ['Restoration', 34, 9]] },
+    Manipulation:    { plain: 'shields, and other souls’ mana', c: '#c6a8ff', g: '⌬', effect: 'interrupt',  skills: [['Spell Disruption', 12, 4], ['Soul Lock', 24, 9]] },
+    Demon:           { plain: 'paying with your own life', c: '#ff3b5c', g: '⛧', effect: 'soulcost',   skills: [['Demon Bite', 30, 0], ['Pact Unleashed', 48, 0]] }
   },
   sealed: ['Spatial'], // wanted in the lore, too difficult to learn for now
 

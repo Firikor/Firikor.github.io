@@ -7,7 +7,6 @@
   'use strict';
   var D = root.ELY_DATA;
   var SYS = function () { return root.ELY_SYS; }, PHYS = function () { return root.ELY_PHYS; };
-  var clamp = function (x, a, b) { return Math.max(a, Math.min(b, x)); };
   var G = 9.81, C = 299792458, E0 = 2000; // E0: the blow every power is measured against (the same 2 kJ weapons use)
 
   /* body sizes: the same numbers as world/geo.js SPECIES_BODY (mass kg, height m) */
@@ -281,21 +280,6 @@
   }
   function events() { var o = {}; LIST.forEach(function (t) { if (t.doing) o[t.doing.what] = { count: t.doing.count, every: t.doing.every || 1, tech: t.id }; }); return o; }
 
-  /* ───── attempts at free magic: limited per game day by level ───── */
-  function attemptsMax(c) { var L = c.level || 1, a = D.attemptsAt || [[1, 1]]; for (var i = 0; i < a.length; i++) if (L >= a[i][0]) return a[i][1]; return 1; }
-  function attempts(c, now) {
-    now = now || Date.now();
-    var day = Math.floor(now / D.gameDayMs), nextAt = (day + 1) * D.gameDayMs;
-    if (isOwner(c)) return { left: 999, max: 999, day: day, nextAt: nextAt, unlimited: true };
-    var k = kit(c), used = k.att && k.att.day === day ? k.att.used : 0, max = attemptsMax(c);
-    return { left: Math.max(0, max - used), max: max, day: day, nextAt: nextAt };
-  }
-  function spendAttempt(c, now) {
-    if (isOwner(c)) return;
-    var k = kit(c), a = attempts(c, now);
-    k.att = { day: a.day, used: a.max - a.left + 1 };
-  }
-
   /* ───── the technique check for a free-magic recipe (design §2) ───── */
   function fromText(text) {
     var t = String(text || '').toLowerCase();
@@ -341,7 +325,7 @@
   }
 
   root.ELY_TECH = { LIST: LIST, BY: BY, FAMILY: FAMILY, BODY: BODY, E0: E0,
-    tree: tree, known: known, knows: knows, canLearn: canLearn, skill: skill, skills: skills, attempts: attempts, attemptsMax: attemptsMax, spendAttempt: spendAttempt,
+    tree: tree, known: known, knows: knows, canLearn: canLearn, skill: skill, skills: skills, 
     required: required, techFor: techFor, fromText: fromText, learn: learn, gain: gain, worth: worth, xpNeed: xpNeed, lvOf: lvOf, physics: physics,
     doingFor: doingFor, events: events, needsList: needsList, needsMet: needsMet, stateOf: stateOf, missText: missText, teacherName: teacherName };
 })(typeof window !== 'undefined' ? window : globalThis);

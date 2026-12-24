@@ -1,5 +1,4 @@
-/* Elysium parties (v6): up to four souls walking together, support that counts, and the Rootwarden, a party boss at the foot
-   of the great tree. "The game should be enjoyed with a party which should have a healer as well as all types of people."
+/* Elysium parties (v6): up to four souls walking together, and support that counts. "The game should be enjoyed with a party which should have a healer as well as all types of people."
    No DOM. Runs in the browser, in Node and in Deno (the server). ES5. Load after elysium-tech.js, before elysium-act.js.
 
    Where it is stored (all on the characters' own rows; the server only ever WRITES the caller's row):
@@ -21,15 +20,9 @@
 
    Support: an `ally` technique (mend-other) cast at a party member is logged { t, k, ally: id }. In a hunt's log the server
    credits extra mastery for each one whose ally is a current party member near you; outside a fight the `support` action
-   takes a short batch of them, checked like a fight (spacing, mana, the technique known).
-
-   The Rootwarden (party boss): see BOSS below and docs in docs/elysium-v6-party.md. Each member's own fight log is checked
-   against their own row (bossLog); the win is decided by simulating the boss's deterministic, seeded attack schedule
-   against ALL members' stored logs together (bossClaim): who dodged or jumped the slam, who braced the charge, who freed
-   the grabbed, who was healed and who fell. Each member claims only their own reward. */
+   takes a short batch of them, checked like a fight (spacing, mana, the technique known). */
 (function (root) {
   'use strict';
-  var D = root.ELY_DATA;
   var SYS = function () { return root.ELY_SYS; }, TECH = function () { return root.ELY_TECH; }, ITEMS = function () { return root.ELY_ITEMS; };
   var clamp = function (x, a, b) { return Math.max(a, Math.min(b, x)); };
 
@@ -45,34 +38,9 @@
   var SHARE_CAP = 0.05;        // of your own level's XP, per kill
   var SUPPORT_MAX = 12;        // support entries credited per fight or batch
 
-  /* ───── the Rootwarden: an ent grown around the roots of the great tree ───── */
-  var LAIR = { x: 578, z: 52, r: 40, wake: 30, name: 'the Root Hollow' };
-  var BOSS = {
-    id: 'rootwarden', name: 'The Rootwarden', title: { id: 'rootbreaker', name: 'Rootbreaker', buff: { stat: 'vitality', v: 0.05 }, sp: 2 },
-    mon: { name: 'The Rootwarden', type: 'boss', g: '🌳', c: '#8a7a52', school: 'Kinetic', moves: [['Root Slam', 40], ['Trample', 52]] },
-    tMax: 240000,              // ms: then it tears the hollow apart (the party loses)
-    grace: 120000,             // ms after tMax: logs are taken until then
-    every: 10 * 60e3,          // a party may wake it once per this long
-    rewardEvery: 30 * 60e3,    // and each soul is rewarded at most once per this long
-    hpSecs: 110,               // its HP is this many seconds of the party's checked damage (at least three souls' worth)
-    first: 6000,               // ms before its first great move
-    gap: [7000, 10000],        // ms between great moves
-    swipe: 2500,               // ms between its ordinary blows
-    // what each move does, as a share of the victim's own health (so it is the same fight at every level)
-    slam: { wind: 2200, dmg: 0.40, dodge: [-900, 250] },          // a ring through the ground: dodge or spring over it, or brace
-    charge: { wind: 1800, dmg: 0.55, side: 0.15, stopBlock: 0.25, stopBrace: 0.10, stagger: 3000, bonus: 1.5 }, // a guard must stand in its way
-    grab: { wind: 1500, hold: 5000, dps: 0.12, free: 0.06 },      // roots close on one soul: the others must cut them (6 % of its health) or stun it
-    blow: { dmg: 0.07, dodge: [-600, 200] },                       // its ordinary blows go to whoever guards, else whoever hurts it most
-    guard: { block: 0.5, brace: 0.25, 'mana-shield': 0.6 },        // what reaches you while holding each
-    roles: { heal: 'mend-other', guard: ['block', 'brace'] }
-  };
-
-  function fail(msg) { var e = new Error(msg); e.game = true; throw e; }
   function kit(c) { return SYS().kit(c); }
   function isOwner(c) { return SYS().isOwner(c); }
   function uniq(a) { var o = [], s = {}; a.forEach(function (x) { x = x == null ? '' : String(x); if (x && !s[x]) { s[x] = 1; o.push(x); } }); return o; }
-  function rng(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-  function hash(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
   /* ───── who is in: both rows must agree ───── */
   function isLead(c) { var p = kit(c).party; return !!(p && String(p.lead) === String(c.id)); }
@@ -107,7 +75,7 @@
     var p = kit(c).party, ids = [];
     if (p) { ids.push(p.lead); ids = ids.concat(p.members || [], (p.inv || []).map(function (x) { return x.id; }), p.mates || []); }
     a = a || {}; ['to', 'from', 'lead'].forEach(function (k) { if (a[k] != null) ids.push(a[k]); });
-    if (Array.isArray(a.ids)) ids = ids.concat(a.ids.slice(0, MAX)); // the souls of a boss fight, to replay it
+    if (Array.isArray(a.ids)) ids = ids.concat(a.ids.slice(0, MAX));
     return uniq(ids).filter(function (id) { return id !== String(c.id); }).slice(0, 10);
   }
 
@@ -115,7 +83,7 @@
   function rolesOf(c) {
     var T = TECH(), r = [];
     if (T.LIST.some(function (t) { return t.ally && T.knows(c, t.id); })) r.push('healer');
-    if (BOSS.roles.guard.some(function (id) { return T.knows(c, id); })) r.push('guard');
+    if (['block', 'brace', 'mana-shield'].some(function (id) { return T.knows(c, id); })) r.push('guard');
     if (T.LIST.some(function (t) { return (t.kind === 'strike' || t.kind === 'spell') && t.id !== 'punch' && T.knows(c, t.id); })) r.push('striker');
     if (!r.length) r.push('novice');
     return r;
@@ -184,44 +152,7 @@
     return { n: n, by: by };
   }
 
-  /* ───── the Rootwarden ───── */
-  function bossSrc(L, hp) {
-    var m = SYS().monster(BOSS.mon, clamp(L | 0, 1, 999), 'boss', 0);
-    m.fam = 'ents'; m.boss = BOSS.id; if (hp) m.st.hp = Math.round(hp);
-    return m;
-  }
-  // a skill descriptor for one log entry, from the caster's own row (the same reading checkFight uses)
-  function descOf(c, x) {
-    var T = TECH(), tid = x.k != null ? String(x.k) : typeof x.s === 'string' && /^t:/.test(x.s) ? x.s.slice(2) : null;
-    if (tid != null) { if (!T.knows(c, tid)) return null; var sk = SYS().skills(c).filter(function (s) { return s.id === 't:' + tid; })[0]; return sk || T.skill(c, tid); }
-    if (x.s != null) return SYS().skills(c).filter(function (s) { return s.id === String(x.s); })[0] || null;
-    if (x.w != null) return ITEMS() ? ITEMS().strike(c, String(x.w)) : null;
-    return null;
-  }
-  function hitOn(c, s, foe) { if (!s || s.self || s.heal || s.kind === 'sense' || s.kind === 'move' || s.kind === 'guard') return 0; return SYS().expectedHit(c, s, foe, { terrain: D.zoneTerrain.heart || 'forest' }); }
-  function healOf(c, s) { if (!s || !s.heal) return 0; return SYS().expectedHit(c, Object.assign({}, s, { self: 1 }), c); }
-  function dpsOf(c, foe) { // the best steady damage a soul can do to it: best hit over its cast and recovery time
-    var st = SYS().stats(c), best = 0;
-    SYS().skills(c).forEach(function (s) { if (s.hold || (s.soul && s.soul > 0.05)) return; var h = hitOn(c, s, foe); if (h > 0) best = Math.max(best, h / ((SYS().RT.gcdMs(st.agi) + SYS().RT.castMs(s)) / 1000)); });
-    return best;
-  }
-  function bossHp(ms, L) {
-    var foe = bossSrc(L), d = ms.map(function (m) { return dpsOf(m, foe); }), sum = d.reduce(function (a, b) { return a + b; }, 0), mean = sum / Math.max(1, d.length);
-    return Math.round(BOSS.hpSecs * Math.max(sum, 3 * mean));
-  }
-  /* its great moves, in order: the same list on every client and on the server (seeded) */
-  function schedule(inst) {
-    var r = rng(inst.seed), out = [], t = BOSS.first, kinds = ['slam', 'charge', 'grab'], ids = inst.members.slice(), last = null;
-    while (t < BOSS.tMax) {
-      var kd = kinds[Math.floor(r() * 3)]; if (kd === last && r() < 0.6) kd = kinds[(kinds.indexOf(kd) + 1) % 3]; last = kd;
-      var ev = { t: Math.round(t), type: kd, wind: BOSS[kd].wind, tgt: kd === 'slam' ? null : ids[Math.floor(r() * ids.length)] };
-      out.push(ev);
-      t += BOSS[kd].wind + (kd === 'grab' ? BOSS.grab.hold : 0) + BOSS.gap[0] + r() * (BOSS.gap[1] - BOSS.gap[0]);
-    }
-    return out;
-  }
-  // the moment it strikes (the telegraph runs from t − wind to t)
-  function strikeAt(ev) { return ev.t; }
+  function yard(L) { var m = SYS().monster({ name: 'Straw', moves: [['Stand', 0]], school: 'Kinetic' }, clamp(L | 0, 1, 999), 'normal', 0); return m; } // nobody in particular: support is checked against it
 
   /* clean a client's log: only well-formed entries, in time order */
   function cleanLog(list, dur) {
@@ -232,106 +163,16 @@
       .sort(function (a, b) { return a.t - b.t; });
   }
 
-  /* the browser's side: drop what checkFight would refuse (too fast, no mana) so one stray roll cannot void a whole fight */
-  function trimLog(c, list) {
-    var st = SYS().stats(c), gate = SYS().RT.gate(st.agi, 0.86), mp = st.mp, last = null, out = [], owner = isOwner(c);
-    list.forEach(function (x) {
-      var s = descOf(c, x); if (!s) return;
-      var hold = s.hold ? (s.mps || 0) * clamp(+x.hold || 0, 0, 120000) / 1000 : 0, cost = s.soul ? 0 : (s.mp || 0) + hold, m2 = mp;
-      if (!gate(x.t, s)) return;
-      if (last !== null) { m2 = Math.min(st.mp, mp + (x.t - last.t) / 1000 * SYS().RT.mpRegen(st.mp)); }
-      if (!owner && m2 + 0.5 < cost * 0.95) return;
-      mp = m2 - cost; last = { t: x.t, s: s }; out.push(x);
-    });
-    return out;
-  }
-
-  /* the fight, replayed: every member's checked log against the boss's schedule. Deterministic. */
-  function simulate(inst, logs) {
-    var foe = bossSrc(inst.L, inst.hp), B = BOSS, evs = schedule(inst), P = {}, order = [];
-    inst.members.forEach(function (id) {
-      var L = logs[id], c = L && L.c, list = (L && L.list) || [];
-      if (!c) { P[id] = { id: id, absent: true, hp: 0, max: 1, fell: 0, dealt: 0, healed: 0, taken: 0 }; return; }
-      var max = SYS().stats(c).hp, holds = [], dodges = [], acts = [];
-      list.forEach(function (x) {
-        var s = descOf(c, x); if (!s) return;
-        var tid = s.tech || x.k;
-        if (x.hold != null && s.hold) { holds.push({ k: tid, from: x.t, to: x.t + x.hold }); return; }
-        if (tid === 'dodge' || tid === 'spring') { dodges.push(x.t); return; }
-        if (s.heal) { acts.push({ t: x.t, who: id, heal: healOf(c, s), to: x.ally != null ? String(x.ally) : id, tid: tid }); return; }
-        var dmg = hitOn(c, s, foe), stun = (s.fx || []).some(function (f) { return f === 'stun' || f === 'freeze' || f === 'shock'; });
-        if (dmg > 0 || stun) acts.push({ t: x.t, who: id, dmg: dmg, stun: stun });
-      });
-      P[id] = { id: id, c: c, max: max, hp: max, fell: null, holds: holds, dodges: dodges, dealt: 0, healed: 0, taken: 0, guarded: 0, freed: 0 };
-      order.push(id); P[id].acts = acts;
-    });
-    var all = [];
-    order.forEach(function (id) { P[id].acts.forEach(function (a) { all.push({ t: a.t, a: a }); }); });
-    evs.forEach(function (e) { all.push({ t: e.t, ev: e, pri: 0 }); });
-    for (var tb = 5000; tb < B.tMax; tb += B.swipe) all.push({ t: tb, blow: true });
-    all.sort(function (a, b) { return a.t - b.t || (a.ev ? -1 : b.ev ? 1 : 0); });
-    var hp = inst.hp, stagger = -1, grab = null, out = { win: false, t: null, log: [] };
-    var alive = function (id, t) { var p = P[id]; return p && !p.absent && (p.fell == null || p.fell > t); };
-    var holding = function (p, t, ks) { return p.holds.filter(function (h) { return h.from <= t && h.to >= t && ks.indexOf(h.k) >= 0; })[0]; };
-    var dodged = function (p, t, w) { return p.dodges.some(function (d) { return d >= t + w[0] && d <= t + w[1]; }); };
-    var hurt = function (p, t, share) { if (!alive(p.id, t) || share <= 0) return; var d = p.max * share; p.hp -= d; p.taken += d; if (p.hp <= 0) { p.fell = t; out.log.push({ t: t, fell: p.id }); } };
-    var guardShare = function (p, t) { var g = holding(p, t, Object.keys(B.guard)); return g ? B.guard[g.k] : 1; };
-    var endGrab = function (t, freed) { if (!grab) return; var p = P[grab.id]; hurt(p, t, B.grab.dps * Math.max(0, t - grab.t) / 1000); if (freed) { p.freed++; out.log.push({ t: t, freed: grab.id }); } grab = null; };
-    for (var i = 0; i < all.length && hp > 0; i++) {
-      var x = all[i], t = x.t;
-      if (t > B.tMax) break;
-      if (grab && t >= grab.until) endGrab(grab.until, false);
-      if (x.a) {
-        var a = x.a, p = P[a.who];
-        if (!alive(a.who, t) || (grab && grab.id === a.who && t >= grab.t)) continue; // the held cannot act
-        if (a.heal) { var q = P[a.to]; if (q && alive(a.to, t)) { var hv = Math.min(a.heal, q.max - q.hp); q.hp += hv; p.healed += hv; } continue; }
-        var dm = a.dmg * (t <= stagger ? B.charge.bonus : 1); hp -= dm; p.dealt += dm;
-        if (grab && a.who !== grab.id) { grab.cut += dm; if (grab.cut >= inst.hp * B.grab.free || a.stun) endGrab(t, true); }
-        if (hp <= 0) { out.win = true; out.t = t; }
-        continue;
-      }
-      var liv = order.filter(function (id) { return alive(id, t); }); if (!liv.length) break;
-      if (x.blow) { // its ordinary blow: the guard takes it, else whoever has hurt it most
-        if (grab) continue;
-        var gd = liv.filter(function (id) { return holding(P[id], t, BOSS.roles.guard); })[0];
-        var tg = gd || liv.slice().sort(function (u, v) { return P[v].dealt - P[u].dealt; })[0], pt = P[tg];
-        if (!dodged(pt, t, B.blow.dodge)) hurt(pt, t, B.blow.dmg * guardShare(pt, t));
-        continue;
-      }
-      var ev = x.ev;
-      if (ev.type === 'slam') liv.forEach(function (id) { var p2 = P[id]; if (grab && grab.id === id) return; if (!dodged(p2, t, B.slam.dodge)) hurt(p2, t, B.slam.dmg * guardShare(p2, t)); });
-      else if (ev.type === 'charge') {
-        var guard = liv.filter(function (id) { return holding(P[id], t, BOSS.roles.guard); }).sort(function (u, v) { return (holding(P[v], t, ['brace']) ? 1 : 0) - (holding(P[u], t, ['brace']) ? 1 : 0); })[0];
-        if (guard) { var gp = P[guard]; hurt(gp, t, holding(gp, t, ['brace']) ? B.charge.stopBrace : B.charge.stopBlock); gp.guarded++; stagger = t + B.charge.stagger; out.log.push({ t: t, stopped: guard }); }
-        else liv.forEach(function (id) { var p3 = P[id]; if (!dodged(p3, t, B.slam.dodge)) hurt(p3, t, String(id) === String(ev.tgt) ? B.charge.dmg : B.charge.side); });
-      } else if (ev.type === 'grab') {
-        var tgt = alive(ev.tgt, t) ? ev.tgt : liv[0], pg = P[tgt];
-        if (dodged(pg, t, B.slam.dodge)) out.log.push({ t: t, slipped: tgt });
-        else grab = { id: tgt, t: t, until: t + B.grab.hold, cut: 0 };
-      }
-    }
-    if (grab) endGrab(Math.min(grab.until, out.t || grab.until), false);
-    if (out.win && !order.some(function (id) { return alive(id, out.t); })) out.win = false;
-    out.hpLeft = Math.max(0, Math.round(hp)); out.hp = inst.hp;
-    out.members = {};
-    inst.members.forEach(function (id) { var p = P[id]; out.members[id] = { dealt: Math.round(p.dealt || 0), healed: Math.round(p.healed || 0), taken: Math.round(p.taken || 0), fell: p.fell, guarded: p.guarded || 0, freed: p.freed || 0, absent: !!p.absent }; });
-    return out;
-  }
-
-  /* the live instance on the leader's row (or null) */
-  function liveBoss(L, now) { var b = L && kit(L).boss; return b && now - b.at < BOSS.tMax + BOSS.grace ? b : null; }
-
   /* ───── actions ───── */
   function status(c, rows, now) {
     var ms = members(c, rows), k = kit(c);
     if (!ms) return { party: null, max: MAX, roles: rolesOf(c) };
-    var L = ms[0], lp = kit(L).party, b = liveBoss(L, now);
+    var L = ms[0], lp = kit(L).party;
     var o = { party: { id: lp.id, lead: L.id, members: ms.map(function (m) { return pub(m, L); }),
       inv: isLead(c) ? (lp.inv || []).filter(function (x) { return now - x.at < INV_MS && !ms.some(function (m) { return String(m.id) === String(x.id); }); }).map(function (x) { return { id: x.id, alias: x.alias, at: x.at }; }) : [] },
-      max: MAX, now: now, lair: LAIR };
+      max: MAX, now: now };
     var have = {}; ms.forEach(function (m) { rolesOf(m).forEach(function (r) { have[r] = 1; }); });
     o.missing = ['healer', 'guard', 'striker'].filter(function (r) { return !have[r]; });
-    if (b) o.boss = { id: b.id, at: b.at, seed: b.seed, L: b.L, hp: b.hp, members: b.members, lead: L.id, logged: ms.filter(function (m) { var bl = kit(m).bossLog; return bl && bl.id === b.id; }).map(function (m) { return m.id; }) };
     return o;
   }
   function tidy(c, rows, now) { // the caller's own row agrees with the leader's again
@@ -351,8 +192,8 @@
 
   var EXT = root.ELY_ACT_EXT = root.ELY_ACT_EXT || {}, COOL = root.ELY_ACT_COOL = root.ELY_ACT_COOL || {}, ROWS = root.ELY_ACT_ROWS = root.ELY_ACT_ROWS || {};
   var HOOKS = root.ELY_ACT_HOOKS = root.ELY_ACT_HOOKS || [];
-  ['party', 'partyInvite', 'partyAccept', 'partyLeave', 'partyKick', 'support', 'bossStart', 'bossLog', 'bossClaim', 'resolve'].forEach(function (a) { ROWS[a] = rowsFor; });
-  COOL.party = 1.5; COOL.partyInvite = 1.5; COOL.partyAccept = 1; COOL.partyKick = 1; COOL.support = 6; COOL.bossStart = 4; COOL.bossLog = 1; COOL.bossClaim = 1;
+  ['party', 'partyInvite', 'partyAccept', 'partyLeave', 'partyKick', 'support', 'resolve'].forEach(function (a) { ROWS[a] = rowsFor; });
+  COOL.party = 1.5; COOL.partyInvite = 1.5; COOL.partyAccept = 1; COOL.partyKick = 1; COOL.support = 6;
 
   EXT.party = function (c, k, a, ctx, tl) { // status; with x, z: a position fix; and the shares of mates' kills you were there for
     var now = tl.now, rows = ctx.rows || {}, gone = tidy(c, rows, now), res = {};
@@ -387,7 +228,6 @@
     if (k.party && isLead(c) && (members(c, rows) || []).length > 1) tl.fail('Leave your own party first.');
     var ml = kit(L).party;
     k.party = { id: ml.id, lead: String(L.id), at: now, mates: ms.map(function (m) { return String(m.id); }).filter(function (id) { return id !== String(c.id); }) };
-    k.bossLog = null;
     var r2 = Object.assign({}, rows); r2[c.id] = c;
     return Object.assign({ joined: { lead: L.alias } }, status(c, r2, now));
   };
@@ -410,72 +250,11 @@
     var since = k.suppAt ? now - k.suppAt : 60000, dur = clamp(+a.dur || 0, 0, Math.min(60000, since));
     var casts = cleanLog(a.casts, dur).filter(function (x) { return x.ally != null; }).slice(0, 40);
     if (!casts.length) tl.fail('No support to tell of.');
-    root.ELY_ACT.checkFight(c, { foe: bossSrc(c.level), zone: 'city' }, casts, dur, false); // spacing, mana, the technique known (throws if not)
+    root.ELY_ACT.checkFight(c, { foe: yard(c.level), zone: 'city' }, casts, dur, false); // spacing, mana, the technique known (throws if not)
     k.suppAt = now;
     var here = recent(c, now, 60000);
     var sc = supportCredit(c, k, casts, ms, now, function (M) { var f = recent(M, now, 60000); return here && f && Math.hypot(f.x - here.x, f.z - here.z) <= NEAR; });
     return { support: sc.n, by: sc.by };
-  };
-  EXT.bossStart = function (c, k, a, ctx, tl) {
-    var now = tl.now, rows = ctx.rows || {}; tidy(c, rows, now);
-    if (!isLead(c)) tl.fail(k.party ? 'Only the leader can wake it.' : 'The Rootwarden will not wake for one soul alone. Gather a party.');
-    if (k.boss && now - k.boss.at < BOSS.every) tl.fail('It has only just settled. It wakes again in ' + Math.ceil((k.boss.at + BOSS.every - now) / 60000) + ' min.');
-    if (a.x != null) fix(c, a.x, a.z, now);
-    var ms = members(c, rows) || [c];
-    var at = function (M) { var f = recent(M, now, 30000); return f && Math.hypot(f.x - LAIR.x, f.z - LAIR.z) <= LAIR.r + 20; };
-    if (!at(c)) tl.fail('Stand in ' + LAIR.name + ', at the foot of the great tree, to wake it.');
-    var here = ms.filter(at);
-    if (here.length < 2) tl.fail('It will not wake for one soul alone: at least two of your party must stand in the hollow.');
-    var L = Math.round(here.reduce(function (s, m) { return s + Math.min(m.level, 999); }, 0) / here.length) + 2;
-    var b = k.boss = { id: BOSS.id + ':' + now.toString(36), at: now, seed: hash(c.id + ':' + now) ^ (tl.rnd() * 4294967296 >>> 0), L: L, members: here.map(function (m) { return String(m.id); }) };
-    b.hp = bossHp(here, L);
-    k.bossLog = null;
-    return { boss: { id: b.id, at: b.at, seed: b.seed, L: b.L, hp: b.hp, members: b.members, lead: c.id }, now: now };
-  };
-  function bossFrom(c, rows, a, now, tl) {
-    var lead = String(a.lead || (kit(c).party || {}).lead || ''), L = lead === String(c.id) ? c : rows[lead];
-    var b = liveBoss(L, now); if (!b || (a.id && b.id !== a.id)) tl.fail('That fight is over.');
-    if (b.members.indexOf(String(c.id)) < 0) tl.fail('You were not in the hollow when it woke.');
-    return { L: L, b: b };
-  }
-  EXT.bossLog = function (c, k, a, ctx, tl) { // your own part of the fight: checked against your own row, kept on it
-    var now = tl.now, rows = ctx.rows || {}, f = bossFrom(c, rows, a, now, tl), b = f.b;
-    if ((k.bossLog || {}).id === b.id) tl.fail('Your part of that fight is already told.');
-    if (now > b.at + BOSS.tMax + BOSS.grace) tl.fail('Too late to tell it.');
-    var dur = clamp(+a.dur || 0, 0, Math.min(BOSS.tMax, now - b.at + 3000)), list = cleanLog(a.casts, dur);
-    var chk = root.ELY_ACT.checkFight(c, { foe: bossSrc(b.L, b.hp), zone: 'heart' }, list, dur, false);
-    k.bossLog = { id: b.id, at: now, dur: dur, list: list };
-    if (!tl.owner) { Object.keys(chk.used).forEach(function (id) { SYS().skillXp(c, id, chk.used[id] * SYS().skNeed(SYS().skLv(c, id)) / 10); }); }
-    var ms = members(c, rows) || [c];
-    var sc = supportCredit(c, k, list, ms, now, function (M) { return b.members.indexOf(String(M.id)) >= 0; });
-    return { logged: b.id, entries: list.length, dealt: Math.round(Math.min(chk.dmg, b.hp)), support: sc.n };
-  };
-  EXT.bossClaim = function (c, k, a, ctx, tl) { // the win is decided from everyone's logs together; you take only your own reward
-    var now = tl.now, rows = ctx.rows || {}, f = bossFrom(c, rows, a, now, tl), b = f.b;
-    var got = k.bossGot = k.bossGot || []; if (got.indexOf(b.id) >= 0) tl.fail('You have had your share of that fight.');
-    var logs = {}, missing = [];
-    b.members.forEach(function (id) { var M = String(id) === String(c.id) ? c : String(id) === String(f.L.id) ? f.L : rows[id], bl = M && kit(M).bossLog;
-      if (bl && bl.id === b.id) logs[id] = { c: M, list: bl.list }; else missing.push(id); });
-    if (missing.length && now < b.at + BOSS.tMax + BOSS.grace) return { waiting: missing, logged: Object.keys(logs) };
-    if (!logs[c.id]) tl.fail('Tell your part of the fight first.');
-    var sim = simulate(b, logs), me = sim.members[c.id];
-    got.push(b.id); while (got.length > 20) got.shift();
-    var out = { win: sim.win, t: sim.t, hpLeft: sim.hpLeft, hp: sim.hp, members: sim.members, you: me };
-    if (!sim.win) return out;
-    if (me.fell != null && me.dealt + me.healed === 0 && !me.guarded) return Object.assign(out, { note: 'You fell before you could help.' });
-    if (tl.owner) return out;
-    if (k.bossWon && now - k.bossWon < BOSS.rewardEvery) return Object.assign(out, { note: 'The hollow gives nothing more today: you were rewarded for it ' + Math.round((now - k.bossWon) / 60000) + ' min ago.' });
-    k.bossWon = now; k.wardens = (k.wardens || 0) + 1;
-    var xp = SYS().addXp(c, Math.max(SYS().huntXp(c, b.L, 'boss'), SYS().needAt(c.level) * 0.5) * (1 + SYS().titleBuff(c, 'allXp')));
-    var man = Math.round(40 + b.L * 6); c.manicules = (c.manicules || 0) + man;
-    var mat = D.materials.ents || 'heartwood'; k.mats[mat] = (k.mats[mat] || 0) + 6;
-    k.g = k.g || {}; k.g.boss = (k.g.boss || 0) + 1; // counts toward the bottleneck like any boss at your level
-    // the roles you played are mastery too
-    var T = TECH();
-    if (me.guarded) BOSS.roles.guard.forEach(function (id) { if (T.knows(c, id)) T.gain(c, id, T.worth(c, id, 0.5 * me.guarded)); });
-    var title = !(k.titles || []).some(function (x) { return x.id === BOSS.title.id; });
-    if (title) { k.titles = (k.titles || []).concat([BOSS.title]); if ((k.everTitles || []).indexOf(BOSS.title.id) < 0) (k.everTitles = k.everTitles || []).push(BOSS.title.id); }
-    return Object.assign(out, { reward: { xp: xp.gained, capped: xp.capped, manicules: man, mat: mat, n: 6, title: title ? BOSS.title.name : null } });
   };
 
   /* hunts: where the beast stood (for sharing), and support entries in the log */
@@ -495,14 +274,5 @@
       }
     }
   });
-  /* the Rootbreaker title survives the title refresh (titles are recomputed from the roster) */
-  if (SYS() && !SYS().__partyTitles) {
-    var orig = SYS().titles;
-    SYS().titles = function (c, roster) { var t = orig(c, roster); if ((kit(c).wardens || 0) > 0 && !isOwner(c)) t.push(BOSS.title); return t; };
-    SYS().__partyTitles = true;
-  }
-
-  root.ELY_PARTY = { MAX: MAX, LAIR: LAIR, BOSS: BOSS, INV_MS: INV_MS, NEAR: NEAR, members: members, valid: valid, inParty: inParty, rowsFor: rowsFor, rolesOf: rolesOf,
-    status: status, schedule: schedule, simulate: simulate, bossSrc: bossSrc, bossHp: bossHp, descOf: descOf, hitOn: hitOn, healOf: healOf, cleanLog: cleanLog,
-    wasNear: wasNear, fix: fix, trimLog: trimLog, strikeAt: strikeAt, rng: rng };
+root.ELY_PARTY = { MAX: MAX, INV_MS: INV_MS, NEAR: NEAR, members: members, valid: valid, inParty: inParty, rowsFor: rowsFor, rolesOf: rolesOf, status: status, cleanLog: cleanLog, wasNear: wasNear, fix: fix };
 })(typeof window !== 'undefined' ? window : globalThis);

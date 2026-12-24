@@ -6,12 +6,12 @@
      Each habit is a condition and an action. The first enabled habit whose condition holds, and whose action is possible, fires. */
   D.conditions = [
     { id: 'always', label: 'always' },
-    { id: 'first', label: 'first turn' },
+    { id: 'first', label: 'the fight has just begun' },
     { id: 'selfHp<', label: 'my health below', v: [30, 50, 70] },
     { id: 'selfHp>', label: 'my health above', v: [50, 80] },
     { id: 'foeHp<', label: 'enemy health below', v: [25, 50] },
     { id: 'selfMp<', label: 'my mana below', v: [20, 40] },
-    { id: 'foeCharging', label: 'enemy is gathering a spell' },
+    { id: 'foeCharging', label: 'enemy is about to strike hard' },
     { id: 'foeHas', label: 'enemy has', v: ['burn', 'poison', 'shock', 'corrode', 'stun', 'freeze', 'weaken'] },
     { id: 'foeLacks', label: 'enemy lacks', v: ['burn', 'poison', 'shock', 'corrode', 'blind', 'weaken', 'slow'] },
     { id: 'selfHas', label: 'I have', v: ['burn', 'poison', 'slow', 'weaken', 'blind'] },
@@ -26,9 +26,7 @@
     { id: 'cheapest', label: 'use my cheapest spell' },
     { id: 'interrupt', label: 'interrupt (stun, shock or freeze)' },
     { id: 'heal', label: 'heal myself' },
-    { id: 'guard', label: 'guard and recover mana' },
-    { id: 'focus', label: 'focus (next spell ×1.6)' },
-    { id: 'terrain', label: 'use the terrain' },
+    { id: 'guard', label: 'hold back while mana returns' },
     { id: 'tame', label: 'try to tame (weak non-boss)' }
   ];
   D.defaultStyle = [

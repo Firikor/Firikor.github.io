@@ -293,7 +293,7 @@
     if (r.shape === 'touch' && r.distance > 1.5) why.push('A touch spell needs you within arm’s reach (1.5 m).');
     // the universal laws
     if (r.speed != null && r.speed >= C) why.push('Nothing with mass reaches the speed of light (299,792,458 m/s).');
-    if (r.mech === 'cool' && !isOwner(c) && !(c && c.kit && c.kit.deviant)) why.push('Only a deviant soul can pull heat out of matter. Yours can only put its own energy into the world.');
+    if (r.mech === 'cool' && !isOwner(c) && !(c && c.kit && c.kit.deviant)) why.push('Only a deviant soul can take the heat out of a thing. Yours puts energy in. You can still throw ice (“three spears of ice”) or stop them moving (“I hold them in place”).');
     if (m.lay && LAY.EL[m.lay].dev && !isOwner(c) && !(c && c.kit && c.kit.deviant)) why.push(m.lay === 'dark' ? 'Only a deviant soul can take light in. Yours can only give it out: “a flash of light all around me”.' : 'Only a deviant soul can keep heat out of something. Yours can only put its own energy into the world.');
     if (r.mech === 'cool' && r.dT >= ROOM) why.push('Nothing gets colder than absolute zero: from 20 °C you can take away at most 293 K.');
     if (r.mech === 'haste' && r.speed > 60) why.push('A body pushed past 60 m/s tears itself apart. Your soul will not do that to you.');

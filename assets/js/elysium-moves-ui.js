@@ -275,22 +275,6 @@
     })();
   }
 
-  /* ───── the HUD button and the J key ───── */
-  function hudTick() {
-    var hud = document.getElementById('hud'); if (!hud || hud.hidden || !MV()) return;
-    var menu = hud.querySelector('.h-menu'), m = me(); if (!menu || !m) return;
-    var on = MV().unlocked(m).ok, b = menu.querySelector('.h-btn.moves');
-    if (!b) { b = h('button', { class: 'h-btn moves', title: 'Move maker (J)', onclick: function () { open(); } }, h('span', null, '⚔'), h('small', null, 'Moves')); var st = menu.children[1]; if (st && st.nextSibling) menu.insertBefore(b, st.nextSibling); else menu.append(b); }
-    b.style.opacity = on ? '' : '0.45'; b.title = on ? 'Move maker (J)' : 'Move maker: needs Punch ' + MV().UNLOCK.punch + ' and Block or Dodge ' + MV().UNLOCK.guard;
-  }
-  setInterval(hudTick, 500);
-  addEventListener('keydown', function (e) {
-    var t = e.target; if (e.code !== 'KeyJ' || e.repeat || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'))) return;
-    var hud = document.getElementById('hud'); if (!hud || hud.hidden) return;
-    var p = document.getElementById('panel'), openP = p && !p.hidden;
-    if (openP && p.dataset.v !== 'moves') return;
-    toggle(); e.preventDefault();
-  });
-
+  /* it is opened from Status, under Skills */
   window.ELY_MOVES_UI = { open: open, toggle: toggle, get draft() { return draft; }, set draft(d) { draft = d; }, get analysis() { return lastA; } };
 })();

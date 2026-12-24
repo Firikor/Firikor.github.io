@@ -16,9 +16,7 @@ body.elysium { color: var(--bone); font-family: var(--text); font-size: 15px; li
 ::selection { background: var(--gold); color: var(--void); }
 a { color: var(--gold2); }
 button, select { font: inherit; cursor: pointer; color: inherit; }
-
 .ely { position: relative; z-index: 2; max-width: 1120px; margin: 0 auto; padding: 18px 20px 110px; }
-
 /* the gate: a title over the world turning slowly below */
 .ely-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .ely-back { font-family: var(--disp); font-weight: 600; font-size: 15px; letter-spacing: .2em; text-transform: uppercase; text-decoration: none; color: var(--mute); padding: 6px 2px; border-bottom: var(--line); }
@@ -33,7 +31,6 @@ button, select { font: inherit; cursor: pointer; color: inherit; }
 .realm.online::before { content: '● '; color: var(--jade); } .realm.offline::before { content: '● '; color: var(--blood); }
 html.in-world:not(.at-gate) .ely-head, html.in-world:not(.at-gate) .realm { display: none; }
 html.in-world:not(.at-gate) .ely { padding: 0; }
-
 /* cards: dark glass, a gold hairline, small gilt corners */
 .card, .panel { position: relative; background: linear-gradient(180deg, rgba(30, 24, 50, .86), rgba(12, 10, 22, .9)); border: var(--line); border-radius: 2px; box-shadow: var(--shadow); padding: clamp(16px, 2.4vw, 26px); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .card::before, .panel::before, .card::after, .panel::after { content: ''; position: absolute; width: 14px; height: 14px; border: 1px solid var(--gold); pointer-events: none; }
@@ -49,7 +46,6 @@ h3 { font-family: var(--disp); font-weight: 600; font-size: 15px; text-transform
 .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0; }
 .empty { color: var(--mute); font-style: italic; padding: 8px; }
 .msg { min-height: 1.4em; margin-top: 10px; font-weight: 600; color: var(--blood); }
-
 /* controls */
 label, .lbl { display: flex; flex-direction: column; gap: 6px; font-family: var(--disp); font-weight: 600; font-size: 13px; letter-spacing: .22em; text-transform: uppercase; color: var(--mute); margin-bottom: 14px; }
 .lbl { margin: 18px 0 8px; }
@@ -103,12 +99,6 @@ textarea { border: var(--line); padding: 10px; resize: vertical; }
 .aff:hover:not(:disabled) { border-color: var(--gold2); background: rgba(233, 182, 92, .08); }
 .aff.on { border-color: var(--gold2); background: rgba(233, 182, 92, .14); box-shadow: inset 0 0 0 1px var(--gold2); }
 .aff:disabled { opacity: .35; }
-.pw-tools { display: flex; gap: 6px; }
-.meter { height: 4px; background: rgba(255, 255, 255, .08); margin-top: -6px; }
-.meter i { display: block; height: 100%; width: 0; background: var(--blood); transition: width .25s; }
-.meter.ok i { background: var(--jade); }
-.mlabel { display: block; font-size: 12px; color: var(--mute); margin: 6px 0 18px; }
-
 /* the look editor */
 .looked { display: grid; grid-template-columns: 190px 1fr; gap: 18px; align-items: start; }
 .look-side { display: flex; flex-direction: column; gap: 12px; align-items: center; position: sticky; top: 10px; }
@@ -124,7 +114,6 @@ textarea { border: var(--line); padding: 10px; resize: vertical; }
 .ch.on { border-color: var(--gold2); color: var(--gold2); background: rgba(233, 182, 92, .1); }
 .ch.locked { opacity: .45; }
 @media (max-width: 640px) { .looked { grid-template-columns: 1fr; } .look-side { position: static; } .lr { grid-template-columns: 1fr; } .lr > .mini, .lr > .swatches + .swatches { grid-column: 1; } }
-
 /* the status: overview */
 .hero { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
 .hero .pt { filter: drop-shadow(0 12px 30px rgba(0, 0, 0, .6)); }
@@ -162,21 +151,14 @@ textarea { border: var(--line); padding: 10px; resize: vertical; }
 .sk.sov { border-color: var(--gold2); color: var(--gold2); }
 .skl { list-style: none; display: grid; gap: 6px; }
 .skl li { display: grid; grid-template-columns: 1.2fr 1fr auto auto; gap: 12px; align-items: center; padding: 8px 12px; border: var(--line); border-left: 3px solid var(--c); background: rgba(255, 255, 255, .02); }
-.skl li.atlv { border-color: var(--gold2); border-left-color: var(--c); }
 .skl .skn b { font-family: var(--disp); font-weight: 600; font-size: 19px; display: block; line-height: 1.05; }
 .skl .skn small { color: var(--mute); font-size: 12.5px; }
 .skl .skx { display: flex; gap: 4px; flex-wrap: wrap; }
-.skl-lv { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; font-family: var(--disp); font-weight: 600; }
-.skl-lv .bar i { background: var(--jade); }
 @media (max-width: 640px) { .skl li { grid-template-columns: 1fr; } }
 .steps .blist li { grid-template-columns: 24px 1fr auto auto; }
-
 /* magic trees */
-
 /* the forge */
 .forge textarea { min-height: 90px; }
-.formcard { margin-top: 12px; padding: 14px; border: var(--line); border-left: 3px solid var(--c); background: rgba(255, 255, 255, .02); }
-.formcard .kv { margin-bottom: 12px; }
 .refuse { margin-top: 12px; padding: 10px 14px; border: 1px solid rgba(255, 90, 90, .5); background: rgba(255, 90, 90, .08); color: #ffd0c8; font-weight: 500; }
 .refuse p + p { margin-top: 6px; }
 .recipe { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 14px; margin-top: 14px; padding: 14px; border: var(--line); background: rgba(255, 255, 255, .02); }
@@ -187,10 +169,7 @@ textarea { border: var(--line); padding: 10px; resize: vertical; }
 .recipe .ri input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
 .recipe .ri small { color: var(--gold2); font-family: var(--text); text-transform: none; letter-spacing: 0; min-width: 30px; }
 .recipe .law { grid-column: 1 / -1; font-family: ui-monospace, Menlo, monospace; color: var(--gold2); text-transform: none; letter-spacing: 0; }
-.verdict .facts { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; }
-.verdict .facts li { padding-left: 12px; border-left: 2px solid var(--gold); color: #e2d6bf; }
 .proved { color: var(--jade); }
-
 /* fighting style */
 .habits { list-style: none; display: grid; gap: 6px; margin: 6px 0; }
 .habit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: var(--line); }
@@ -203,12 +182,6 @@ textarea { border: var(--line); padding: 10px; resize: vertical; }
 .tog i { position: absolute; inset: 0; border: var(--line); border-radius: 10px; background: rgba(255, 255, 255, .05); }
 .tog i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--mute); transition: left .15s, background .15s; }
 .tog input:checked + i { border-color: var(--jade); } .tog input:checked + i::after { left: 21px; background: var(--jade); }
-.labres { display: flex; align-items: center; gap: 14px; margin: 8px 0; flex-wrap: wrap; }
-.labres .big { font-family: var(--disp); font-weight: 500; font-size: 56px; line-height: 1; color: var(--gold2); }
-.firing { list-style: none; display: grid; gap: 4px; }
-.firing li { display: grid; grid-template-columns: 40px 1fr 80px; gap: 8px; align-items: center; }
-.locked-card { border-style: dashed; }
-
 /* roster, guild letters */
 .fbar { display: flex; align-items: center; gap: 10px; padding: 6px 8px; margin-bottom: 8px; border: var(--line); font-family: ui-monospace, monospace; font-size: 13px; }
 .gridwrap { overflow: auto; max-height: 60vh; border: var(--line); }
@@ -243,20 +216,16 @@ textarea { border: var(--line); padding: 10px; resize: vertical; }
 .codex .entry h3 { margin-top: 0; }
 .codex .entry p { font-family: var(--disp); font-size: 20px; line-height: 1.45; color: #eadfc8; }
 .codex .entry.sealed p { font-family: var(--text); font-size: 13px; }
-.stormcard { border-color: #b39cff; background: linear-gradient(180deg, rgba(60, 40, 120, .85), rgba(20, 12, 44, .9)); }
 .talk { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 6px 0 10px; }
 .azline { grid-column: 1 / -1; font-family: var(--disp); font-style: italic; font-size: 19px; min-height: 1.2em; color: #f1e2c4; }
-
 /* timing rings (lifting) */
 .drill { position: relative; height: 220px; border: var(--line); background: radial-gradient(circle at 50% 50%, rgba(233, 182, 92, .08), transparent 60%); overflow: hidden; cursor: pointer; user-select: none; touch-action: manipulation; }
 .drill.small { height: 170px; margin: 8px 0; }
 .drill .target, .drill .ring { position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; border-radius: 50%; transform: translate(-50%, -50%); }
 .drill .target { border: 2px solid var(--gold2); box-shadow: 0 0 30px rgba(255, 200, 110, .35), inset 0 0 20px rgba(255, 200, 110, .2); }
 .drill .ring { border: 2px solid rgba(255, 255, 255, .7); }
-
 @keyframes flashm { 50% { box-shadow: 0 0 0 2px var(--gold2); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-
 /* landing after falling */
 .landing { position: fixed; inset: 0; z-index: 1001; display: grid; place-items: center; background: var(--void); pointer-events: none; }
 .landing[hidden] { display: none; }
@@ -282,7 +251,6 @@ html.landed .ely { animation: descend 2.2s cubic-bezier(.2, .8, .2, 1) both; }
 .landing.godly .skiphint { position: absolute; bottom: 22px; font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; letter-spacing: .12em; font-size: 15px; color: rgba(244, 234, 214, .35); }
 .landing.godly.out { animation: godly-out 1.25s ease forwards; }
 @keyframes godly-out { to { opacity: 0; filter: blur(6px); } }
-
 /* v28: arriving, the mirror, and planning the body */
 .gate { max-width: 620px; } .face-row { display: grid; grid-template-columns: 96px 1fr; gap: 16px; align-items: center; margin: 14px 0 18px; } .face-prev { line-height: 0; } .face-row .row { margin-top: 10px; flex-wrap: wrap; }
 .pw-row { margin: 10px 0 6px; flex-wrap: wrap; } .pw-row .gen { border-color: var(--gold2); color: var(--gold2); } .pw-note { margin: 0 0 14px; }

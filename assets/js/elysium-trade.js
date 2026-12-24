@@ -8,7 +8,6 @@
      sell   {item, qty}                       sell at his list bid (item: a material key, or 'item:<id>' for a forged piece)
      haggle {item, qty, side, offer, text}    one round of haggling (offer: total coins for the lot; text: what you say)
      deal   {}                                accept his current price
-     walkAway {}                              end the haggle
 
    The haggle lives in kit.haggle = {item, qty, side, start, ask, rounds, mood, at, kind, rude, cried}. There is no floor:
    patience (and kind or pitiful words) can bring his price to 0 and he still deals. His secret cost (selling to him: what he
@@ -24,7 +23,6 @@
   var EXT = root.ELY_ACT_EXT = root.ELY_ACT_EXT || {};
   var COOL = root.ELY_ACT_COOL = root.ELY_ACT_COOL || {};
   var ITEMS = function () { return root.ELY_ITEMS; };
-  var clamp = function (x, a, b) { return Math.max(a, Math.min(b, x)); };
   function hash(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function unit01(str) { var a = hash(str), b = hash(a.toString(36) + '|' + str); return ((a >>> 8) * 4096 + (b >>> 20)) / 68719476736; } // [0, 1)
 
@@ -265,11 +263,7 @@
     else if (topic === 'price') topic = h ? 'askprice' : 'noprice'; else if (topic === 'storm' || topic === 'lastlight') fc = 'sad'; else if (topic === 'wife' || topic === 'how' || topic === 'thanks' || topic === 'hello') fc = 'pleased';
     var r = out(c, k, 'talk', mood0, h || null, { side: h ? h.side : 'buy', words: w.text }, tools.now); r.face = fc || mood0; r.talk.topic = topic; r.talk.kid = kid; r.talk.nth = nth; r.talk.words = w.text; r.talk.seed = tools.now + topic; r.say = T.say(r.talk); return r;
   };
-  EXT.walkAway = function (c, k, a, ctx, tools) {
-    var h = k.haggle; k.haggle = null;
-    return out(c, k, 'walk', h ? /^(weeping|desperate|sad|sweating)$/.test(h.mood) ? 'weeping' : 'wary' : 'calm', null, { side: h ? h.side : 'buy', name: h ? nameOf(c, h.item) : '', lot: h ? lotName(c, h.item, h.qty) : '' }, tools.now);
-  };
-  COOL.haggle = 1; COOL.deal = 1; COOL.buy = 1; COOL.sell = 1; COOL.walkAway = 0.5; COOL.chat = 0.6;
+  COOL.haggle = 1; COOL.deal = 1; COOL.buy = 1; COOL.sell = 1; COOL.chat = 0.6;
 
   /* ───── his voice, scripted: the game works with no network at all ─────
      {lot} {item} {price} {ask} {offer} {kid} {kid2} {wife} {n} {alias} {secs} */
