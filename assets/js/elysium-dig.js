@@ -60,8 +60,8 @@
   };
 
   /* ───── what the ground holds ─────
-     kind: find (kept as itself, with a mass), mat (goes to your materials, kg), coin (manicules), tool.
-     value: manicules a trader would give. */
+     kind: find (kept as itself, with a mass), mat (goes to your materials, kg), coin (coins), tool.
+     value: coins a trader would give. */
   var FINDS = {
     flint:        { name: 'Flint nodule', kg: 0.4, value: 2, col: '#34333a', shape: 'stone', note: 'A knuckle of flint in a white rind. Knapped, it takes an edge finer than steel.' },
     'iron-ore':   { name: 'Iron ore', kg: 1.5, value: 6, col: '#7a3e22', shape: 'stone', note: 'Bog iron and haematite: rust-red and heavy for its size. The bloomery smelts it.' },
@@ -207,7 +207,7 @@
         var I = ITEMS(), nm = I && I.MAT[pick.id] ? I.MAT[pick.id].name : pick.id;
         return { kind: 'mat', id: pick.id, n: n, kg: n, name: n + ' kg of ' + nm.toLowerCase() };
       }
-      case 'coin': { var mn = 2 + Math.floor(q * 8); return { kind: 'coin', id: 'coins', n: mn, kg: 0, name: mn + ' old manicules' }; }
+      case 'coin': { var mn = 2 + Math.floor(q * 8); return { kind: 'coin', id: 'coins', n: mn, kg: 0, name: mn + ' old coins' }; }
       case 'tool': return { kind: 'tool', id: 'spade', n: 1, kg: 2.4, name: 'An old bronze spade', old: true };
       case 'relic': {
         var have = k.dig.relics || [], start = Math.floor(q * RELICS.length);
@@ -415,7 +415,7 @@
     digKit(k); var kind = String(a.kind || ''), T = TOOLS[kind];
     if (!T || !T.price) tl.fail('The Smith makes spades and picks.');
     if (toolsOf(c)[kind]) tl.fail('You already carry a ' + T.name.toLowerCase() + '.');
-    if (!tl.owner && (c.manicules || 0) < T.price) tl.fail('A ' + T.name.toLowerCase() + ' costs ' + T.price + ' manicules; you have ' + (c.manicules || 0) + '.');
+    if (!tl.owner && (c.manicules || 0) < T.price) tl.fail('A ' + T.name.toLowerCase() + ' costs ' + T.price + ' coins; you have ' + (c.manicules || 0) + '.');
     var e = encumbrance(c); if (!tl.owner && e.load + T.kg > e.max) tl.fail('You could not carry it: ' + r1(e.load) + ' kg on you already.');
     if (!tl.owner) c.manicules -= T.price;
     addThing(c, k, { kind: 'tool', id: kind, n: 1, kg: T.kg }, tl.fail);

@@ -1,4 +1,4 @@
-/* The weaving space (v20): a real glade in the forest, shut off from the rest of the world. It has everything a weave can ask of the world: water, dry
+/* The practice space (v20): a real glade in the forest, shut off from the rest of the world. It has everything a weave can ask of the world: water, dry
    growth, a loose rock, a fallen log, standing trees, broken-able ground. Nothing here costs anything, nothing counts, and it mends itself for the next try. */
 import * as THREE from 'three';
 import * as M from './models.js';

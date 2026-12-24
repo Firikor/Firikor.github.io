@@ -484,7 +484,8 @@ export function createWorld(opt) {
     const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
     const k = e.code; keys[k] = down;
     if (!down) { // letting go of a held technique
-      if (/^Digit[1-8]$/.test(k)) { const i = +k.slice(5) - 1; if (holding && holding.byKey && holding.slot === i) holdEnd(); }
+      if (k === 'KeyR') drawBow(false);
+      if (/^Digit[1-8]$/.test(k)) { drawBow(false); const i = +k.slice(5) - 1; if (holding && holding.byKey && holding.slot === i) holdEnd(); }
       else if (k === 'KeyX') guardKey(false);
       else if (k === 'KeyH') throwKey(false);
       return;
@@ -504,14 +505,15 @@ export function createWorld(opt) {
     else if (k === 'Tab') { e.preventDefault(); cycleTarget(); }
     else if (/^Digit[1-8]$/.test(k)) { // held techniques last while the key is down
       if (e.repeat) return; const i = +k.slice(5) - 1, s = skills[i];
-      if (s && s.hold) { selSlot = i; emit('slot', i); if (!holding || holding.s !== s) { holdStart(s, i); if (holding) holding.byKey = true; } }
+      if (s && s.ranged && s.weapon) { selSlot = i; emit('slot', i); drawBow(true); }
+      else if (s && s.hold) { selSlot = i; emit('slot', i); if (!holding || holding.s !== s) { holdStart(s, i); if (holding) holding.byKey = true; } }
       else cast(i);
     }
     else if (k === 'KeyX') { if (!e.repeat) guardKey(true); }
     else if (k === 'KeyH') { if (!e.repeat) throwKey(true); }
     else if (k === 'KeyY') emit('menu', 'arms');
     else if (k === 'KeyT') tame();
-    else if (k === 'KeyR') strikeKey();
+    else if (k === 'KeyR') { if (bowed()) { if (!e.repeat) drawBow(true); } else strikeKey(); }
     else if (k === 'KeyC') emit('menu', 'status');
     else if (k === 'KeyI') { if (window.ELY_INV) window.ELY_INV.toggle(); else emit('menu', 'status'); } // the pack (elysium-inventory-ui.js)
     else if (k === 'KeyG') { if (window.ELY_INV) window.ELY_INV.dig(); } // dig where you stand
@@ -526,8 +528,9 @@ export function createWorld(opt) {
   let sens = +(localStorage.getItem('ely.sens') || 1), lastLook = 0;
   canvas.addEventListener('pointerdown', (e) => {
     if (!enabled || paused) return;
-    if (document.pointerLockElement === canvas) { if (e.button === 0) strikeKey(); else if (e.button === 2) roll(); return; }
+    if (document.pointerLockElement === canvas) { if (bowed() && e.button === 0) drawBow(true); else if (e.button === 0) strikeKey(); else if (e.button === 2) roll(); return; }
     if (CTL.cam === 'mouse' && e.pointerType === 'mouse' && canvas.requestPointerLock) { canvas.requestPointerLock(); return; }
+    if (e.button === 2 && bowed()) drawBow(true); // hold the right button: the same hand draws, aims and lets go
     lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, button: e.button, touch: e.pointerType !== 'mouse' };
     try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
   });
@@ -541,8 +544,9 @@ export function createWorld(opt) {
     }
   });
   canvas.addEventListener('pointerup', (e) => {
+    if (document.pointerLockElement === canvas && e.button === 0) drawBow(false);
     if (!lookDrag || e.pointerId !== lookDrag.id) return;
-    const quick = lookDrag.moved < 8 && performance.now() - lookDrag.t < 350, b = lookDrag.button; lookDrag = null;
+    const quick = lookDrag.moved < 8 && performance.now() - lookDrag.t < 350, b = lookDrag.button; lookDrag = null; if (b === 2 && bowed()) return drawBow(false);
     if (quick) { if (b === 2) roll(); else if (!pickAt(e) && CTL.move === 'click') walkTo(e); }
   });
   canvas.addEventListener('wheel', (e) => { dist = clamp(dist + Math.sign(e.deltaY) * 0.8, 2.6, 16); }, { passive: true });
@@ -806,6 +810,28 @@ export function createWorld(opt) {
     const L = s.go < 0 ? s.go : s.go > 0 ? (gap == null ? s.go * 0.55 : clamp(gap, 0, s.go)) : gap != null ? clamp(gap, 0, 1.7) : 0; if (Math.abs(L) < 0.08) return;
     const d = tgt ? dirTo(player, tgt, _q) : _q.set(Math.sin(player.yaw), 0, Math.cos(player.yaw)), v = clamp(L / T * 1.15, -9, 11); player.vel.x = d.x * v; player.vel.z = d.z * v; player.slide = Math.max(player.slide || 0, T);
   }
+  /* the bow (v29): hold to draw, look where it should go, let go. The middle of the screen is where it goes; close to somebody is close enough, and it leads them for you */
+  const DRAW_MS = 450; let drawing = null, aimShot = null, told = false;
+  const bowed = () => { const i = ARTS ? skills.findIndex((x) => x.weapon && x.ranged) : -1; return i >= 0 ? { s: skills[i], i } : null; };
+  function drawBow(down) {
+    if (!down) { if (drawing && !drawing.off) { drawing.off = gms; } return; }
+    const b = bowed(); if (!b || drawing || player.dead || paused || castState || player.rollT > 0) return; if (holding && !holding.sense) holdEnd();
+    drawing = { t: gms, at: performance.now(), p0: pitch, k: 0 }; ART3.aim('shoot'); emit('sound', { k: 'whoosh' }); if (!told) { told = true; emit('toast', phone ? 'Hold the bow to aim, let go to shoot.' : 'Hold R, or the right mouse button, to aim. Let go to shoot.'); }
+  }
+  function undraw() { if (drawing) { back = drawing; drawing = null; ART3.cancel(); } }
+  let back = null; const _ro = new THREE.Vector3(), _rd = new THREE.Vector3(), _rc = new THREE.Vector3();
+  const chest = (e) => new THREE.Vector3(e.pos.x, e.pos.y + (e.H || 1.6) * 0.58, e.pos.z);
+  function underCross(quick) { // what is under the cross
+    if (quick && locked && !locked.dead && locked !== player && flatDist(locked, player) < 70) return { e: locked, p: chest(locked) };
+    camera.updateMatrixWorld(); _ro.copy(camera.position); camera.getWorldDirection(_rd); let best = null, bs = 1; const L = entities.concat(postNear(-1) || [], posts || []);
+    for (const e of L) { if (e === player || e.dead || e.hidden || !e.pos || e.kind === 'npc' || e.model && !e.model.visible || e.kind === 'remote' && e !== locked) continue; const d0 = flatDist(e, player); if (d0 > 90) continue; _rc.set(e.pos.x, e.pos.y + (e.H || 1.6) * 0.58, e.pos.z).sub(_ro); const d = _rc.length(), along = _rc.dot(_rd); if (along < 1) continue; const a = Math.acos(clamp(along / d, -1, 1)), lim = (e === locked ? 0.11 : 0.05) * (phone ? 2 : 1) + (e.r || 0.5) / d; if (a / lim < bs) { bs = a / lim; best = e; } }
+    if (best) return { e: best, p: chest(best) }; const p = new THREE.Vector3(); for (let s = 3; s < 90; s += 0.75) { p.copy(_rd).multiplyScalar(s).add(_ro); if (flatDist({ pos: p }, player) > 1.5 && (p.y <= groundAt(p.x, p.z) || solidAt(p.x, p.y, p.z))) return { p }; } return { p };
+  }
+  function bowTick(dt) {
+    if (!drawing) return; const b = bowed(); if (!b || player.dead || player.rollT > 0 || player.status.stun > 0 || player.status.freeze > 0) return undraw();
+    drawing.k = clamp((gms - drawing.t) / DRAW_MS, 0, 1); ART3.draw(drawing.k); player.yaw = lerpAngle(player.yaw, yawCam + Math.PI, 1 - Math.exp(-16 * dt));
+    if (drawing.off && drawing.k >= 1 && !castState && gms >= (ready.body || 0)) { const at = underCross(drawing.off - drawing.t < 260); if (at.e && at.e !== locked && at.e.kind !== 'thing' && !at.e.post) setTarget(at.e); aimShot = at; const ok = fire(b.s, false, b.i); aimShot = null; back = drawing; drawing = null; if (!ok) ART3.cancel(); }
+  }
   function logBlow(s, th) { if (!enc) return; enc.casts.push(Object.assign({ t: Math.round(performance.now() - enc.t0), w: s.item }, th ? { th: 1 } : s.art ? { v: s.art, f: s.flow } : {})); if (!th) flowUp(s); }
   function flowUp(s) { if (!s.art) return; flow = Math.min(ARTS.FLOW_MAX, flow + 1); emit('art', { name: s.label, flow, on: s.art }); }
   function drillAt(t, s) { if (!s.art) return; if (!enc) flowUp(s); if (t && (t.post || t.practice || t.studio)) { if (drills.st && drills.st !== s.style) flushDrill(); drills.st = s.style; drills.n++; drills.at = gms; } }
@@ -814,13 +840,13 @@ export function createWorld(opt) {
   function throwKey(down) {
     const IT = window.ELY_ITEMS; if (!ARTS || !IT || player.dead || paused) return; const it = IT.equipped(me, 'main');
     if (!down) { if (!aimT) return; aimT = 0; const base = it && !ART3.out(it.id) && IT.strike(me); if (!base) return ART3.cancel(); if (!fire(ARTS.thrown(me, it, base), false, -1)) ART3.cancel(); return; }
-    if (!it) { emit('toast', 'Your hands are empty. Press Y for the rack.'); return; } if (ART3.out(it.id)) { emit('toast', 'It is still out there. Walk to it to take it back.'); return; } if (!ARTS.FLY[it.form]) { emit('toast', 'A bow is for shooting. R looses an arrow.'); return; }
+    if (!it) { emit('toast', 'Your hands are empty. Press Y for the rack.'); return; } if (ART3.out(it.id)) { emit('toast', 'It is still out there. Walk to it to take it back.'); return; } if (!ARTS.FLY[it.form]) { emit('toast', 'A bow is for shooting. Hold R to aim, let go to shoot.'); return; }
     if (castState) return; if (holding && !holding.sense) holdEnd(); aimT = gms; ART3.aim(ARTS.thrown(me, it, IT.strike(me)).shape); if (!locked || locked.dead) cycleTarget();
   }
   function loose(s, t) { // it leaves the hand; what it does depends on what it meets
     const IT = window.ELY_ITEMS, it = IT.item(me, s.item), ph = IT.physics(me, it, it.wear), far = t && flatDist(t, player) > s.reach * 1.25; if (!s.throw) s.vel = ph.vTip; if (enc && t === enc.foe) { logBlow(s, s.throw); s._logged = 1; }
     if (practice && t && t.practice) { practice.shots++; practice.skill = s.id; emit('practice', practice); } emit('sound', { k: 'whoosh' }); emit('did', 'use:arms'); emit('did', s.throw ? 'throw' : 'shoot');
-    const a = ART3.launch(s, far ? null : t, t ? player.yaw : yawCam + Math.PI, clamp(0.1 - (t ? 0 : (pitch - 0.25) * 0.7), -0.5, 0.75), it); a.extra = posts || []; if (s.throw) { emit('art', { name: s.label, flow, on: 'throw' }); refreshSkills(); }
+    const a = s._bow ? ART3.launch(s, t || { pos: s._bow.p, H: 0.001 }, player.yaw, 0, it) : ART3.launch(s, far ? null : t, t ? player.yaw : yawCam + Math.PI, clamp(0.1 - (t ? 0 : (pitch - 0.25) * 0.7), -0.5, 0.75), it); a.extra = posts || []; if (s.throw) { emit('art', { name: s.label, flow, on: 'throw' }); refreshSkills(); }
   }
   function flown(e, a, dir) { // a thrown thing arrives
     const s = a.s, E = 0.5 * (s.mass || 0.04) * a.vel.lengthSq(); if (!s._logged && enc && e === enc.foe) logBlow(s, s.throw);
@@ -831,7 +857,7 @@ export function createWorld(opt) {
   const G_SHIELD = { id: 'arms-guard', armsguard: 1, name: 'Shield', guard: 0.86, hold: true, mp: 0 }, G_BLADE = { id: 'arms-guard', armsguard: 1, name: 'Guard', guard: 0.55, hold: true, mp: 0 };
   function guardKey(down) {
     if (!down) { if (holding && holding.key) holdEnd(); return; }
-    const IT = window.ELY_ITEMS, sh = IT && IT.guardOf(me) > 0, wp = IT && armsOf(); let d = techs.get('brace') || techs.get('block'); if (sh || (wp && !d)) d = sh ? G_SHIELD : G_BLADE; if (aimT) { aimT = 0; ART3.cancel(); }
+    const IT = window.ELY_ITEMS, sh = IT && IT.guardOf(me) > 0, wp = IT && armsOf(); let d = techs.get('brace') || techs.get('block'); if (sh || (wp && !d)) d = sh ? G_SHIELD : G_BLADE; if (aimT) { aimT = 0; ART3.cancel(); } undraw();
     if (!d) { emit('toast', legacy() ? 'Blocking is learnt from Brother Ilo.' : 'You have not learnt to block yet: Brother Ilo teaches it once your punch is at 2.'); return; }
     if (!holding || holding.s !== d) { holdStart(d, skills.indexOf(d)); if (holding) holding.key = true; }
   }
@@ -866,6 +892,7 @@ export function createWorld(opt) {
     if (player.dead || paused) return;
     const s = desc || skills[slot]; if (!s) return;
     if (!desc) { selSlot = slot; emit('slot', slot); }
+    if (s.weapon && s.ranged && !auto) { drawBow(true); drawBow(false); return; } // a tap: draw, and let go as soon as it is drawn
     if (s.hold) { if (holding && holding.s === s) holdEnd(); else holdStart(s, desc ? -1 : slot); return; }
     fire(s, auto, desc ? -1 : slot);
   }
@@ -882,12 +909,12 @@ export function createWorld(opt) {
     const now = gms, lane = SYS().RT.lane(s); if (castState || now < (ready[lane] || 0) || (lane === 'body' && player.rollT > 0.16)) { if (!auto) queued = { s, slot, at: now }; return false; } // each of body and soul rests by itself; a blow asked for in a roll comes out of the end of it
     if (lane === 'body' && player.rollT > 0) player.rollT = 0;
     if (player.status.stun > 0 || player.status.freeze > 0) { emit('toast', player.status.freeze > 0 ? 'Frozen.' : 'Stunned.'); return false; }
-    if (ART3 && !s.art && (s.weapon || s.tech === 'punch') && !player.model.userData.beast) s = artOf(s);
+    if (ART3 && !s.art && (s.weapon || s.tech === 'punch') && !player.model.userData.beast) s = artOf(s); if (aimShot) s = Object.assign({}, s, { castMs: 70, _bow: aimShot });
     const owner = SYS().isOwner(me), n = norm(s);
     if (n.tech === 'dodge') { roll(); return true; }
     const selfish = s.weapon ? false : n.tier === 'self' || !!s.self || n.kind === 'move' || (n.kind === 'heal' && !(s.ally && locked && locked.kind === 'remote')) || n.tier === 'field';
     let tgt = selfish ? (n.tier === 'field' ? locked : player) : null, chosen = true;
-    if (!selfish) { if (!locked || locked.dead) { cycleTarget(true); chosen = false; } tgt = locked; }
+    if (aimShot) { tgt = aimShot.e || null; chosen = false; } else if (!selfish) { if (!locked || locked.dead) { cycleTarget(true); chosen = false; } tgt = locked; }
     if (!s.weapon && !selfish && n.tier === 'touch' && (!tgt || flatDist(tgt, player) - (tgt.r || 0.5) > touchR(s) + 0.3)) { const q = postNear(touchR(s) + 0.4); if (q) tgt = q; }
     if (s.weapon && (!tgt || flatDist(tgt, player) - (tgt.r || 0.5) > s.reach)) { const q = postNear(s.reach + 0.3); if (q) tgt = q; }
     if (!selfish && !tgt && n.kind !== 'strike' && !s.weapon && !s.recipe) { emit('toast', 'No target. Press Tab, or tap one.'); return false; }
@@ -1507,10 +1534,13 @@ export function createWorld(opt) {
   let shake = 0, camHit = 1;
   const camPos = new THREE.Vector3(), lookAt = new THREE.Vector3();
   function fovKick(dt) { // speed widens the view a little: running feels fast without moving faster
-    const sp = Math.hypot(player.vel.x, player.vel.z), want = 62 + clamp((sp - 5) * 1.5, 0, 12);
+    const sp = Math.hypot(player.vel.x, player.vel.z), want = drawing ? 50 : camFoe() || player.slide > 0 ? 62 : 62 + clamp((sp - 5) * 1.5, 0, 12); // a fight is all lunges: the view stays still through them
     fovT += (want - fovT) * Math.min(1, dt * 3); if (Math.abs(camera.fov - fovT) > 0.05) { camera.fov = fovT; camera.updateProjectionMatrix(); }
   }
   const now0 = () => performance.now();
+  /* v29: in a fight the camera keeps the two of you in view. It only moves when they are about to leave the middle of the screen, it never whips round, and it leaves you alone while you are looking for yourself */
+  const camFoe = () => locked && !locked.dead && !locked.hidden && locked !== player && locked.kind !== 'thing' && locked.kind !== 'npc' && (enc || boarded()) && flatDist(locked, player) < 30 ? locked : null;
+  const pivot = new THREE.Vector3(1e9, 0, 0); let swing = 0, aimK = 0;
   let arr = null; const _arr = new THREE.Vector3();
   function updateCamera(dt) {
     if (enabled) fovKick(dt);
@@ -1521,13 +1551,20 @@ export function createWorld(opt) {
     }
     if (CTL.ad === 'turn' && !phone && enabled && !paused) { const tr = ((keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0)) * dt * 2.4; if (tr) { yawCam += tr; player.yaw += tr; lastLook = 0; } }
     // walking forward, the camera drifts back behind you unless you have just looked around yourself
-    if (player.st.speed > 1 && performance.now() - lastLook > (CTL.cam === 'follow' ? 350 : 1200) && CTL.cam !== 'mouse' && !lookDrag && !(locked && enc) && !keys.KeyS && !(joy.y < -0.2)) {
+    if (player.st.speed > 1 && performance.now() - lastLook > (CTL.cam === 'follow' ? 350 : 1200) && CTL.cam !== 'mouse' && !lookDrag && !camFoe() && !drawing && !keys.KeyS && !keys.ArrowDown && !(joy.y < -0.2)) {
       const behind = player.yaw + Math.PI; yawCam = lerpAngle(yawCam, behind, 1 - Math.pow(0.35, dt));
     }
-    const head = player.pos.clone().setY((player.vy0 != null ? player.vy0 : player.pos.y) + player.H * 0.86);
-    const off = new THREE.Vector3(Math.sin(yawCam) * Math.cos(pitch), Math.sin(pitch), Math.cos(yawCam) * Math.cos(pitch)).multiplyScalar(dist);
+    { const F = camFoe() || drawing && locked && !locked.dead && locked !== player && flatDist(locked, player) < 70 && locked, T = performance.now(), mine = CTL.cam === 'mouse' || lookDrag && lookDrag.moved > 6 || T - lastLook < (drawing ? T - drawing.at : 1500); let w = 0;
+      if (F && !mine) { const d = flatDist(F, player), to = Math.atan2(player.pos.x - F.pos.x, player.pos.z - F.pos.z); let q = (to - yawCam) % (Math.PI * 2); if (q > Math.PI) q -= Math.PI * 2; if (q < -Math.PI) q += Math.PI * 2; const dead = drawing ? 0.01 : 0.4, a = Math.abs(q) - dead; if (a > 0 && d > 1.5) w = Math.sign(q) * Math.min(drawing ? 5 : 2.1, a * (drawing ? 9 : 2.6)); }
+      swing += (w - swing) * (1 - Math.exp(-(drawing ? 16 : 6) * dt)); yawCam += swing * dt;
+      if (drawing && !mine) { const want = F ? clamp(Math.atan2(player.pos.y + player.H * 0.86 - F.pos.y - (F.H || 1.6) * 0.58, flatDist(F, player)), -0.6, 0.6) : Math.min(pitch, 0.06); pitch += (want - pitch) * (1 - Math.exp(-8 * dt)); }
+      if (back && !drawing) { if (lastLook > back.at || Math.abs(pitch - back.p0) < 0.01) back = null; else pitch += (back.p0 - pitch) * (1 - Math.exp(-3 * dt)); } aimK += ((drawing ? 1 : 0) - aimK) * (1 - Math.exp(-9 * dt)); }
+    const far = dist + (Math.min(dist, 2.9) - dist) * aimK;
+    const at0 = player.pos.clone().setY((player.vy0 != null ? player.vy0 : player.pos.y) + player.H * 0.86); if (pivot.distanceToSquared(at0) > 36) pivot.copy(at0); else pivot.lerp(at0, 1 - Math.exp(-(player.slide > 0 || player.rollT > 0 ? 9 : 20) * dt)); // a lunge moves you, not the whole world
+    const head = pivot.clone();
+    const off = new THREE.Vector3(Math.sin(yawCam) * Math.cos(pitch), Math.sin(pitch), Math.cos(yawCam) * Math.cos(pitch)).multiplyScalar(far);
     camPos.copy(head).add(off);
-    const side = new THREE.Vector3(Math.cos(yawCam), 0, -Math.sin(yawCam)).multiplyScalar(phone ? 0 : 0.55); camPos.add(side);
+    const side = new THREE.Vector3(Math.cos(yawCam), 0, -Math.sin(yawCam)).multiplyScalar((phone ? 0 : 0.55) + (phone ? 0.5 : 0.2) * aimK); camPos.add(side);
     // walls come between you and the camera: pull it in front of them
     { const steps = Math.ceil(dist / 0.4); let hit = 1;
       for (let i = 2; i <= steps; i++) { const f = i / steps, x = head.x + (camPos.x - head.x) * f, y = head.y + (camPos.y - head.y) * f, z = head.z + (camPos.z - head.z) * f; if (solidAt(x, y, z)) { hit = Math.max(0.12, (i - 1.5) / steps); break; } }
@@ -1537,7 +1574,7 @@ export function createWorld(opt) {
       arr.t += dt * 1000; const u = clamp(arr.t / arr.T, 0, 1), e = u * u * u * (u * (u * 6 - 15) + 10), a = yawCam + (1 - e) * 0.9, r = dist + (1 - e) * 34, y = (1 - e) * 26, fx = head.x + Math.sin(a) * r, fz = head.z + Math.cos(a) * r;
       _arr.set(fx, Math.max(head.y + y + Math.sin(pitch) * dist, G.height(fx, fz) + 1.5), fz).lerp(camPos, e); camera.position.copy(_arr); lookAt.copy(head).add(side.multiplyScalar(e)); camera.lookAt(lookAt); if (u >= 1) arr = null; return;
     }
-    camera.position.lerp(camPos, 1 - Math.exp(-13 * dt));
+    camera.position.lerp(camPos, 1 - Math.exp(-24 * dt));
     if (shake > 0) { camera.position.x += (Math.random() - 0.5) * Math.min(0.12, shake * 0.4); camera.position.y += (Math.random() - 0.5) * Math.min(0.12, shake * 0.4); shake = Math.max(0, shake - dt); }
     lookAt.copy(head).add(side);
     camera.lookAt(lookAt);
@@ -1618,13 +1655,13 @@ export function createWorld(opt) {
     let want = player.dead || castState && castState.s.charge || player.status.stun > 0 || player.status.freeze > 0 ? new THREE.Vector3() : moveDir();
     const shift = keys.ShiftLeft || keys.ShiftRight, wantRun = CTL.run === 'always' ? !shift : CTL.run === 'toggle' ? runToggle : shift;
     if (player.stamina <= 1 && CTL.run === 'toggle') runToggle = false;
-    const guarding = holding && holding.pose, sprint = (wantRun || joy.sprint) && want.lengthSq() > 0.1 && player.stamina > 1 && !guarding;
+    const guarding = holding && holding.pose, sprint = (wantRun || joy.sprint) && want.lengthSq() > 0.1 && player.stamina > 1 && !guarding && !drawing;
     let grade = 0; if (want.lengthSq() > 0.01 && player.onGround && !player.swim) { const wl = Math.sqrt(want.lengthSq()); grade = (G.height(player.pos.x + want.x / wl, player.pos.z + want.z / wl) - G.height(player.pos.x, player.pos.z)); }
     if (G.onStair(player.pos.x, player.pos.z)) grade *= 0.35; // that is what steps are for
     const slopeK = grade > 0 ? clamp(1 - grade * 2.2, 0.3, 1) : clamp(1 - grade * 0.4, 1, 1.12); // Tobler-like: a 1-in-4 climb roughly halves your pace
     player.grade = grade;
     if (sneaking && (sprint || enc && player.st.speed > 5)) sneaking = false; player.st.crouch = CAMP.resting ? 1 : player.st.crouch > 0.9 && !sneaking ? player.st.crouch : sneaking ? 0.85 : 0;
-    let speed = 4.35 * (sneaking ? 0.45 : 1) * tr().pace * (player.wounds.legs > 0 ? 0.7 : 1) * slopeK * (window.ELY_DIG && ELY_DIG.speedFactor ? ELY_DIG.speedFactor(me) : 1) * CAMP.speedFactor() * (sprint ? 1.65 : 1) * (player.status.haste > 0 ? 1.3 : 1) * (player.status.slow > 0 || player.status.shock > 0 ? 0.6 : 1) * (player.swim ? 0.45 : 1) * (SYS().isOwner(me) ? 2.2 : 1) * (guarding ? 0.55 : 1); if (LAYS && want.lengthSq() > 0.05) speed = LAYS.runV(speed);
+    let speed = 4.35 * (sneaking ? 0.45 : 1) * tr().pace * (player.wounds.legs > 0 ? 0.7 : 1) * slopeK * (window.ELY_DIG && ELY_DIG.speedFactor ? ELY_DIG.speedFactor(me) : 1) * CAMP.speedFactor() * (sprint ? 1.65 : 1) * (player.status.haste > 0 ? 1.3 : 1) * (player.status.slow > 0 || player.status.shock > 0 ? 0.6 : 1) * (player.swim ? 0.45 : 1) * (SYS().isOwner(me) ? 2.2 : 1) * (guarding || drawing ? 0.55 : 1); bowTick(dt); if (LAYS && want.lengthSq() > 0.05) speed = LAYS.runV(speed);
     if (player.rollT > 0) { // a roll (Dodge) or, untaught, a plain sidestep
       player.rollT -= dt; want = player.rollDir.clone(); speed = (player.rolling ? 10 : 6.5) * tr().roll; if (LAYS) speed = LAYS.dashV(speed); const k = 1 - player.rollT / player.rollLen;
       player.st.roll = player.rolling ? k : 0; player.st.sidestep = player.rolling ? 0 : Math.sin(Math.min(1, k) * Math.PI) * 0.3 * player.sideSign;
@@ -1633,8 +1670,9 @@ export function createWorld(opt) {
     if (MATT && MATT.smokeHere > 0.35 && !player.dead) player.stamina -= 26 * MATT.smokeHere * dt; // smoke takes your breath
     player.stamina = clamp(player.stamina + (sprint ? -18 * tr().breath * (1 + Math.max(0, player.grade || 0) * 3) : (player.wounds.ribs > 0 ? 11 : 22) * player.maxSta / 100) * dt, 0, player.maxSta); if (sprint) { sweat.reflex += 0.7 * dt; sweat.endurance += dt; }
     for (const w in player.wounds) if (player.wounds[w] > 0) player.wounds[w] -= dt * tr().mend * (enc ? 0.3 : player.st.speed < 0.3 ? 2 : 1);
-    const squared = enc && locked && !locked.dead && !sprint && player.rollT <= 0 && flatDist(locked, player) < 14; // in a fight you keep facing the foe and step round it
+    const squared = !drawing && enc && locked && !locked.dead && !sprint && player.rollT <= 0 && flatDist(locked, player) < 14; // in a fight you keep facing the foe and step round it
     if (squared) player.yaw = lerpAngle(player.yaw, Math.atan2(locked.pos.x - player.pos.x, locked.pos.z - player.pos.z), 1 - Math.exp(-11 * dt));
+    else if (drawing) { /* you look along the arrow */ }
     else if (want.lengthSq() > 0.01 && player.rollT <= 0) player.yaw = lerpAngle(player.yaw, Math.atan2(want.x, want.z), 1 - Math.pow(0.001, dt));
     else if (locked && enc) player.yaw = lerpAngle(player.yaw, Math.atan2(locked.pos.x - player.pos.x, locked.pos.z - player.pos.z), 1 - Math.pow(0.01, dt));
     const impact = stepBody(player, want, speed, dt);
@@ -1776,7 +1814,7 @@ export function createWorld(opt) {
       hp: player.hp, maxHp: player.maxHp, mp: player.mp, maxMp: player.maxMp, stamina: player.stamina, zone, dead: player.dead,
       x: player.pos.x, y: player.pos.y, z: player.pos.z, v, vy: player.vel.y, heading: ((-yawCam * 180 / Math.PI) % 360 + 360) % 360 /* v27: this was half a turn out */, mass: m,
       ke: 0.5 * m * v * v, pe: m * g * player.pos.y, manaJ: player.mp * jPerMp, budget: B, reach: PHYS() ? PHYS().reach(me) : 0, jump: jumpHeight(),
-      gcd: Math.max(0, Math.max(ready.body, ready.soul) - gms), lanes: { body: Math.max(0, ready.body - gms), soul: Math.max(0, ready.soul - gms) }, maxSta: player.maxSta, casting: castState ? { name: castState.s.name, p: clamp((gms - castState.start) / Math.max(1, castState.until - castState.start), 0, 1), win: castState.weave && castState.q == null ? tr().window * (player.wounds.head > 0 ? 0.5 : 1) / Math.max(1, castState.until - castState.start) : 0 } : null, sneak: sneaking, senses: { blind: clamp(Math.max(player.wounds.eyes / 6, (player.status.blind || 0) / 2), 0, 1), deaf: clamp(player.wounds.ears / 5, 0, 1) }, near: entities.filter((e) => e.kind === 'monster' && !e.dead && flatDist(e, player) < 45), day: daylight, yaw: yawCam + Math.PI, laid: LAYS ? LAYS.list() : [], wounds: Object.keys(player.wounds).filter((w) => player.wounds[w] > 0),
+      draw: drawing ? drawing.k : null, gcd: Math.max(0, Math.max(ready.body, ready.soul) - gms), lanes: { body: Math.max(0, ready.body - gms), soul: Math.max(0, ready.soul - gms) }, maxSta: player.maxSta, casting: castState ? { name: castState.s.name, mech: (castState.s.recipe || castState.s).mech || null, p: clamp((gms - castState.start) / Math.max(1, castState.until - castState.start), 0, 1), win: castState.weave && castState.q == null ? tr().window * (player.wounds.head > 0 ? 0.5 : 1) / Math.max(1, castState.until - castState.start) : 0 } : null, sneak: sneaking, senses: { blind: clamp(Math.max(player.wounds.eyes / 6, (player.status.blind || 0) / 2), 0, 1), deaf: clamp(player.wounds.ears / 5, 0, 1) }, near: entities.filter((e) => e.kind === 'monster' && !e.dead && flatDist(e, player) < 45), day: daylight, yaw: yawCam + Math.PI, laid: LAYS ? LAYS.list() : [], wounds: Object.keys(player.wounds).filter((w) => player.wounds[w] > 0),
       aim: (() => { const B = BODY(); if (!locked || !locked.src || !B || locked.dead) return null; const a = B.aim(me, locked.src, aimSel, null); return a.part ? { name: a.part.name, ch: Math.round(a.chance * 100), mult: a.mult } : { name: 'the body', ch: 0, n: aimables(locked).length }; })(),
       holding: holding ? { name: holding.s.name, tech: holding.s.tech || null, ms: Math.round(gms - holding.t0) } : null, guard: !!(holding && holding.pose), invisible: !!player.invis, sensing: !!MF.senseOn,
       clock: clock(), target: locked ? targetInfo(locked) : null, combat: !!enc, objective: (() => { const o = objPos(); return o ? { label: objective.label || '', x: o.x, z: o.z, d: Math.hypot(o.x - player.pos.x, o.z - player.pos.z), way, len: wayLen, next: wayNext } : null; })(), fps: Math.round(fps), status: Object.keys(player.status).filter((k) => player.status[k] > 0), shield: player.shield || 0
@@ -1824,7 +1862,7 @@ export function createWorld(opt) {
     get controls() { return Object.assign({}, CTL); },
     setControls(o) { Object.assign(CTL, o || {}); try { localStorage.setItem('ely.ctl', JSON.stringify(CTL)); } catch (e) {} if (CTL.cam !== 'mouse' && document.pointerLockElement) document.exitPointerLock(); if (CTL.move !== 'click') { moveTo = null; moveMark.visible = false; } },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
-    jump, roll, interact, cast, cycleTarget, tame, strike: strikeKey, get hotbar() { return skills; },
+    jump, roll, interact, cast, cycleTarget, tame, strike: () => bowed() ? (drawBow(true), drawBow(false)) : strikeKey(), bow: drawBow, lookBy(dx, dy) { const iy = CTL.invertY ? -1 : 1; yawCam -= dx * 0.006 * sens; pitch = clamp(pitch + dy * 0.005 * sens * iy, -0.7, 1.3); if (dx || dy) lastLook = performance.now(); }, get bowed() { return bowed(); }, get hotbar() { return skills; },
     get _scene() { return scene; }, get bodies() { return entities; }, get story() { return HAMLET; }, pvp, wrath, get dragon() { return DRG.on; }, azarius: DRG, sky: SKY, place(x, z, yaw) { player.pos.set(x, G.height(x, z) + 0.1, z); player.vel.set(0, 0, 0); if (yaw != null) { player.yaw = yaw; yawCam = yaw + Math.PI; } },
     stats() { const i = renderer.info; return { lvl, viewFar: Math.round(viewFar), fps: Math.round(fps), tickMs: +perf.tick.toFixed(2), renderMs: +perf.render.toFixed(2), frameMs: +perf.frame.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs ? i.programs.length : 0, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }; },
     fizzle(mpLost, hpLost, why) { // a cast your soul could not hold: the mana is spent and part of it comes back as heat in you
@@ -1840,7 +1878,7 @@ export function createWorld(opt) {
     hold(desc, on) { if (on) { if (!holding || holding.s !== desc) holdStart(desc, skills.indexOf(desc)); } else if (holding && (!desc || holding.s === desc)) holdEnd(); },
     get holding() { return holding ? { name: holding.s.name, tech: holding.s.tech || null, ms: Math.round(gms - holding.t0) } : null; },
     get techniques() { return allSk.filter((x) => x.tech); },
-    debug: { manifest: MF, freeze(on) { frozen = !!on; }, tick(dt) { gms += dt * 1000; tick(dt, gms); }, get gms() { return gms; },
+    debug: { manifest: MF, freeze(on) { frozen = !!on; }, tick(dt) { gms += dt * 1000; tick(dt, gms); }, sim(dt) { gms += dt * 1000; tick(dt, gms); updateCamera(dt); }, get gms() { return gms; },
       step(ms, dt = 1 / 30) { const n = Math.max(1, Math.round(ms / 1000 / dt)); for (let i = 0; i < n; i++) { gms += dt * 1000; tick(dt, gms); } updateCamera(dt); sky.position.copy(camera.position); cull(); renderer.info.reset(); if (composer && usingBloom) composer.render(); else renderer.render(scene, camera); if (MF.senseOn) ghostPass(); } },
     setSensitivity(v) { sens = v; localStorage.setItem('ely.sens', String(v)); },
     get target() { return locked; },

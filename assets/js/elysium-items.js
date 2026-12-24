@@ -12,7 +12,7 @@
   /* ───── materials ─────
      rho: density, kg/m³. yield: yield (or, for brittle solids, flexural) strength, MPa. hard: Mohs hardness.
      tough: fracture toughness K_IC, MPa·√m. edge: the finest edge radius the material holds, µm.
-     price: manicules per kg at the smithy (absent = cannot be bought; find it). The last three are of this planet only. */
+     price: coins per kg at the smithy (absent = cannot be bought; find it). The last three are of this planet only. */
   var MAT = {
     oak:            { name: 'Oak', rho: 750, yield: 50, hard: 2, tough: 5, edge: 40, price: 1, col: '#6b4a2b', kind: 'wood',
                       note: 'Seasoned oak. Light, cheap, and it bends before it breaks.' },

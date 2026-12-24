@@ -491,7 +491,7 @@
           bodyBox),
         h('section', { class: 'card' }, h('h3', null, 'Soul'),
           h('div', { class: 'kv' }, h('span', null, 'Health'), h('b', null, fmt(st.hp)), h('span', null, 'Mana'), h('b', null, fmt(st.mp)),
-            h('span', null, 'Manicules'), h('b', null, fmt(me.manicules || 0)), h('span', null, 'Prana'), h('b', null, fmt(me.prana || 0)),
+            h('span', null, 'Coins'), h('b', null, fmt(me.manicules || 0)), h('span', null, 'Prana'), h('b', null, fmt(me.prana || 0)),
             h('span', null, 'Duels'), h('b', null, me.wins + ' won · ' + me.losses + ' lost'), h('span', null, 'Tamed'), h('b', null, k.tamed.length ? k.tamed.join(', ') : '—'),
             h('span', null, 'Spirit'), h('b', null, k.spirit ? k.spirit.name : '—'), k.deviant ? h('span', null, 'Soul') : null, k.deviant ? h('b', null, 'deviant: spells that hit you feed your mana') : null),
           companion(),

@@ -81,7 +81,7 @@
     var det = extra ? h('div', { class: 'pk-det', hidden: true }, extra) : null;
     return h('li', { class: it.on ? 'on' : '', style: { '--c': it.col || '#8a7a66' } },
       h('div', { class: 'pk-n' }, h('b', null, it.name), h('small', null,
-        (it.n > 1 ? it.n + (it.unit === 'kg' ? ' kg' : ' × ' + kg(it.each)) + ' · ' : '') + kg(it.kg) + (it.value ? ' · ' + fmt(it.value * it.n) + ' manicules' : '') + (it.on ? ' · in hand' : ''))),
+        (it.n > 1 ? it.n + (it.unit === 'kg' ? ' kg' : ' × ' + kg(it.each)) + ' · ' : '') + kg(it.kg) + (it.value ? ' · ' + fmt(it.value * it.n) + ' coins' : '') + (it.on ? ' · in hand' : ''))),
       h('div', { class: 'pk-b' }, det ? h('button', { class: 'mini', onclick: function () { det.hidden = !det.hidden; } }, it.relic ? 'look' : 'about') : null, btns), det);
   }
   function confirmBtn(label, fn) {
@@ -140,7 +140,7 @@
       h('ul', { class: 'pk-list' }, ['spade', 'pick'].map(function (id) {
         var T = D.TOOLS[id], have = own[id];
         return h('li', { class: have ? 'on' : '', style: { '--c': '#9aa0aa' } }, h('div', { class: 'pk-n' }, h('b', null, have ? have.name : T.name), h('small', null, kg(have ? have.kg : T.kg) + ' · ' + T.note)),
-          h('div', { class: 'pk-b' }, have ? chip('carried') : h('button', { class: 'mini', disabled: !sm, title: sm ? '' : 'The Smith sells them, at the smithy on the west side of the City', onclick: async function () { var r = await call('tool', { kind: id }); if (r) { banner('Bought: ' + r.tool.name, kg(r.tool.kg) + ' · ' + r.paid + ' manicules'); open('dig'); } } }, 'buy · ' + T.price)));
+          h('div', { class: 'pk-b' }, have ? chip('carried') : h('button', { class: 'mini', disabled: !sm, title: sm ? '' : 'The Smith sells them, at the smithy on the west side of the City', onclick: async function () { var r = await call('tool', { kind: id }); if (r) { banner('Bought: ' + r.tool.name, kg(r.tool.kg) + ' · ' + r.paid + ' coins'); open('dig'); } } }, 'buy · ' + T.price)));
       })), h('p', { class: 'note' }, sm ? 'The Smith hands it over the counter.' : 'Bought from the Smith, on the west side of the City. Bare hands work only in soft earth (loam, sand, peat), and slowly.'));
     var soils = Object.keys(D.SOILS).map(function (id) { var S = D.SOILS[id]; return [S.name, S.rho + ' kg/m³ · ' + S.cut + ' J/kg to cut · ' + { soft: 'hands, spade', firm: 'spade, pick', rock: 'pick only' }[S.cls]]; });
     var kv = function (rows) { return h('div', { class: 'kv' }, rows.map(function (r) { return [h('span', null, r[0]), h('b', null, r[1])]; })); };

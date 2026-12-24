@@ -54,7 +54,7 @@ export function createArts({ scene, player, ground, solidAt, entities, land, los
   }
   function start(shape, o) { const M = SHAPES[shape] || SHAPES.over; cur = Object.assign({ M, shape, phase: 'cast', T: 0, p: 0, w: cur ? cur.w : 0, from: cur ? Object.assign({}, cur.j, { t: 0 }) : null, j: cur ? cur.j : null }, o); if (cur.j) cur.j.t = 0; player.st.pose = pose; player.st.art = 1; }
   const begin = (s) => { const aimed = cur && cur.phase === 'aim' && cur.shape === s.shape; start(s.shape, { ms: s.castMs / 1000, aimed }); };
-  const aim = (shape) => start(shape, { phase: 'aim' });
+  const aim = (shape) => start(shape, { phase: 'aim', dk: 0 }), draw = (k) => { if (cur && cur.phase === 'aim') cur.dk = k; }; // a bow is drawn for as long as you hold it
   const hitNow = () => { if (cur && cur.phase === 'cast') { cur.phase = 'f'; cur.T = 0; } };
   function mixTo(o, A, B, k) { for (const x of J) o[x] = A[x] + (B[x] - A[x]) * k; return o; }
   function pose(u, model, dt) {
@@ -62,7 +62,8 @@ export function createArts({ scene, player, ground, solidAt, entities, land, los
     c.T += dt; const M = c.M;
     if (!c.j) { c.j = Object.assign({}, REST, { sx: u.chest.rotation.x / D, sy: u.chest.rotation.y / D, rs: -u.arms[0].sh.rotation.x / D, ls: -u.arms[1].sh.rotation.x / D, re: -u.arms[0].el.rotation.x / D, le: -u.arms[1].el.rotation.x / D }); } if (!c.from) c.from = Object.assign({}, c.j);
     let fast = false;
-    if (c.phase === 'aim') { mixTo(c.j, c.from, M.w, eo(clamp(c.T / 0.22, 0, 1))); c.j.re += S(c.T * 9) * 0.7; }
+    if (c.phase === 'aim' && M.draw) { const a = eo(clamp(c.T / 0.18, 0, 1)); mixTo(c.j, c.from, mixTo({}, M.w, M.h, c.dk), a); }
+    else if (c.phase === 'aim') { mixTo(c.j, c.from, M.w, eo(clamp(c.T / 0.22, 0, 1))); c.j.re += S(c.T * 9) * 0.7; }
     else if (c.phase === 'cast') { const p = clamp(c.T / c.ms, 0, 1), W = c.aimed ? 0.04 : M.draw ? 0.34 : 0.52; if (p < W) mixTo(c.j, c.from, M.w, eo(p / W)); else { let k = (p - W) / (1 - W); if (M.jab) k = k * M.jab % 1.0001; mixTo(c.j, M.w, M.h, M.draw ? k * (2 - k) : ei(k)); fast = !M.draw; } if (c.T > c.ms + 0.3) { c.phase = 'f'; c.T = 0; } }
     else if (c.phase === 'f') { const k = clamp(c.T / 0.17, 0, 1); mixTo(c.j, M.h, M.f, eo(k)); fast = k < 0.6 && !M.draw; if (c.T > 0.34) { c.phase = 'end'; c.T = 0; } }
     c.w = clamp(c.w + (c.phase === 'end' ? -dt / 0.3 : dt / 0.07), 0, 1); if (c.phase === 'end' && c.w <= 0) { cur = null; player.st.art = 0; trail(u, false, dt); return pts.length > 0; }
@@ -72,7 +73,7 @@ export function createArts({ scene, player, ground, solidAt, entities, land, los
       mix(A.sh.rotation, 'x', -a * D); mix(A.sh.rotation, 'z', side * (0.08 + b * D)); mix(A.el.rotation, 'x', -e * D); });
     const still = (M.legs ? 1 : clamp(1.15 - (player.st.speed || 0) / 5, 0, 1)) * w; if (still > 0.02) { const L2 = u.H * 0.235, h = []; [['r', 0], ['l', 1]].forEach(([s, i]) => { const l = u.legs[i]; mix(l.thigh.rotation, 'x', -j[s + 'h'] * D, still); mix(l.knee.rotation, 'x', j[s + 'k'] * D, still); h.push(C(l.thigh.rotation.x) + C(l.thigh.rotation.x + l.knee.rotation.x)); }); u.hips.position.y += (L2 * Math.max(h[0], h[1]) + j.y * u.H / 1.76 - u.hips.position.y) * still; }
     if (j.t && c.phase !== 'end') u.hips.rotation.y += j.t * D;
-    if (held && held.hand) { point(u, held, j.we + j.sx, j.wy, j.wr, w); if (held.string) { const dr = M.draw && c.phase === 'cast', k = dr ? eo(clamp((c.T / c.ms - 0.3) / 0.6, 0, 1)) : 0; held.string(k, dr); if (dr) { /* the other hand goes to the string and brings it back to the jaw, elbow high behind it */ const A = u.arms[0], B2 = u.arms[1], H = u.H; _n.set(0, 0.136 * held.rec.L + 0.5 * k, 0).applyQuaternion(held.hand.quaternion).add(held.hand.position).applyQuaternion(A.el.quaternion).add(A.el.position).applyQuaternion(A.sh.quaternion).add(A.sh.position); reach(B2, _n, B2.el.position.length(), H * 0.16, _want.set(0.75, 0.35, -0.7).normalize(), w * clamp(c.T / c.ms / 0.28, 0, 1)); } } bothHands(u, held, w, dt); if (sh) faceShield(u, held, 0.62 + 0.38 * up); } else if (sh) faceShield(u, held, 0.62 + 0.38 * up);
+    if (held && held.hand) { point(u, held, j.we + j.sx, j.wy, j.wr, w); if (held.string) { const dr = M.draw && (c.phase === 'cast' || c.phase === 'aim'), k = !dr ? 0 : c.phase === 'aim' ? eo(c.dk) : c.aimed ? 1 : eo(clamp((c.T / c.ms - 0.3) / 0.6, 0, 1)); held.string(k, dr); if (dr) { /* the other hand goes to the string and brings it back to the jaw, elbow high behind it */ const A = u.arms[0], B2 = u.arms[1], H = u.H; _n.set(0, 0.136 * held.rec.L + 0.5 * k, 0).applyQuaternion(held.hand.quaternion).add(held.hand.position).applyQuaternion(A.el.quaternion).add(A.el.position).applyQuaternion(A.sh.quaternion).add(A.sh.position); reach(B2, _n, B2.el.position.length(), H * 0.16, _want.set(0.75, 0.35, -0.7).normalize(), w * (c.phase === 'aim' ? clamp(c.T / 0.16, 0, 1) : c.aimed ? 1 : clamp(c.T / c.ms / 0.28, 0, 1))); } } bothHands(u, held, w, dt); if (sh) faceShield(u, held, 0.62 + 0.38 * up); } else if (sh) faceShield(u, held, 0.62 + 0.38 * up);
     trail(u, fast, dt); if (u.castLight) u.castLight.visible = false; return true;
   }
   pose._g = false;
@@ -103,5 +104,5 @@ export function createArts({ scene, player, ground, solidAt, entities, land, los
       if (a.item ? near || d > 80 : a.t > (a.done ? 9 : 8)) { scene.remove(a.g); air.splice(i, 1); if (a.item) lost(a, d > 80); } }
   }
   const out = (id) => air.some((a) => a.item === id);
-  return { begin, aim, hit: hitNow, launch, tick, out, air, cancel() { if (cur && cur.phase === 'aim') { cur.phase = 'end'; cur.T = 0; } }, get now() { return cur ? { shape: cur.shape, phase: cur.phase } : null; } };
+  return { begin, aim, draw, hit: hitNow, launch, tick, out, air, cancel() { if (cur && cur.phase === 'aim') { cur.phase = 'end'; cur.T = 0; } }, get now() { return cur ? { shape: cur.shape, phase: cur.phase } : null; } };
 }

@@ -12,7 +12,7 @@
   var log = {}, open = null;
   async function talk(who, name) {
     var id = RL.personOf(who) || String(who), P = RL.FOLK[id] || { name: name || 'City watch', job: '' }; log[id] = log[id] || []; ui().closeDialog(); W().pause(true); if (open) open.remove();
-    var list = h('ol', { class: 'fk-log', 'aria-live': 'polite' }), face = h('em'), inp = h('input', { class: 'fk-in', maxlength: 240, placeholder: 'Say anything. Ask, promise, threaten, lie, offer 20 manicules…', 'aria-label': 'What you say to ' + P.name }), busy = false;
+    var list = h('ol', { class: 'fk-log', 'aria-live': 'polite' }), face = h('em'), inp = h('input', { class: 'fk-in', maxlength: 240, placeholder: 'Say anything. Ask, promise, threaten, lie, offer 20 coins…', 'aria-label': 'What you say to ' + P.name }), busy = false;
     function line(l) { list.append(h('li', { class: l.me ? 'me' : '' }, l.t)); list.scrollTop = 1e6; }
     function shut() { if (!open) return; open.remove(); open = null; W() && W().pause(false); }
     async function say(t) { if (busy) return; busy = true; if (t) { var l = { me: 1, t: t }; log[id].push(l); line(l); } var r = await call('say', { who: id, name: P.name, text: t || '' }); busy = false; if (!open) return; if (!r || !r.line) return; var a = { t: r.line }; log[id].push(a); log[id] = log[id].slice(-30); line(a); face.textContent = FACE[r.mood] || ''; box.dataset.mood = r.mood || 'plain'; if (r.solved) solved(r); worked(r); inp.focus(); }
@@ -20,7 +20,7 @@
       h('form', { onsubmit: function (e) { e.preventDefault(); var t = inp.value.trim(); inp.value = ''; if (t) say(t); } }, inp, h('button', { class: 'btn' }, 'Say')));
     box.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') shut(); }); document.body.append(box); open = box; log[id].slice(-8).forEach(line); inp.focus(); say('');
   }
-  function solved(r) { var P = RL.PROB[r.solved]; if (!P) return; if (window.ELY_SOUND) window.ELY_SOUND.play('system'); ui().banner(P.name, P.done + (r.got ? ' +' + r.got.xp + ' xp' + (r.got.coin ? ' · +' + r.got.coin + ' manicules' : '') : ''), 'win'); }
+  function solved(r) { var P = RL.PROB[r.solved]; if (!P) return; if (window.ELY_SOUND) window.ELY_SOUND.play('system'); ui().banner(P.name, P.done + (r.got ? ' +' + r.got.xp + ' xp' + (r.got.coin ? ' · +' + r.got.coin + ' coins' : '') : ''), 'win'); }
 
   /* ───── the panel ───── */
   var TABS = [['valley', 'The valley'], ['work', 'Work'], ['home', 'Your place'], ['guild', 'Guild'], ['law', 'The board']];
@@ -28,7 +28,7 @@
   function btn(t, f, c, dis) { return h('button', { class: 'btn' + (c ? ' ' + c : ''), disabled: !!dis, onclick: f }, t); }
   function field(p, o) { return h('input', Object.assign({ class: 'rl-in', placeholder: p, 'aria-label': p, onkeydown: function (e) { e.stopPropagation(); } }, o || {})); }
   function panel(t) {
-    t = t || panel.at || 'valley'; panel.at = t; var tabs = TABS.map(function (x) { return [x[0], x[1], '', function () { panel(x[0]); }]; }), body = h('div', { class: 'rl' }), again = function () { panel(t); }, act = async function (a, o, f) { var r = await call(a, o); if (r) { worked(r); if (f) f(r); again(); } }, r0 = R(), k = kit(), my = r0.homes[me().id], S = function (n) { return n + (n === 1 ? ' manicule' : ' manicules'); };
+    t = t || panel.at || 'valley'; panel.at = t; var tabs = TABS.map(function (x) { return [x[0], x[1], '', function () { panel(x[0]); }]; }), body = h('div', { class: 'rl' }), again = function () { panel(t); }, act = async function (a, o, f) { var r = await call(a, o); if (r) { worked(r); if (f) f(r); again(); } }, r0 = R(), k = kit(), my = r0.homes[me().id], S = function (n) { return n + (n === 1 ? ' coin' : ' coins'); };
     if (t === 'valley') {
       body.append(h('p', { class: 'note' }, 'Underfold, south of Lastlight. Nobody will tell you how. Whatever you do to a thing, it is done.')); Object.keys(RL.PROB).forEach(function (id) { var P = RL.PROB[id], q = r0.probs[id]; body.append(h('section', { class: 'card' + (q && q.done ? ' ok' : '') }, h('h3', null, P.name), h('p', null, q && q.done ? q.by + ' ' + P.ways[q.done].say + ', ' + ago(q.at) + '. ' + P.done : P.what), btn('Show me where', function () { ui().closePanel(); W().setObjective({ x: P.x, z: P.z, label: P.name }); }, 'ghost'))); });
       body.append(h('section', { class: 'card' }, h('h3', null, 'What people are saying'), r0.news.length ? h('ul', { class: 'rl-news' }, r0.news.slice(0, 14).map(function (n) { return h('li', null, n.t, h('small', null, ' ' + ago(n.at))); })) : h('p', { class: 'note' }, 'Nothing has happened yet. That seems unlikely to last.')));
@@ -57,9 +57,9 @@
     }
     ui().openPanel('realm', 'The realm', tabs, t, body);
   }
-  function done(r) { if (r.done) ui().banner(r.done, 'Done. +' + r.coin + ' manicules' + (r.work ? ' · +' + r.work.xp + ' xp' : ''), 'win'); }
+  function done(r) { if (r.done) ui().banner(r.done, 'Done. +' + r.coin + ' coins' + (r.work ? ' · +' + r.work.xp + ' xp' : ''), 'win'); }
   function goods(hm, id, act) { return hm.goods.length ? h('ul', { class: 'rl-goods' }, hm.goods.map(function (g, i) { return h('li', null, h('span', null, g.sk ? 'the skill “' + g.sk.name + '”' : g.n + ' ' + g.id), h('b', null, String(g.p)), btn(id === me().id ? 'Take back' : 'Buy', function () { act('home', { op: 'buy', home: id, i: i }, function (r) { if (r.skill) ui().banner('Learnt: ' + r.skill, 'taught by ' + hm.who, 'win'); }); }, 'ghost')); })) : h('p', { class: 'note' }, 'There is nothing on it.'); }
-  function stall(id) { var hm = R().homes[id]; if (!hm) return; if (id === me().id) return panel('home'); var act = async function (a, o, f) { var r = await call(a, o); if (r) { if (f) f(r); stall(id); } }; ui().openPanel('realm', hm.name, null, '', h('div', { class: 'rl' }, h('section', { class: 'card' }, h('h3', null, hm.who + '’s stall'), goods(hm, id, act), h('p', { class: 'note' }, 'You have ' + (me().manicules || 0) + ' manicules.')))); }
+  function stall(id) { var hm = R().homes[id]; if (!hm) return; if (id === me().id) return panel('home'); var act = async function (a, o, f) { var r = await call(a, o); if (r) { if (f) f(r); stall(id); } }; ui().openPanel('realm', hm.name, null, '', h('div', { class: 'rl' }, h('section', { class: 'card' }, h('h3', null, hm.who + '’s stall'), goods(hm, id, act), h('p', { class: 'note' }, 'You have ' + (me().manicules || 0) + ' coins.')))); }
 
   /* ───── two doors, one of which shuts ───── */
   function vow(s) {

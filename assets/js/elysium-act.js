@@ -545,7 +545,7 @@
             if (!a.buy || !IT.MAT[m].price) fail('Needs ' + cst.mats[m] + ' kg of ' + IT.MAT[m].name.toLowerCase() + '; you have ' + (k.mats[m] || 0) + '.');
             bought[m] = short; buy += short * IT.MAT[m].price;
           });
-          var total = cst.fee + buy; if ((c.manicules || 0) < total) fail('That costs ' + total + ' manicules; you have ' + (c.manicules || 0) + '.');
+          var total = cst.fee + buy; if ((c.manicules || 0) < total) fail('That costs ' + total + ' coins; you have ' + (c.manicules || 0) + '.');
         }
         cool(c, 'smith', now);
         if (!owner) { Object.keys(cst.mats).forEach(function (m) { k.mats[m] = (k.mats[m] || 0) + (bought[m] || 0) - cst.mats[m]; }); c.manicules -= total; res.paid = total; res.bought = bought; }
@@ -572,7 +572,7 @@
       case 'repair': {
         var IR = smith(), ir = IR.item(c, String(a.id || '')); if (!ir) fail('You do not have that.');
         if (!ir.wear) fail('It needs no work.');
-        var rc = IR.repairCost(ir); if (!owner && (c.manicules || 0) < rc) fail('Regrinding costs ' + rc + ' manicules; you have ' + (c.manicules || 0) + '.');
+        var rc = IR.repairCost(ir); if (!owner && (c.manicules || 0) < rc) fail('Regrinding costs ' + rc + ' coins; you have ' + (c.manicules || 0) + '.');
         if (!owner) c.manicules -= rc; ir.wear = 0; res.paid = owner ? 0 : rc; break;
       }
       case 'titles': refreshTitles(c, ctx.roster); res = { titles: k.titles }; break;
