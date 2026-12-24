@@ -48,8 +48,12 @@
       soul: [0.04, 0.008, 0.3], fx: ['burn'], what: 'heat what you touch' },
     { id: 'melt', name: 'Melt', school: 'Thermal', kind: 'spell', mech: 'heat', tier: 'touch', needs: { 'warm-touch': 12 }, soul: [0.1, 0.01, 0.5], fx: ['burn', 'weaken'],
       words: /\bmelt/, what: 'heat a small mass past its melting point by touch (metal glows, drips)' },
-    { id: 'chill-touch', name: 'Chill touch', school: 'Thermal', kind: 'spell', mech: 'cool', tier: 'touch', needs: { 'warm-touch': 6 }, soul: [0.04, 0.008, 0.3], fx: ['slow'],
-      what: 'pull heat out of what you touch: frost, then ice' },
+    { id: 'chill-touch', name: 'Chill touch', school: 'Thermal', kind: 'spell', mech: 'cool', tier: 'touch', needs: { punch: 3 }, teacher: 'spellwright', soul: [0.04, 0.008, 0.3], fx: ['slow'],
+      what: 'pull heat out of what you touch, and keep it: frost, then ice (deviant souls)' },
+    { id: 'still-touch', name: 'Stilling touch', school: 'Kinetic', kind: 'spell', mech: 'still', tier: 'touch', needs: { punch: 3 }, teacher: 'spellwright', soul: [0.05, 0.008, 0.35], fx: ['slow'],
+      what: 'take the motion out of what you touch, and keep it (deviant souls)' },
+    { id: 'quiet-touch', name: 'Quieting touch', school: 'Electromagnetic', kind: 'spell', mech: 'quiet', tier: 'touch', needs: { punch: 3 }, teacher: 'spellwright', soul: [0.05, 0.008, 0.35], fx: ['weaken'],
+      what: 'take the current out of the nerves you touch, and keep it (deviant souls)' },
     { id: 'heat-reach', name: 'Heat at a distance', school: 'Thermal', kind: 'spell', mech: 'heat', tier: 'reach', needs: { melt: 15 }, soul: [0.06, 0.008, 0.45], fx: ['burn'],
       what: 'heat matter you are not touching' },
     { id: 'sense-light', name: 'Sense light', school: 'Electromagnetic', kind: 'sense', mech: null, tier: 'self', needs: { punch: 1 }, teacher: 'librarian', doing: { what: 'light-stand', count: 1, every: 20 },
@@ -103,7 +107,7 @@
   var FAMILY = {
     launch: { any: 'hurl' }, press: { touch: 'driven-punch', bolt: 'shove', wave: 'quake' }, haste: { any: 'push-off' },
     ward: { any: 'mana-shield', Kinetic: 'brace' }, heat: { touch: 'warm-touch', hot: 'melt', bolt: 'heat-reach', wave: 'heat-reach' },
-    cool: { any: 'chill-touch' }, current: { touch: 'static-touch', bolt: 'arc', wave: 'arc' }, light: { touch: 'release-light', bolt: 'beam', wave: 'release-light' },
+    cool: { any: 'chill-touch' }, still: { any: 'still-touch' }, quiet: { any: 'quiet-touch' }, current: { touch: 'static-touch', bolt: 'arc', wave: 'arc' }, light: { touch: 'release-light', bolt: 'beam', wave: 'release-light' },
     react: { touch: 'corrode-touch', bolt: 'acid-throw', wave: 'acid-throw' }, toxin: { any: 'toxin-touch' }, heal: { any: 'mend' }, regen: { any: 'regenerate' },
     disrupt: { touch: 'disrupt-touch', bolt: 'disrupt-reach', wave: 'disrupt-reach' }, drain: { any: 'drain-touch' },
     annihilate: { touch: 'speck', bolt: 'speck-throw', wave: 'speck-throw' }, pact: { any: 'blood-price' }
@@ -120,7 +124,7 @@
   function xpNeed(lv) { return Math.round(12 * Math.pow(2, (lv - 1) / 10)); }
   function share(a, lv) { return a ? Math.min(a[2], a[0] + a[1] * (lv - 1)) : 0; }
   function mine(c) { return SYS() ? SYS().schoolsOf(c) : [c.affinity]; }
-  function schoolOk(c, t) { return !t.school || isOwner(c) || mine(c).indexOf(t.school) >= 0; }
+  function schoolOk(c, t) { var P0 = PHYS(), d = P0 && P0.turned(c); if (d && t.mech && t.mech !== 'ward') return P0.TAKES[t.mech] === d; if (t.mech === 'cool' && !isOwner(c) && P0 && !P0.canTake(c, 'cool')) return false; return !t.school || isOwner(c) || mine(c).indexOf(t.school) >= 0; }
   function stats(c) { return SYS() ? SYS().stats(c) : { hp: 100, mp: 44, str: 13, int: 13, agi: 13 }; }
   function budget(c, school) { var B = PHYS() ? PHYS().budget(c, school || c.affinity) : 20000; return isFinite(B) ? B : 1e9; }
   function r1(x) { return Math.round(x * 10) / 10; }
@@ -225,6 +229,7 @@
       self: self, hold: t.hold ? 1 : 0, mps: mps, heal: heal, phys: t.phys ? 1 : 0, charge: charge, mul: t.mul || 1, soul: ph.life || 0, crit: 0,
       law: t.what, facts: ph.facts };
     if (t.ally) s.ally = 1;
+    var P1 = PHYS(); if (P1 && P1.turned && P1.turned(c) && P1.TAKES[t.mech] === P1.turned(c)) { s.gain = Math.max(2, Math.round(s.mp * 0.8)); s.mp = 0; }
     ['m', 'v', 'dv', 'h', 'guard', 'iframes', 'jpm', 'F', 'dT', 'P'].forEach(function (key) { if (ph[key] != null) s[key] = ph[key]; });
     if (t.sense) s.sense = t.sense;
     if (t.mech === 'press' && ratio >= 0.3 && s.fx.indexOf('stun') < 0) s.fx.push('stun');

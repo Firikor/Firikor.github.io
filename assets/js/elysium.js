@@ -475,7 +475,7 @@
     drawBody();
     var facts = [['Health', fmt(st.hp)], ['Mana', fmt(st.mp)], ['Coins', fmt(me.manicules || 0)]];
     if (me.wins || me.losses) facts.push(['Duels', me.wins + ' won · ' + me.losses + ' lost']);
-    if (k.spirit) facts.push(['Spirit', k.spirit.name]); if (k.deviant) facts.push(['Soul', 'deviant: spells that hit you feed your mana']);
+    if (k.spirit) facts.push(['Spirit', k.spirit.name]); if (k.deviant) facts.push(['Soul', typeof k.deviant === 'string' ? 'deviant: takes ' + window.ELY_PHYS.TAKEN[k.deviant][0] + ' in and makes mana of it' : 'deviant: spells that hit you feed your mana']);
     return h('div', { class: 'stack' }, head, gatePanel(),
       h('div', { class: 'cols' },
         h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Body')),

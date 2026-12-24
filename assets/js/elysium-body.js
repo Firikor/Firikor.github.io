@@ -34,15 +34,15 @@
 
   /* ───── study ───── */
   var FIELDS = {
-    force: { name: 'Force', what: 'throwing, pressing, bracing, moving yourself', mechs: ['launch', 'press', 'haste', 'ward', 'l_force'] },
+    force: { name: 'Force', what: 'throwing, pressing, bracing, moving yourself', mechs: ['launch', 'press', 'haste', 'ward', 'still', 'l_force'] },
     heat: { name: 'Heat', what: 'heating, and for deviant souls cooling', mechs: ['heat', 'cool', 'l_warm', 'l_chill'] },
-    light: { name: 'Light and current', what: 'light, beams, electricity', mechs: ['light', 'current', 'l_glow', 'l_volt', 'l_dark'] },
+    light: { name: 'Light and current', what: 'light, beams, electricity', mechs: ['light', 'current', 'quiet', 'l_glow', 'l_volt', 'l_dark'] },
     matter: { name: 'Matter', what: 'reactions, toxins, annihilation', mechs: ['purge', 'react', 'toxin', 'annihilate', 'l_sour', 'l_venom', 'l_void'] },
     life: { name: 'Life', what: 'rebuilding flesh', mechs: ['heal', 'regen'] },
     soul: { name: 'Souls', what: 'mana, and the souls that hold it', mechs: ['disrupt', 'drain', 'pact', 'mana', 'l_mana', 'l_draw'] }
   };
   var FIELD_OF = {}; Object.keys(FIELDS).forEach(function (f) { FIELDS[f].mechs.forEach(function (m) { FIELD_OF[m] = f; }); });
-  var BASE = { l_force: 4, l_warm: 10, l_volt: 14, l_glow: 10, l_chill: 16, l_dark: 44, l_sour: 18, l_venom: 26, l_void: 70, haste: 4, launch: 6, press: 8, heat: 8, light: 8, ward: 10, cool: 14, current: 14, react: 16, heal: 18, regen: 22, toxin: 26, disrupt: 28, drain: 32, mana: 22, l_mana: 24, l_draw: 2, purge: 14, annihilate: 70, pact: 0 };
+  var BASE = { l_force: 4, l_warm: 10, l_volt: 14, l_glow: 10, l_chill: 16, l_dark: 44, l_sour: 18, l_venom: 26, l_void: 70, haste: 4, launch: 6, press: 8, heat: 8, light: 8, ward: 10, cool: 14, current: 14, react: 16, heal: 18, regen: 22, toxin: 26, disrupt: 28, drain: 32, mana: 22, l_mana: 24, l_draw: 2, purge: 14, still: 8, quiet: 10, annihilate: 70, pact: 0 };
   var MAX = 100, BOOK_CAP = 25, SLACK = 32; // SLACK: how far past your understanding a cast can still be forced
   function rec(c) { var s = (c && c.kit && c.kit.study) || {}; return { f: s.f || {}, b: s.b || {}, corpse: s.corpse || {}, s: s.s || {}, bookAt: s.bookAt || 0 }; }
   function field(c, f) { return isOwner(c) ? MAX : clamp(+rec(c).f[f] || 0, 0, MAX); }
@@ -65,7 +65,8 @@
     if (r.organ) d += 10; return d;
   }
   function grasp(c, r, E) { // eff: the share of the cast that holds together; ok: whether you can force it at all
-    var D = difficulty(r, E), f = FIELD_OF[r.mech] || 'force', S = field(c, f); if (isOwner(c)) return { D: D, S: S, f: f, eff: 1, ok: true };
+    var D = difficulty(r, E), f = FIELD_OF[r.mech] || 'force', S = field(c, f), P0 = PHYS(); if (P0 && P0.turned && P0.turned(c) && P0.TAKES[r.mech] === P0.turned(c)) D = Math.max(4, D - 34); // to them it is as natural as breathing in
+    if (isOwner(c)) return { D: D, S: S, f: f, eff: 1, ok: true };
     return { D: D, S: S, f: f, eff: D <= S ? 1 : clamp(0.55 + 0.45 * S / Math.max(1, D), 0.55, 1), ok: D <= S + SLACK, need: Math.ceil(D - SLACK) };
   }
   function organIn(text) { var t = String(text || '').toLowerCase(); for (var i = 0; i < ORGANS.length; i++) if (ORGANS[i][1].test(t)) return ORGANS[i][0]; return null; }

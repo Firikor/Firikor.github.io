@@ -21,6 +21,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
         share: { label: 'share of their mana', unit: '%', min: 1, max: 100 },
     absorb: { label: 'energy it can absorb', unit: 'J', min: 1, max: 1e15 },
     soul: { label: 'share of your own life', unit: '%', min: 1, max: 10 },
+    take: { label: 'energy taken', unit: 'J', min: 1, max: 1e12 },
     distance: { label: 'distance to the target', unit: 'm', min: 0, max: 1e7 }
   };
 
@@ -48,6 +49,8 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     ward: { name: 'Raise a ward', schools: ['Manipulation', 'Kinetic', 'Electromagnetic'], fields: ['absorb'], self: 1, law: 'E = energy it can absorb', E: function (r) { return r.absorb; } },
     mana: { name: 'Drive mana into their soul', schools: ['Manipulation'], fields: ['dose'], law: 'E = the mana itself, turned into nothing', E: function (r) { return r.dose; } },
     purge: { name: 'Neutralise what is in you', schools: ['Chemistry'], fields: ['mass'], self: 1, law: 'E = m · 2 MJ/kg', E: function (r) { return r.mass * 2e6; } },
+    still: { name: 'Take the motion out of them', schools: ['Kinetic'], fields: ['take'], dev: 1, mul: 0.8, law: 'E = the motion you take', E: function (r) { return r.take; } },
+    quiet: { name: 'Take the current out of them', schools: ['Electromagnetic'], fields: ['take'], dev: 1, mul: 0.8, law: 'E = the charge you take', E: function (r) { return r.take; } },
     pact: { name: 'Pay with your own life', schools: ['Demon'], fields: ['soul'], law: 'paid in life, not mana', E: function () { return 0; } }
   };
   var SHAPES = ['bolt', 'wave', 'touch'];
@@ -135,15 +138,31 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     return null;
   }
 
-  /* v31: the magics nobody is born with. Open once you are far enough on and know enough; what you were born to, signed for or took in a storm is always yours */
+  /* v31: one soul in a hundred is born turned round. It takes one kind of energy out of the world and makes mana of it, and can never do the opposite.
+     turned: which kind (null for everyone else). kit.deviant === true is the older, harmless sort: it can do both */
+  var TAKES = { cool: 'Thermal', l_chill: 'Thermal', still: 'Kinetic', quiet: 'Electromagnetic', l_dark: 'Electromagnetic' }, TAKEN = { Thermal: ['heat', 'I pull the heat out of them'], Kinetic: ['motion', 'I take the motion out of them'], Electromagnetic: ['light and current', 'I drink the current out of their nerves'] };
+  function turned(c) { var d = !isOwner(c) && c && c.kit && c.kit.deviant; return typeof d === 'string' && TAKEN[d] ? d : null; }
+  function canTake(c, mech) { var d = c && c.kit && c.kit.deviant; return isOwner(c) || d && (d.lent ? true : typeof d !== 'string' ? !/^(still|quiet)$/.test(mech) : d === TAKES[mech]); }
+  var OFF = 0.25, OFFP = 0.5; // a kind of energy that is not your soul's: a quarter of it per cast, so four times the mana, and it lands half as hard
+  /* v31: the magics that do not come by themselves. What you were born to or took in a storm is always yours.
+     ok: yours to use. training: you may only practise it, on yourself. need: what is still missing */
   function opened(c, school) {
     var DL = (root.ELY_DATA || {}).later || {}, q = DL[school]; if (!c || isOwner(c) || !sys() || sys().schoolsOf(c).indexOf(school) >= 0) return { ok: true, need: [] };
     if (((root.ELY_DATA || {}).sealed || []).indexOf(school) >= 0) return { ok: false, need: [], say: school + ' is closed to everyone. Nobody has learnt it and come back.' }; if (!q) return { ok: true, need: [] };
-    var need = [], B = BODY(); if ((c.level || 1) < q.level) need.push({ name: 'level', lv: q.level, have: c.level || 1 });
-    Object.keys(q.study || {}).forEach(function (f) { var h = B ? Math.floor(B.field(c, f)) : 0; if (h < q.study[f]) need.push({ name: B ? B.FIELDS[f].name : f, field: f, lv: q.study[f], have: h }); });
-    if (q.den && ctl(c).den < q.den) need.push({ name: 'Density', lv: q.den, have: Math.floor(ctl(c).den) });
-    return { ok: !need.length, need: need, say: school + ' is closed to you for now. It opens at ' + need.map(function (n) { return n.name + ' ' + n.lv + ' (you: ' + n.have + ')'; }).join(', ') + (need.some(function (n) { return n.field; }) ? '. The Library has books on it. ' : '. ') + (q.until || '') };
+    var need = [], B = BODY(), k = c.kit || {}, m = mastery(c, school), add = function (name, have, lv, o) { if (have < lv) need.push(Object.assign({ name: name, have: Math.floor(have), lv: lv }, o || {})); };
+    if (q.away) { add('Level', c.level || 1, q.level); need.push({ name: 'A teacher', have: 0, lv: 1, who: 'nobody here' }); return { ok: false, need: need, say: school + ' has to be taught, by somebody who has survived it. Nobody like that lives in this part of the world, and it is no use to a soul below level ' + q.level + '. ' + q.until }; }
+    if (q.train) {
+      var se = k.tech && k.tech['sense-mana'] ? k.tech['sense-mana'].lv : 0, sat = (k.med || {}).m || 0; add('Sense mana', se, q.train.sense); add('Minutes of meditation', sat, q.train.sit);
+      if (need.length) return { ok: false, need: need, say: 'You cannot take hold of mana yet: you can hardly feel it. Hone Sense mana to ' + q.train.sense + ' (you: ' + se + ') and meditate for ' + hm(q.train.sit) + ' in all (you: ' + hm(sat) + '). C, Knowledge. ' + q.until };
+      add('Practice', m, q.train.mastery); if (need.length) return { ok: false, training: true, need: need, say: 'You can feel mana, and just about hold it. All you can do with that so far is practise, on yourself: “I turn the mana round in my body”. Practice ' + Math.floor(m) + ' of ' + q.train.mastery + '.' }; return { ok: true, need: [] };
+    }
+    if (q.after) { var up = opened(c, q.after.of); add(q.after.of, up.ok ? mastery(c, q.after.of) : 0, q.after.mastery); }
+    if (q.mastery) Object.keys(q.mastery).forEach(function (s) { var a = mastery(c, s), h = q.helps ? mastery(c, q.helps) : 0; add(s + (q.helps ? ' (half your ' + q.helps + ' counts)' : ''), a < q.least ? Math.min(a, q.least) : a + h / 2, q.mastery[s], { school: s }); });
+    Object.keys(q.study || {}).forEach(function (f) { add(B ? B.FIELDS[f].name : f, B ? B.field(c, f) : 0, q.study[f], { field: f }); });
+    if (q.teach && !(k.taught || {})[school]) need.push({ name: 'A teacher', have: 0, lv: 1, who: 'Ysolde, the herbalist', ready: !need.length });
+    return { ok: !need.length, need: need, say: school + (q.teach ? ' has to be taught. Ysolde the herbalist will, once you are ready' : ' is closed to you') + ': ' + need.map(function (n) { return n.who ? n.who + (n.ready ? ' is waiting for you' : '') : n.name + ' ' + n.lv + ' (you: ' + n.have + ')'; }).join(', ') + '. ' + (q.until || '') };
   }
+  function hm(m) { m = Math.floor(m); return m < 60 ? m + ' min' : (m / 60 >= 10 || m % 60 === 0 ? Math.floor(m / 60) : Math.floor(m / 60 * 10) / 10) + ' h'; }
   /* a sensible recipe for a mechanism that uses about `frac` of this soul's cast */
   function defaults(c, mech, frac) {
     if (M[mech] && M[mech].lay) return root.ELY_LAY.make(c, { el: M[mech].lay, at: 'me', lasts: 6 });
@@ -163,7 +182,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
       case 'annihilate': r.mass = E / (2 * C * C); break;
       case 'heal': r.mass = E / 2e7; break;
       case 'regen': r.mass = E / 2e7; r.duration = 10; break;
-      case 'disrupt': case 'drain': r.share = 30; break; case 'mana': r.dose = E; break; case 'purge': r.mass = E / 2e6; break;
+      case 'still': case 'quiet': r.take = E; break; case 'disrupt': case 'drain': r.share = 30; break; case 'mana': r.dose = E; break; case 'purge': r.mass = E / 2e6; break;
       case 'ward': r.absorb = E; break;
       case 'pact': r.soul = 4; break;
     }
@@ -250,7 +269,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
       case 'heat': case 'cool': r.dT *= f; break;
       case 'launch': r.speed *= Math.sqrt(f); break; case 'haste': r.speed *= Math.sqrt(f); break;
       case 'press': r.force *= f; break; case 'current': case 'light': r.power *= f; break;
-      case 'react': case 'toxin': case 'annihilate': case 'heal': case 'regen': case 'purge': r.mass *= f; break; case 'mana': r.dose *= f; break;
+      case 'react': case 'toxin': case 'annihilate': case 'heal': case 'regen': case 'purge': r.mass *= f; break; case 'mana': r.dose *= f; break; case 'still': case 'quiet': r.take *= f; break;
       case 'ward': r.absorb *= f; break; case 'disrupt': case 'drain': r.share = clamp(r.share * f, 1, 100); break;
     }
   }
@@ -268,7 +287,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
   };
   function examples(c) {
     var mine = sys() ? sys().schoolsOf(c) : [], out = [];
-    if (isOwner(c)) mine = Object.keys(EXAMPLES);
+    if (isOwner(c)) mine = Object.keys(EXAMPLES); if (turned(c)) return { Thermal: ['I pull the heat out of them', 'freeze their legs', 'my sword drinks the heat out of what it cuts', 'the air around me goes cold'], Kinetic: ['I take the motion out of them', 'I still their legs', 'I stop them where they stand', 'I still their heart'], Electromagnetic: ['I drink the current out of their nerves', 'I take the light out of the space around me', 'no light leaves my body until my mana is full', 'I quiet their brain'] }[turned(c)];
     mine.forEach(function (s) { (EXAMPLES[s] || []).forEach(function (e) { if (out.indexOf(e) < 0) out.push(e); }); });
     return out.slice(0, 6);
   }
@@ -291,8 +310,8 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     if (!m) return { ok: false, why: ['Pick what your soul does.'], facts: facts };
     if (m.lay) LAY.keep(recipe, r); // v24: energy that is put somewhere and kept there
     if (MATTER() && ACTS.test(r.mech)) { if (ON.test(recipe.on || '')) { r.on = recipe.on; if (recipe.brk && r.on === 'stone') r.brk = 1; delete r.organ; } else if (r.mech === 'launch' && OF.test(recipe.of || '')) r.of = recipe.of; }
-    // v7: any soul can do anything physics allows; outside its leaning it converts half as much per cast
-    var mine = sys() ? sys().schoolsOf(c) : [], school = m.schools.filter(function (s) { return mine.indexOf(s) >= 0; })[0] || m.schools[0], off = !isOwner(c) && mine.indexOf(school) < 0;
+    // v7: any soul can do anything physics allows; outside its leaning it converts a quarter as much per cast (OFF)
+    var mine = sys() ? sys().schoolsOf(c) : [], school = m.schools.filter(function (s) { return mine.indexOf(s) >= 0; })[0] || m.schools[0], off = !isOwner(c) && mine.indexOf(school) < 0 && !(c && c.kit && c.kit.deviant && c.kit.deviant.lent); // a spell somebody else made is theirs, not yours
     var tl = lawsOfText(text); if (tl) why.push(tl);
     m.fields.forEach(function (k) {
       var v = num(r[k]), f = F[k];
@@ -305,16 +324,18 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     if (r.shape === 'touch' && r.distance > 1.5) why.push('A touch spell needs you within arm’s reach (1.5 m).');
     // the universal laws
     if (r.speed != null && r.speed >= C) why.push('Nothing with mass reaches the speed of light (299,792,458 m/s).');
-    if (r.mech === 'cool' && !isOwner(c) && !(c && c.kit && c.kit.deviant)) why.push('Only a deviant soul can take the heat out of a thing. Yours puts energy in. You can still throw ice (“three spears of ice”) or stop them moving (“I hold them in place”).');
-    if (m.lay && LAY.EL[m.lay].dev && !isOwner(c) && !(c && c.kit && c.kit.deviant)) why.push(m.lay === 'dark' ? 'Only a deviant soul can take light in. Yours can only give it out: “a flash of light all around me”.' : 'Only a deviant soul can keep heat out of something. Yours can only put its own energy into the world.');
-    if (sys() && mine.indexOf(school) < 0 && !m.schools.some(function (s) { return opened(c, s).ok; })) return { ok: false, closed: m.schools[0], why: [opened(c, m.schools[0]).say], facts: [], recipe: r }; // v31
+    var tn = turned(c); if (tn && TAKES[r.mech] !== tn && !/^(ward|pact)$/.test(r.mech) && !(m.schools[0] === 'Manipulation' && opened(c, 'Manipulation').ok)) return { ok: false, turned: tn, why: ['Your soul runs backwards. It takes ' + TAKEN[tn][0] + ' in and makes mana of it, and it can never do the opposite. Say what you take it out of: “' + TAKEN[tn][1] + '”.'], facts: [], recipe: r };
+    if (/^(still|quiet)$/.test(r.mech) && !canTake(c, r.mech)) why.push('Only a deviant soul can take ' + (r.mech === 'still' ? 'the motion' : 'the current') + ' out of a thing. Yours puts energy in' + (r.mech === 'still' ? ': “I hold them in place”.' : ': “lightning in them”.'));
+    if (r.mech === 'cool' && !canTake(c, 'cool')) why.push('Only a deviant soul can take the heat out of a thing. Yours puts energy in. You can still throw ice (“three spears of ice”) or stop them moving (“I hold them in place”).');
+    if (m.lay && LAY.EL[m.lay].dev && !canTake(c, r.mech)) why.push(m.lay === 'dark' ? 'Only a deviant soul can take light in. Yours can only give it out: “a flash of light all around me”.' : 'Only a deviant soul can keep heat out of something. Yours can only put its own energy into the world.');
+    if (sys() && mine.indexOf(school) < 0 && !m.schools.some(function (s) { return opened(c, s).ok; }) && !(r.mech === 'l_mana' && r.at === 'me' && opened(c, 'Manipulation').training)) return { ok: false, closed: m.schools[0], why: [opened(c, m.schools[0]).say], facts: [], recipe: r }; // v31
     if (r.mech === 'cool' && r.dT >= ROOM) why.push('Nothing gets colder than absolute zero: from 20 °C you can take away at most 293 K.');
     if (r.mech === 'haste' && r.speed > 60) why.push('A body pushed past 60 m/s tears itself apart. Your soul will not do that to you.');
     if (r.mech === 'react' && r.mass > 500) why.push('A reaction needs matter to react with: there is not that much of them to corrode.');
     if (r.mech === 'heal' && r.mass > 20) why.push('There is not that much of you to rebuild.');
     if (!m.self && r.distance > reach(c, school)) why.push('Your control reaches ' + Math.round(reach(c, school)) + ' m; the target is ' + Math.round(r.distance) + ' m away.');
-    var B = budget(c, school) * (off ? 0.5 : 1), E = m.E(r, isFinite(B) ? B : 1e30);
-    if (off) facts.push('Not your soul’s leaning (' + (mine.join(' and ') || 'none') + '): it converts half as much of this per cast.');
+    var B = budget(c, school) * (off ? OFF : 1), E = m.E(r, isFinite(B) ? B : 1e30);
+    if (off) facts.push('Not your soul’s leaning (' + (mine.join(' and ') || 'none') + '): it converts a quarter as much of this per cast, for the same mana, and it lands half as hard.');
     if (!(E >= 0) || !isFinite(E)) why.push('That needs more energy than exists.');
     facts.push(m.name + ': ' + m.law + (r.mech === 'pact' ? '' : ' = ' + fmtJ(E)));
     if (r.mech !== 'pact') facts.push('Your soul converts up to ' + fmtJ(B) + ' of ' + school + ' per cast.');
@@ -348,9 +369,11 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     var ratio = r.mech === 'pact' ? r.soul / 10 : (isFinite(B) ? del / B : 1), cap = cxCap(c, school), pcap = isOwner(c) ? 99999 : PCAP[cap - 1];
     var raw = Math.round(6 + 54 * Math.sqrt(clamp(ratio, 0, 4)));
     var p = m.self && r.mech !== 'heal' && r.mech !== 'regen' ? 0 : Math.round(Math.min(raw, pcap) * sh.f);
+    if (off) p = Math.round(p * OFFP);
     if (r.on) p = 0; // nothing touches them but what the world does
     var maxMp = sys() ? sys().stats(c).mp : 100;
     var mp = r.mech === 'pact' ? 0 : isFinite(B) ? Math.max(1, Math.round(maxMp * (0.04 + 0.45 * E / B))) : 0;
+    var gain = 0; if (tn && TAKES[r.mech] === tn) { gain = Math.max(2, Math.round(mp * 0.8)); mp = 0; facts.push(m.lay ? 'It costs you nothing. What you take in comes back as mana while it lasts.' : 'It costs you nothing: it gives you ' + gain + ' mana, if there is room for it.'); if (m.lay) gain = 0; }
     if (raw > pcap && p) facts.push('Your ' + school + ' mastery holds the power at ' + pcap + '; more energy is wasted until you master it further.');
     var fx = [];
     switch (r.mech) {
@@ -363,7 +386,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
       case 'react': fx.push('corrode'); break;
       case 'toxin': fx.push('poison'); break;
       case 'disrupt': fx.push('stun'); break;
-      case 'drain': fx.push('drain'); break;
+      case 'drain': fx.push('drain'); break; case 'still': fx.push('slow'); if (ratio >= .3) fx.push('stun'); break; case 'quiet': fx.push('weaken'); if (ratio >= .3) fx.push('stun'); break;
       case 'mana': fx.push('weaken'); if (ratio >= .3) fx.push('stun'); break;
       case 'ward': fx.push('shield'); break;
       case 'haste': fx.push('haste'); break;
@@ -376,9 +399,9 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     facts.push('It starts slowly and comes faster and faster: ' + (gather < 0.3 ? 'a blink' : gather.toFixed(1) + ' s') + ' to gather, before practice.');
     var charge = gather >= 0.9 || (r.mech === 'pact' && r.soul >= 8) ? 1 : 0;
     if (charge) facts.push('While it gathers you are open: a hit can break it.');
-    facts.push('Costs ' + (r.mech === 'pact' ? r.soul + '% of your life' : mp + ' mana') + ' · power ' + (p || '—'));
+    facts.push('Costs ' + (r.mech === 'pact' ? r.soul + '% of your life' : gain ? 'nothing, and gives ' + gain + ' mana' : mp + ' mana') + ' · power ' + (p || '—'));
     return { ok: true, why: [], facts: facts, recipe: tidy(r), E: E, delivered: del, budget: B, school: school,
-      spell: { q: sh.q * Math.sqrt(gr.eff), dT: sh.dT == null ? undefined : sh.dT, castMs: Math.round(Math.max(120, gather * 1000)), p: p, mp: mp, fx: fx, self: m.self ? 1 : 0, heal: r.mech === 'heal' || r.mech === 'regen' ? 1 : 0, charge: charge, phys: m.phys ? 1 : 0, mul: m.mul || 1, soul: r.mech === 'pact' ? r.soul / 100 : 0, school: school } };
+      spell: { q: sh.q * Math.sqrt(gr.eff), dT: sh.dT == null ? undefined : sh.dT, castMs: Math.round(Math.max(120, gather * 1000)), p: p, mp: mp, gain: gain || undefined, fx: fx, self: m.self ? 1 : 0, heal: r.mech === 'heal' || r.mech === 'regen' ? 1 : 0, charge: charge, phys: m.phys ? 1 : 0, mul: m.mul || 1, soul: r.mech === 'pact' ? r.soul / 100 : 0, school: school } };
   }
   /* bind a checked recipe into a spell the fight engine understands */
   function toSpell(name, text, res) {
@@ -391,7 +414,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
   var LEAN_NAME = { duration: 'time', distance: 'dist' };
   function up(x, k) { if (!(x > 0)) return '0'; var v = x * k, r = Math.round(v); if (Math.abs(v - r) > 1e-9 * Math.max(1, v)) r = Math.ceil(v); return r < 9e15 ? String(r) : BigInt(r).toString(); }
   function leanForm(spell) {
-    var r = spell && spell.recipe, at = spell && spell.at; if (!r || r.then || !at || !M[r.mech]) return null;
+    var r = spell && spell.recipe, at = spell && spell.at; if (!r || r.then || !at || !M[r.mech] || M[r.mech].dev) return null;
     var f = ['mech := .' + r.mech];
     M[r.mech].fields.concat(M[r.mech].self ? [] : ['distance']).forEach(function (k) { if (r[k] != null) f.push((LEAN_NAME[k] || k) + ' := ' + up(+r[k], LEAN_UNITS[k])); });
     var stmt = 'Laws { ' + f.join(', ') + ' } ' + Math.max(1, at.L | 0) + ' ' + Math.max(0, at.m | 0);
@@ -399,5 +422,5 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     return { key: (h >>> 0).toString(36), statement: stmt };
   }
 
-  root.ELY_PHYS = { opened: opened, MECH_WORDS: MECH_WORDS, scale: scale, C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, rate: rate, gatherS: gatherS, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
+  root.ELY_PHYS = { opened: opened, turned: turned, canTake: canTake, TAKES: TAKES, TAKEN: TAKEN, OFF: OFF, hm: hm, MECH_WORDS: MECH_WORDS, scale: scale, C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, rate: rate, gatherS: gatherS, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
 })(typeof window !== 'undefined' ? window : globalThis);

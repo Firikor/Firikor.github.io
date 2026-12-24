@@ -98,16 +98,22 @@
   };
   function giftOf(c) { var k = SYS.kit(c), g = k && !SYS.isOwner(c) && k.clear && !(k.clear.d === 'hell' && k.clear.downs) && GIFTS[k.clear.d]; return g || null; }
   function borrowed(c, fn) { // whoever made the spell understands it, so it is worked out with their understanding and not with yours
-    var k = SYS.kit(c), was = k.study, all = JSON.parse(JSON.stringify(was || {})); all.f = all.f || {}; if (B) Object.keys(B.FIELDS).forEach(function (q) { all.f[q] = Math.max(all.f[q] || 0, 60); }); k.study = all; var dv = k.deviant; k.deviant = dv || { lent: 1 }; try { return fn(); } finally { if (dv) k.deviant = dv; else delete k.deviant; if (was) k.study = was; else delete k.study; }
+    var k = SYS.kit(c), was = k.study, all = JSON.parse(JSON.stringify(was || {})); all.f = all.f || {}; if (B) Object.keys(B.FIELDS).forEach(function (q) { all.f[q] = Math.max(all.f[q] || 0, 60); }); k.study = all; var dv = k.deviant; k.deviant = { lent: 1 }; try { return fn(); } finally { if (dv) k.deviant = dv; else delete k.deviant; if (was) k.study = was; else delete k.study; }
   }
   function given(c, G) { // a spell somebody else made, sized to what your soul can turn over in one cast
     return borrowed(c, function () {
       var P0 = root.ELY_PHYS, r = JSON.parse(JSON.stringify(G.r)), parts = [r].concat(r.then || []), mine = SYS.schoolsOf(c);
-      parts.forEach(function (q, i) { var m = P0.MECH[q.mech], s = m.schools.filter(function (x) { return mine.indexOf(x) >= 0; })[0], bud = P0.budget(c, s || m.schools[0]) * (s ? 1 : 0.5); P0.scale(q, q.mech, bud * G.share[i] / m.E(q, bud)); if (q.mech === 'heat' && q.dT < 140) { q.mass *= q.dT / 140; q.dT = 140; } /* a little, properly hot, and not a lot, slightly warm */ if (q.mech === 'launch' && q.speed > 60) { q.mass *= q.speed * q.speed / 3600; q.speed = 60; } ['force', 'mass', 'speed', 'dT'].forEach(function (x) { if (q[x]) q[x] = Number(q[x].toPrecision(3)); }); });
+      parts.forEach(function (q, i) { var m = P0.MECH[q.mech], s = m.schools.filter(function (x) { return mine.indexOf(x) >= 0; })[0], bud = P0.budget(c, s || m.schools[0]); P0.scale(q, q.mech, bud * G.share[i] / m.E(q, bud)); if (q.mech === 'heat' && q.dT < 140) { q.mass *= q.dT / 140; q.dT = 140; } /* a little, properly hot, and not a lot, slightly warm */ if (q.mech === 'launch' && q.speed > 60) { q.mass *= q.speed * q.speed / 3600; q.speed = 60; } ['force', 'mass', 'speed', 'dT'].forEach(function (x) { if (q[x]) q[x] = Number(q[x].toPrecision(3)); }); });
       var ck = P0.check(c, r, G.text); if (!ck.ok) return { why: ck.why }; var sp = P0.toSpell(G.name, G.text, ck); sp.gift = c.level || 1; (G.fx || []).forEach(function (x) { if ((sp.fx = sp.fx || []).indexOf(x) < 0) sp.fx.push(x); }); return { spell: sp };
     });
   }
-  function giftSpell(c, G) { var top = given(c, GIFTS.hell), x = G === GIFTS.hell ? top : given(c, G); if (x.spell && top.spell) x.spell.p = Math.round(Math.min(150, (top.spell.p || 0) * 1.5) * G.of); return x; }
+  var TURNED = { Thermal: ['The Cold Square', 'The square they stand on goes cold, and so do they. What was in them is in you now.', 'cool'], Kinetic: ['Check', 'Everything they were about to do stops, and the going of it goes into you.', 'still'], Electromagnetic: ['Lights Out', 'What was firing in them goes quiet, and you are a little brighter.', 'quiet'] };
+  function giftTurned(c, G) { // a soul that runs backwards cannot hold a spell that puts something out. It gets one that takes
+    var P0 = root.ELY_PHYS, d = P0.turned(c), T = TURNED[d], k = SYS.kit(c), was = k.study, ck; k.study = Object.assign({}, was, { f: { force: 60, heat: 60, light: 60, matter: 60, life: 60, soul: 60 } });
+    try { var r = P0.defaults(c, T[2], 0.7); r.distance = 9; r.form = 'pillar'; r.from = 'ground'; ck = P0.check(c, r, T[1]); } finally { if (was) k.study = was; else delete k.study; }
+    if (!ck.ok) return { why: ck.why }; var sp = P0.toSpell(T[0], T[1], ck); sp.gift = c.level || 1; var top = given(c, GIFTS.hell); if (top.spell) sp.p = Math.round(Math.min(150, (top.spell.p || 0) * 1.5) * G.of); return { spell: sp };
+  }
+  function giftSpell(c, G) { if (root.ELY_PHYS.turned(c)) return giftTurned(c, G); var top = given(c, GIFTS.hell), x = G === GIFTS.hell ? top : given(c, G); if (x.spell && top.spell) x.spell.p = Math.round(Math.min(150, (top.spell.p || 0) * 1.5) * G.of); return x; }
   function at(k, fn) { for (var i = 0; i < (k.forged || []).length; i++) if (k.forged[i] && fn(k.forged[i])) return i; return -1; }
   function keep(c, k, i, make) { // put it in, or let it grow. 1 when it is new
     var old = i >= 0 ? k.forged[i] : null; if (old && (c.level || 1) < old.gift * 1.15 + 1) return 0; var s = make().spell; if (!s) return 0; if (old) { if (old.evo) s.evo = old.evo; k.forged[i] = s; return 0; } k.forged.push(s); return 1;

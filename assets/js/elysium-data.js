@@ -13,13 +13,14 @@
     Demon:           { plain: 'paying with your own life', c: '#ff3b5c', g: '⛧', effect: 'soulcost',   skills: [['Demon Bite', 30, 0], ['Pact Unleashed', 48, 0]] }
   },
   sealed: ['Spatial'], // wanted in the lore, too difficult to learn for now
-  /* v31: nobody is born to these. Each asks more of a soul than the last, and each has to be understood before it can be done.
-     level, and what you must know (elysium-body.js: study fields, 0 to 100; den: density, the skill of holding energy packed tight) */
+  /* v31: force, heat and light come naturally. These four do not, and no level hands them to you.
+     train: you hone the sense of mana, sit with it for hours, and then may only practise it until it holds. after: grows out of another one.
+     teach: somebody has to show you, and you have to be ready. away: whoever could teach it is not in this part of the world */
   later: {
-    Healing: { level: 8, study: { life: 10, soul: 5 }, why: 'You read how a soul says its body should look, and build that, a grain of matter at a time, while a filter of antimatter takes out what should not be there.', until: 'Until then, food, rest and healers mend you.' },
-    Chemistry: { level: 10, study: { matter: 12, heat: 6 }, why: 'Nothing is thrown and nothing is pushed. You talk matter into reacting with itself, so you have to know what it is.', until: 'Until then, fire does most of what acid does.' },
-    Manipulation: { level: 12, study: { soul: 12 }, why: 'Mana itself, before it has been turned into anything: in the air, in you, and in the soul in front of you.', until: 'Until then your soul has to turn mana into something before it can throw it: force, heat or light.' },
-    Antimatter: { level: 20, study: { matter: 20, force: 15 }, den: 30, why: 'It is made in pairs and it destroys whatever holds it. You keep it in nothing but force, packed tight, or it goes off in your hands.', until: 'Until then, force packed tight is the nearest thing.' }
+    Manipulation: { train: { sense: 50, sit: 300, mastery: 100 }, why: 'Mana itself, before a soul has made anything of it. You cannot move what you cannot feel, and you can only feel it by sitting still for a very long time.', until: 'Until then your soul has to turn mana into something before it can throw it: force, heat or light.' },
+    Healing: { after: { of: 'Manipulation', mastery: 200 }, study: { life: 15 }, why: 'Manipulation in disguise: you read how a soul says its body should look, and guide matter back to that, a grain at a time.', until: 'Until then, food, rest and healers mend you.' },
+    Chemistry: { teach: 'ysolde', mastery: { Electromagnetic: 300 }, helps: 'Thermal', least: 150, study: { matter: 12 }, why: 'What holds matter together is electric. To make it let go and take hold of something else, you need a very fine hand with current, and heat to help it along. Without that all you can do is burn things.', until: 'Until then what you get is fire.' },
+    Antimatter: { away: 1, level: 60, why: 'It destroys whatever holds it. Nobody works it out alone and lives, so somebody who has survived it has to teach you, and only the very strongest souls can use it at all.', until: 'Until then, force packed tight is the nearest thing.' }
   },
 
   /* v5: one in-game day is an hour of real time. Free-magic attempts are counted per game day (elysium-tech.js). */

@@ -432,7 +432,7 @@ export function createWorld(opt) {
   const player = makeEntity({ id: 'me', kind: 'player', model: M.humanoid(me.kit && me.kit.look, me.species, { god: SYS().isOwner(me) }), mass: body.mass, H: body.height, r: 0.42 * (body.height / 1.76) });
   player.pos.set(startPlace.x, G.height(startPlace.x, startPlace.z), startPlace.z);
   const ST = meSys();
-  player.maxHp = ST.hp; player.maxMp = ST.mp; player.hp = opt.hp != null ? opt.hp : ST.hp; player.mp = ST.mp; player.maxSta = ST.sta || 100; player.stamina = player.maxSta; player.yaw = -Math.PI / 2; player.wounds = { legs: 0, arms: 0, ribs: 0, head: 0, eyes: 0, ears: 0 };
+  player.maxHp = ST.hp; player.maxMp = ST.mp; player.hp = opt.hp != null ? opt.hp : ST.hp; const backwards = () => !!(PHYS() && PHYS().turned(me)), fresh = () => (backwards() ? 0 : player.maxMp); player.mp = fresh(); player.maxSta = ST.sta || 100; player.stamina = player.maxSta; player.yaw = -Math.PI / 2; player.wounds = { legs: 0, arms: 0, ribs: 0, head: 0, eyes: 0, ears: 0 };
 
   /* NPCs of the City */
   const npcs = [];
@@ -763,6 +763,7 @@ export function createWorld(opt) {
   const flatDist = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
   const touchR = (s) => (s.range > 0 && s.range < 4 ? s.range : 1.5 * player.H / 1.76);
   const dirTo = (a, b, out) => { out.set(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z); const l = out.length(); return l > 1e-4 ? out.multiplyScalar(1 / l) : out.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); };
+  let seated = false; const yieldAt = (e) => { const a = e && e.engageArgs; return !a ? 0 : a.kind === 'spar' ? 0.4 : a.kind === 'law' ? 0.25 : a.kind === 'story' && a.who === 'wren' ? 0.35 : 0; }; // some fights are to the yield. Nobody can kill Wren
   function knock(e, dir, dv, up) { // momentum handed to a body: it slides rather than walks for a moment
     if (!e || e.practice || e.dead || !(dv > 0)) return;
     dv = Math.min(dv, 14); e.vel.x += dir.x * dv; e.vel.z += dir.z * dv; if (up) { e.vel.y += up; e.onGround = false; }
@@ -863,7 +864,7 @@ export function createWorld(opt) {
     if (!list.length) { setTarget(null); return; }
     const i = list.indexOf(locked); setTarget(list[(i + 1) % list.length]);
   }
-  function targetInfo(t) { return { name: t.name, level: t.level, type: t.type, hp: Math.max(0, Math.round(t.hp)), maxHp: t.maxHp, dist: Math.round(t.pos.distanceTo(player.pos)), status: Object.keys(t.status).filter((k) => t.status[k] > 0), charging: !!t.windup && t.windup.heavy, engaged: !!t.engaged, fam: t.fam, mass: t.mass }; }
+  function targetInfo(t) { return { name: t.name, level: t.level, type: t.type, hp: Math.max(0, Math.round(t.hp)), maxHp: t.maxHp, dist: Math.round(t.pos.distanceTo(player.pos)), status: Object.keys(t.status).filter((k) => t.status[k] > 0), charging: !!t.windup && t.windup.heavy, engaged: !!t.engaged, mark: yieldAt(t), fam: t.fam, mass: t.mass }; }
   let person = 0;
   async function engage(t) {
     if (enc || t.engaging || t.dead || (t.kind !== 'remote' && gms < person)) return; if (t.kind === 'remote') person = gms + 2500; // beasts wait their turn
@@ -923,7 +924,8 @@ export function createWorld(opt) {
     const lacks = MATT && s.recipe && (window.ELY_WEAVE ? window.ELY_WEAVE.parts(s.recipe) : [s.recipe]).find((r) => (r.on || r.of) && !MATT.find({ recipe: r }, tgt));
     if (lacks) { const q = lacks.on || lacks.of; emit('toast', { stone: 'There is no loose rock within your reach.', water: 'There is no water near enough.', wood: 'There is no fallen wood there.', tree: 'There is no tree within your reach.', grass: 'Nothing dry grows there.' }[q] || 'There is no ' + q + ' near enough.'); return false; }
     const cost = s.soul ? 0 : (s.mp || 0);
-    if (!owner && player.mp < cost) { emit('toast', 'Not enough mana.'); return false; }
+    if (!owner && player.mp < cost) { emit('toast', backwards() ? 'Your soul is empty. Take something in first.' : 'Not enough mana.'); return false; }
+    if (!owner && s.gain && player.mp + s.gain * 0.5 > player.maxMp) { emit('toast', 'Your soul is full. Spend some on your mana shield, or let it leak away.'); return false; }
     if (!owner && s.soul && player.hp <= player.maxHp * (s.soul + 0.02)) { emit('toast', 'Your life is too thin to pay for that.'); return false; }
     if (!auto) lastManual = now;
     if (tgt && tgt !== player) player.yaw = Math.atan2(tgt.pos.x - player.pos.x, tgt.pos.z - player.pos.z); // square up to what you strike
@@ -940,7 +942,7 @@ export function createWorld(opt) {
     if (n.kind === 'strike' && !s.weapon) { punchSide ^= 1; player.st.pside = player.model.userData.held ? 1 : punchSide; }
     ready[lane] = now + castMs + RT.rest(lane, meSys().agi, s.gk); if (off) emit('art', { name: s.name + ', off the blow', flow, on: 'cast' });
     if (lane === 'body') { sweat.might += 2; sweat.dexterity += s.move ? 3 : s.art && !/^n/.test(s.art) ? 2 : 0.7; sweat.endurance += 0.5; } else if (lane === 'soul') { sweat.capacity += 2; sweat.control += 2; }
-    if (!owner) player.mp -= cost;
+    if (!owner) player.mp = Math.min(player.maxMp, player.mp - cost + (s.gain || 0));
     if (s.soul && !owner) player.hp -= player.maxHp * s.soul;
     emit('cast', { slot, ms: castMs, gcd: SYS().RT.gcdMs(meSys().agi) });
     if (tgt && tgt !== player && tgt.kind === 'monster' && !tgt.engaged) engage(tgt);
@@ -990,8 +992,8 @@ export function createWorld(opt) {
         const m = player.mass, dv = s.dv || Math.sqrt(2 * E / m), mv = moveDir(), f = mv.lengthSq() > 0.01 ? mv.normalize() : _q.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
         if (s.jump || n.tech === 'spring') {
           if (!player.onGround && !player.swim) { emit('toast', 'Nothing under you to push off.'); return; }
-          player.vel.y = Math.max(0, player.vel.y) + dv * 0.8; player.vel.x += f.x * dv * 0.6; player.vel.z += f.z * dv * 0.6; player.onGround = false; player.jumped = true; player.slide = 0.6;
-        } else { player.vel.x += f.x * dv; player.vel.z += f.z * dv; player.slide = clamp(dv / 5, 0.25, 1.2); if (!player.onGround) player.vel.y = Math.max(player.vel.y, 0); }
+          player.vel.y += dv * 0.8; player.vel.x += f.x * dv * 0.6; player.vel.z += f.z * dv * 0.6; player.onGround = false; player.jumped = true; player.slide = 0.6;
+        } else { player.vel.x += f.x * dv; player.vel.z += f.z * dv; player.slide = clamp(dv / 5, 0.25, 1.2); } // a push sideways does nothing about the fall
         MF.impulse(player, f, E, !!(s.jump || n.tech === 'spring'));
         if (s.fx && s.fx.includes('haste') && !s.tech) player.status.haste = 5;
         MF.J(E, player.pos.clone().setY(player.pos.y + player.H + 0.3), '+' + dv.toFixed(1) + ' m/s');
@@ -1048,6 +1050,10 @@ export function createWorld(opt) {
         const boom = (ent) => { MF.annihilate(MF.center(ent, _q), E); knock(ent, dirTo(player, ent, _q), Math.sqrt(2 * E * 0.02) / (ent.mass || 70) * 3, 0.5); shake = Math.max(shake, clamp(E / 8000, 0.1, 0.8)); hitT(ent, s, falloff(s, ent), { J: E, tech }); };
         if (n.tier === 'touch') return boom(t);
         MF.hand(player, _q); MF.thrown(_q, t, 'speck', 1e-9, 40, boom); return;
+      }
+      case 'still': case 'quiet': {
+        if (!t) return; if (t.windup) { t.windup = null; t.st.windup = 0; } MF.drain(t, player, E); if (n.mech === 'quiet') MF.snuff(t); else if (t.vel) { t.vel.x *= 0.1; t.vel.z *= 0.1; t.status.stun = Math.max(t.status.stun || 0, clamp(E / ((t.mass || 70) * 29), 0.3, 2)); }
+        return hitT(t, s, falloff(s, t), { J: E, tech });
       }
       case 'disrupt': case 'drain': {
         if (!t) return;
@@ -1189,7 +1195,7 @@ export function createWorld(opt) {
       if (f === 'blind' && def === player) { MF.screenFlash(0.9); player.wounds.eyes = Math.max(player.wounds.eyes, 7); }
       if (f === 'blind' && def !== player && !(def.lost && def.lost.blind > 1)) def.status.blind = 5;
     }
-    if (enc && def === enc.foe && def.engageArgs && (def.engageArgs.kind === 'spar' && def.hp <= def.maxHp * 0.4 || def.engageArgs.kind === 'law' && def.hp <= def.maxHp * 0.25)) { def.hp = Math.max(1, def.hp); def.windup = null; emit('float', { text: 'yields', pos: def.pos.clone().setY(def.pos.y + 2.2), col: '#ffd98a' }); finish('win'); return { landed: true, dmg, blocked }; } // a bout is to the yield
+    if (enc && def === enc.foe && yieldAt(def) && def.hp <= def.maxHp * yieldAt(def)) { def.hp = Math.max(1, def.hp); def.windup = null; emit('float', { text: def.engageArgs.who === 'wren' ? 'she knows you' : 'yields', pos: def.pos.clone().setY(def.pos.y + 2.2), col: '#ffd98a' }); finish('win'); return { landed: true, dmg, blocked }; } // a bout is to the yield
     if (def !== player && def.hp <= 0) kill(def);
     if (def === player && player.hp <= 0) die();
     return { landed: true, dmg, blocked };
@@ -1225,7 +1231,7 @@ export function createWorld(opt) {
   }
   function respawn(at) {
     const p = at || CAMP.home() || nearestWell(); player.pos.set(p.x, G.height(p.x, p.z) + 1, p.z + 3); player.vel.set(0, 0, 0);
-    player.dead = false; player.st.dead = false; player.hp = Math.max(1, Math.round(player.maxHp * 0.3)); player.mp = player.maxMp * 0.5; locked = null; emit('target', null);
+    player.dead = false; player.st.dead = false; player.hp = Math.max(1, Math.round(player.maxHp * 0.3)); player.mp = fresh() * 0.5; locked = null; emit('target', null);
   }
   function nearestWell() {
     const known = (me.kit && me.kit.wells) || [];
@@ -1457,7 +1463,7 @@ export function createWorld(opt) {
     if (e.studio) { STUDIO.took(h.d); return; }
     const mine = enc && enc.foe === e; if (!mine) { e.hp = Math.max(1, e.hp - d); if (e.kind === 'monster' && !e.engaged && !enc && !e.cool && !player.dead) engage(e); return; }
     e.hp -= d; MF.wound(e, d / Math.max(1, e.maxHp)); emit('did', 'world:' + h.k);
-    if (e.engageArgs && (e.engageArgs.kind === 'spar' && e.hp <= e.maxHp * 0.4 || e.engageArgs.kind === 'law' && e.hp <= e.maxHp * 0.25)) { e.hp = Math.max(1, e.hp); e.windup = null; finish('win'); } else if (e.hp <= 0) kill(e);
+    if (yieldAt(e) && e.hp <= e.maxHp * yieldAt(e)) { e.hp = Math.max(1, e.hp); e.windup = null; finish('win'); } else if (e.hp <= 0) kill(e);
   }
   ART3 = ARTS ? createArts({ scene, player, ground: groundAt, solidAt, entities, emit, me, land: flown, lost: (a, far) => { refreshSkills(); emit('sound', { k: 'land', pos: player.pos }); if (far) emit('toast', 'Someone brings your ' + a.rec.form + ' back to you.'); } }) : null;
   const GEST = window.ELY_WEAVE ? createGesture({ player, me }) : null;
@@ -1670,7 +1676,7 @@ export function createWorld(opt) {
     if (G.onStair(player.pos.x, player.pos.z)) grade *= 0.35; // that is what steps are for
     const slopeK = grade > 0 ? clamp(1 - grade * 2.2, 0.3, 1) : clamp(1 - grade * 0.4, 1, 1.12); // Tobler-like: a 1-in-4 climb roughly halves your pace
     player.grade = grade;
-    if (sneaking && (sprint || enc && player.st.speed > 5)) sneaking = false; player.st.crouch = CAMP.resting ? 1 : player.st.crouch > 0.9 && !sneaking ? player.st.crouch : sneaking ? 0.85 : 0;
+    if (sneaking && (sprint || enc && player.st.speed > 5)) sneaking = false; player.st.crouch = CAMP.resting || seated ? 1 : player.st.crouch > 0.9 && !sneaking ? player.st.crouch : sneaking ? 0.85 : 0;
     let speed = 4.35 * (sneaking ? 0.45 : 1) * tr().pace * (player.wounds.legs > 0 ? 0.7 : 1) * slopeK * (window.ELY_DIG && ELY_DIG.speedFactor ? ELY_DIG.speedFactor(me) : 1) * CAMP.speedFactor() * (sprint ? 1.65 : 1) * (player.status.haste > 0 ? 1.3 : 1) * (player.status.slow > 0 || player.status.shock > 0 ? 0.6 : 1) * (player.swim ? 0.45 : 1) * (SYS().isOwner(me) ? 2.2 : 1) * (guarding || drawing ? 0.55 : 1); bowTick(dt); if (LAYS && want.lengthSq() > 0.05) speed = LAYS.runV(speed);
     if (player.rollT > 0) { // a roll (Dodge) or, untaught, a plain sidestep
       player.rollT -= dt; want = player.rollDir.clone(); speed = (player.rolling ? 10 : 6.5) * tr().roll; if (LAYS) speed = LAYS.dashV(speed); const k = 1 - player.rollT / player.rollLen;
@@ -1701,7 +1707,7 @@ export function createWorld(opt) {
     for (const k in player.status) if (player.status[k] > 0) { player.status[k] -= dt; if (k === 'regen') player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.06 * dt); if (k === 'burn') player.hp -= player.maxHp * 0.04 * dt; if (k === 'poison') player.hp -= player.maxHp * 0.03 * dt; }
     if (player.hp <= 0 && !player.dead) die();
     // regeneration (faster out of a fight)
-    player.mp = Math.min(player.maxMp, player.mp + SYS().RT.mpRegen(player.maxMp) * dt);
+    player.mp = clamp(player.mp + SYS().RT.mpRegen(player.maxMp) * dt * (backwards() ? -1 : 1), 0, player.maxMp); // manicules seep into a soul by themselves. Out of one that runs backwards, they seep away
     if (!enc && !player.dead) player.hp = Math.min(player.maxHp, player.hp + SYS().RT.hpRegen(player.maxHp) * dt * CAMP.regenK());
     // a press that came a moment too early is kept, not lost
     if (queued && now - queued.at > 620) queued = null; else if (queued && !castState && now >= (ready[SYS().RT.lane(queued.s)] || 0) && !(player.rollT > 0.16 && SYS().RT.lane(queued.s) === 'body')) { const q = queued; queued = null; fire(q.s, false, q.slot); }
@@ -1878,12 +1884,12 @@ export function createWorld(opt) {
     setMe(m) {
       const had = new Set(((me.kit && me.kit.titles) || []).map((t) => t.id)), got = ((m && m.kit && m.kit.titles) || []).filter((t) => !had.has(t.id) && !/r$/.test(t.id));
       if (had.size || (me.kit && me.kit.titles)) for (const t of got) { slowUntil = performance.now() + 2600; emit('title', t); }
-      const up = m && m.level > me.level; Object.assign(me, m); CAMP.refresh(); const s = meSys(); player.maxHp = s.hp; player.maxMp = s.mp; player.maxSta = s.sta || 100; if (up && !player.dead) { player.hp = player.maxHp; player.mp = player.maxMp; player.stamina = player.maxSta; Object.keys(player.wounds || {}).forEach((w) => { if (typeof player.wounds[w] === 'number') player.wounds[w] = 0; }); } refreshSkills(); refreshPet(); },
+      const up = m && m.level > me.level; Object.assign(me, m); CAMP.refresh(); const s = meSys(); player.maxHp = s.hp; player.maxMp = s.mp; player.maxSta = s.sta || 100; if (up && !player.dead) { player.hp = player.maxHp; if (!backwards()) player.mp = player.maxMp; player.stamina = player.maxSta; Object.keys(player.wounds || {}).forEach((w) => { if (typeof player.wounds[w] === 'number') player.wounds[w] = 0; }); } refreshSkills(); refreshPet(); },
     setSpawns(list) { clearMonsters((e) => e.engaged || list.some((s) => s.id === e.id)); list.forEach((s) => { if (HAMLET && HAMLET.step && s.x > -350 && Math.abs(s.z) < 240) return; /* the story has its own beasts */ if (!s.used && !CAMP.nearFire(s.x, s.z, 30)) addMonster(s); }); }, // v6-camp: nothing settles near a fire
     spawnFoe(src, kind, args) { const e = spawnFoe(src, kind, args); return e; }, endFoe: endBout, startBout, engageFoe: bout, cycleAim, get aim() { return aimSel; }, letGo, npc: (id) => npcs.find((x) => x.id === id) || null, get wounds() { return player.wounds; },
     removeFoe(e) { if (!e || e.gone) return; if (e.stands) return endBout(e); freeModel(e.model); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); },
     respawn, nearestWell, setRemote, dropRemote, setTarget, hop(d) { keys.Space = !!d; }, get lays() { return LAYS; }, get souls() { return SOULS; }, get realm() { return REALM; }, G, landChanged() { emit('pvp', { k: 'realm' }); }, holdStart, holdEnd, perceives, present(ids) { here = new Set(ids); },
-    setView(y, p) { yawCam = y; pitch = clamp(p * 0.4, -1.4, 1.4); }, look(y, p) { yawCam = y; pitch = p; }, get view() { return { yaw: yawCam, pitch, locked: isLocked() }; }, arrive(T) { arr = { t: 0, T }; },
+    sit(v) { seated = !!v; }, setView(y, p) { yawCam = y; pitch = clamp(p * 0.4, -1.4, 1.4); }, look(y, p) { yawCam = y; pitch = p; }, get view() { return { yaw: yawCam, pitch, locked: isLocked() }; }, arrive(T) { arr = { t: 0, T }; },
     teleportTo(id) { const p = G.place(id); if (p) { player.pos.set(p.x, G.height(p.x, p.z) + 0.5, p.z); player.vel.set(0, 0, 0); } },
     stormLevel(v) { skyMat.uniforms.uStorm.value = v; },
     liftStone(s, ok) { const o = s.obj.userData.rock; if (!o) return; const y0 = o.position.y; const t0 = performance.now(); const h = ok ? 0.9 : 0.06; (function up() { const t = (performance.now() - t0) / 1600; o.position.y = y0 + Math.sin(Math.min(1, t) * Math.PI) * h; if (t < 1) requestAnimationFrame(up); else o.position.y = y0; })(); player.st.charge = true; setTimeout(() => { player.st.charge = false; }, 1500); },
