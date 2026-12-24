@@ -22,5 +22,13 @@
   "by": "bishop",
   "at": "2026-12-22T21:36:13.318Z",
   "lean": "leanprover/lean4:v4.15.0"
+ },
+ "kst0s0": {
+  "ok": true,
+  "statement": "Laws { mech := .haste, speed := 7500000 } 1 0",
+  "spell": "Jump upwards 54",
+  "by": "capau",
+  "at": "2026-12-24T17:22:42.937Z",
+  "lean": "leanprover/lean4:v4.15.0"
  }
 }
