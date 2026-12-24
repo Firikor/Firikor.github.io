@@ -29,7 +29,7 @@
   function earned(had) { (SYS.kit(me()).titles || []).forEach(function (t) { if (had.indexOf(t.id) < 0 && !told[t.id]) { told[t.id] = 1; cards.push(t); } }); if (cards.length && !carding) { carding = true; nextCard(); } }
   function nextCard() { if (!cards.length) { carding = false; return; } if (document.querySelector('.sysw, .sg, .fk, .subs.on, .heartbar, #curtain:not(.up)') || (H.dialog && !H.dialog.hidden) || (panel && !panel.hidden) || (W && W.encounter)) return setTimeout(nextCard, 900); titleCard(cards.shift()); setTimeout(nextCard, 5600); }
   async function call(action, args, quiet) {
-    try { var r = await X.realm().act(me(), action, args || {}), had = (SYS.kit(me()).titles || []).map(function (t) { return t.id; }); X.setMe(r.me); earned(had); if (r.res && r.res.woke) wokeUp(r.res.woke); if (W) W.setMe(X.me()); if (r.res && r.res.page) addPage(r.res.page); if (r.res && r.res.land) { if (W && W.realm) { W.realm.apply(r.res.land); W.landChanged(); } delete r.res.land; } return r.res || {}; }
+    try { var r = await X.realm().act(me(), action, args || {}), had = (SYS.kit(me()).titles || []).map(function (t) { return t.id; }); X.setMe(r.me); earned(had); if (r.res && r.res.woke && action !== 'saga') wokeUp(r.res.woke); if (W) W.setMe(X.me()); if (r.res && r.res.page) addPage(r.res.page); if (r.res && r.res.land) { if (W && W.realm) { W.realm.apply(r.res.land); W.landChanged(); } delete r.res.land; } return r.res || {}; }
     catch (e) { if (!quiet) toast(e.message, 'bad'); return null; }
   }
 
@@ -411,6 +411,7 @@
     talkPlain(who);
   }
   function talkPlain(who) {
+    if (/^demon:/.test(who)) return window.ELY_REALMUI && window.ELY_REALMUI.demon(who.slice(6));
     if (/^say:/.test(who)) return window.ELY_REALMUI && window.ELY_REALMUI.talk(who.slice(4)); talkingTo = window.ELY_REALM && window.ELY_REALM.personOf(who) ? who : null; setTimeout(function () { talkingTo = null; }, 400);
     if (/^st:/.test(who)) return window.ELY_STORYUI && window.ELY_STORYUI.talk(who.slice(3)); if (who === 'azarius' && window.ELY_STORYUI && window.ELY_STORYUI.azarius()) return;
     var k = SYS.kit(me()), owner = isOwner();
@@ -493,18 +494,13 @@
   }
   setInterval(function () { if (!H.look || !W || !lookAt) return; var s = W.state; if (Math.hypot(lookAt.x - s.x, lookAt.z - s.z) > 4) { H.look.remove(); H.look = null; } }, 400);
   setInterval(function () { var hud = document.getElementById('hud'); if (!phone || !hud || hud.hidden || !W || !W.matter) return; var menu = hud.querySelector('.h-menu'); if (menu && !menu.querySelector('.h-btn.look')) menu.append(h('button', { class: 'h-btn look', title: 'Look closely (U)', onclick: lookClose }, h('span', null, '◉'), h('small', null, 'Look'))); }, 1500);
-  function wokeUp(name) { (function ask() { if (document.querySelector('.sysw, .sg, .fk') || !H.dialog.hidden || (W && W.encounter)) return setTimeout(ask, 900); if (window.ELY_SOUND) window.ELY_SOUND.play('system'); banner(name, 'What he put in your soul has opened its eyes. It is with your other skills.', 'win'); })(); }
-  function giftCard() { // what the God of Games left in you (v27)
-    var BS = window.ELY_BEASTS, g = BS && BS.giftOf && BS.giftOf(me()); if (!g) return null;
-    return h('section', { class: 'card gift' + (g.at >= 0 ? ' ok' : '') }, h('h3', null, BS.GIFT.name), h('p', null, BS.GIFT.what), h('p', { class: 'note' }, g.at >= 0 ? 'Awake. It grows when you do.' : 'Attached to your soul by the God of Games, and asleep. It wakes when you understand enough of everything.'),
-      g.at >= 0 ? null : h('ul', { class: 'st-list' }, g.fields.map(function (f) { return h('li', { class: 'st-row' }, h('div', null, h('b', null, f.name)), h('div', { class: 'st-bar' }, h('i', { style: { width: Math.min(100, f.have / f.need * 100) + '%' } }), h('span', null, Math.floor(f.have) + ' / ' + f.need))); })));
-  }
+  function wokeUp(name) { (function ask() { if (document.querySelector('.sysw, .sg, .fk') || !H.dialog.hidden || (W && W.encounter)) return setTimeout(ask, 900); if (window.ELY_SOUND) window.ELY_SOUND.play('system'); banner(name, 'The God of Games has left it in your soul. It is with your other skills.', 'win'); })(); }
   function studyView() {
     tutorial.did('notes');
     var B = window.ELY_BODY, m = me(), lib = atLibrary(), row = function (id, name, v, what, extra, book) {
       return h('li', { class: 'st-row' }, h('div', null, h('b', null, name), h('small', null, what)), h('div', { class: 'st-bar' }, h('i', { style: { width: v + '%' } }), h('span', null, Math.floor(v))), extra,
         book && !isOwner() ? h('button', { class: 'mini st-read', 'data-b': id, disabled: !lib || v >= B.BOOK_CAP, title: !lib ? 'The books are in the Library' : v >= B.BOOK_CAP ? 'Read. The rest is practice.' : '', onclick: function () { readBook(id); } }, v >= B.BOOK_CAP ? 'read' : 'read on it') : null); };
-    return h('div', { class: 'stack' }, giftCard(),
+    return h('div', { class: 'stack' },
       h('section', { class: 'card' }, h('h3', null, 'What you understand'), h('p', { class: 'note' }, 'A cast is as good as your understanding of what it does. Books take you to ' + B.BOOK_CAP + '; past that, only casting does.' + (lib ? '' : ' The books are in the Library, in the City.')),
         h('ul', { class: 'st-list' }, Object.keys(B.FIELDS).map(function (f) { return row(f, B.FIELDS[f].name, B.field(m, f), B.FIELDS[f].what, null, true); }))),
       window.ELY_MATTER ? h('section', { class: 'card' }, h('h3', null, 'What the world is made of'), h('p', { class: 'note' }, 'Everything out there is matter with its own numbers, and it does what matter does whether you understand it or not. Understanding shows you those numbers, lets a weave ask something of it, and decides how much of the cast goes where you meant. Look closely (U) at different pieces of it, read, and use it.'),

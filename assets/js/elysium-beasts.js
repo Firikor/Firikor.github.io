@@ -83,25 +83,67 @@
   var NAMES = { might: 'might', vitality: 'vitality', reflex: 'reflex', control: 'control', allXp: 'all xp', skillXp: 'skill xp' };
   function worth(t) { var b = t.buff || {}, o = []; if (b.stat) o.push([b.stat, b.v]); else if (b.vs) o.push(['against ' + b.vs, b.v]); else Object.keys(b).forEach(function (q) { o.push([q, b[q]]); }); return o.map(function (x) { return (x[1] > 0 ? '+' : '−') + Math.round(Math.abs(x[1]) * 100) + '% ' + (NAMES[x[0]] || x[0]); }).concat(t.sp ? ['+' + t.sp + ' SP'] : []).join(' · '); }
 
-  /* ───── what the God of Games puts into the soul of somebody who lived through Hell (v27) ─────
-     It costs nothing and takes no room. It sleeps until you understand enough of everything; then it is a skill like any other, and it keeps up with your soul. */
-  var GIFT = { name: 'The Rook Comes Down', what: 'What is under them holds them where they stand. A rook the size of a house comes down on the square. The square burns.', text: 'the ground holds them where they stand, then a rook comes down out of the sky on them and breaks, then a ring of fire bursts up out of the ground where it fell', need: { force: 40, heat: 40, light: 30, matter: 30, soul: 30, life: 20 } };
-  function giftOf(c) { // null, or how near it is to waking
-    var k = SYS.kit(c); if (!k || SYS.isOwner(c) || !k.clear || k.clear.d !== 'hell' || !B) return null; var F = Object.keys(GIFT.need).map(function (f) { return { id: f, name: B.FIELDS[f].name, have: B.field(c, f), need: GIFT.need[f] }; }), i = -1; (k.forged || []).forEach(function (s, n) { if (s && s.gift) i = n; });
-    return { fields: F, ready: F.every(function (f) { return f.have >= f.need; }), at: i };
+  /* ───── what the God of Games puts into the soul of somebody who lived through his board (v27) ─────
+     A whole spell, awake from the first minute. You do not understand it and you do not have to: he does. It takes no room, and it grows when you do.
+     Hell gives the Rook. Normal gives something half as strong, and Easy a little less than that. A clear counts only if you did not go down once. */
+  var GIFTS = {
+    hell: { name: 'The Rook Comes Down', of: 1, what: 'The floor holds them where they stand. A rook the size of a house comes down on them. The square burns.', text: 'the ground holds them where they stand, then a rook comes down out of the sky on them and breaks, then a ring of fire bursts up out of the ground where it fell', share: [0.16, 0.5, 0.28], fx: ['stun', 'burn'],
+      r: { mech: 'press', force: 4000, travel: 0.5, distance: 9, shape: 'bolt', dir: 'hold', then: [{ mech: 'launch', mass: 400, speed: 20, distance: 9, shape: 'bolt', form: 'rook', from: 'sky', size: 3, boom: 1, wait: 0.5 }, { mech: 'heat', mass: 0.6, dT: 300, distance: 9, shape: 'bolt', form: 'ring', from: 'ground', size: 2.4, wait: 0.9 }] } },
+    normal: { name: 'The Bishop Crosses', of: 0.5, what: 'A bishop of pale stone goes through them point first, corner to corner. What it touched burns.', text: 'a stone bishop flies through them point first, then fire comes up where it passed', share: [0.4, 0.18], fx: ['burn'],
+      r: { mech: 'launch', mass: 120, speed: 26, distance: 9, shape: 'bolt', form: 'bishop', size: 1.9, then: [{ mech: 'heat', mass: 0.4, dT: 300, distance: 9, shape: 'bolt', form: 'pillar', from: 'ground', size: 1.3, wait: 0.4 }] } },
+    easy: { name: 'The Pawn Goes First', of: 0.4, what: 'A stone pawn as big as you are comes up through the floor under them, and they go up with it.', text: 'a stone pawn comes up out of the ground under them', share: [0.5],
+      r: { mech: 'launch', mass: 90, speed: 18, distance: 9, shape: 'bolt', form: 'pawn', from: 'ground', size: 1.8 } }
+  };
+  function giftOf(c) { var k = SYS.kit(c), g = k && !SYS.isOwner(c) && k.clear && !k.clear.downs && GIFTS[k.clear.d]; return g || null; }
+  function borrowed(c, fn) { // whoever made the spell understands it, so it is worked out with their understanding and not with yours
+    var k = SYS.kit(c), was = k.study, all = JSON.parse(JSON.stringify(was || {})); all.f = all.f || {}; if (B) Object.keys(B.FIELDS).forEach(function (q) { all.f[q] = Math.max(all.f[q] || 0, 60); }); k.study = all; var dv = k.deviant; k.deviant = dv || { lent: 1 }; try { return fn(); } finally { if (dv) k.deviant = dv; else delete k.deviant; if (was) k.study = was; else delete k.study; }
   }
-  function needLine() { return Object.keys(GIFT.need).map(function (f) { return B.FIELDS[f].name + ' ' + GIFT.need[f]; }).join(' · '); }
-  function giftSpell(c) { // the whole of what your soul can turn over in one cast, in three parts
-    var P0 = root.ELY_PHYS, r = { mech: 'press', force: 4000, travel: 0.5, distance: 9, shape: 'bolt', dir: 'hold', then: [{ mech: 'launch', mass: 400, speed: 20, distance: 9, shape: 'bolt', form: 'rook', from: 'sky', size: 3, boom: 1, wait: 0.5 }, { mech: 'heat', mass: 0.6, dT: 300, distance: 9, shape: 'bolt', form: 'ring', from: 'ground', size: 2.4, wait: 0.9 }] }, parts = [r].concat(r.then), share = [0.16, 0.5, 0.28];
-    parts.forEach(function (q, i) { var m = P0.MECH[q.mech], bud = P0.budget(c, m.schools[0]), mine = SYS.schoolsOf(c), s = m.schools.filter(function (x) { return mine.indexOf(x) >= 0; })[0]; bud = P0.budget(c, s || m.schools[0]) * (s ? 1 : 0.5); P0.scale(q, q.mech, bud * share[i] / m.E(q, bud)); });
-    var L = r.then[0]; if (L.speed > 60) { L.mass *= L.speed * L.speed / 3600; L.speed = 60; } // it does not need to be fast. It is a rook
-    parts.forEach(function (q) { ['force', 'mass', 'speed', 'dT'].forEach(function (x) { if (q[x]) q[x] = Number(q[x].toPrecision(3)); }); }); var ck = P0.check(c, r, GIFT.text); if (!ck.ok) return { why: ck.why };
-    var sp = P0.toSpell(GIFT.name, GIFT.text, ck); sp.gift = c.level || 1; sp.p = Math.min(150, Math.round((sp.p || 0) * 1.5)); return { spell: sp };
+  function given(c, G) { // a spell somebody else made, sized to what your soul can turn over in one cast
+    return borrowed(c, function () {
+      var P0 = root.ELY_PHYS, r = JSON.parse(JSON.stringify(G.r)), parts = [r].concat(r.then || []), mine = SYS.schoolsOf(c);
+      parts.forEach(function (q, i) { var m = P0.MECH[q.mech], s = m.schools.filter(function (x) { return mine.indexOf(x) >= 0; })[0], bud = P0.budget(c, s || m.schools[0]) * (s ? 1 : 0.5); P0.scale(q, q.mech, bud * G.share[i] / m.E(q, bud)); if (q.mech === 'heat' && q.dT < 140) { q.mass *= q.dT / 140; q.dT = 140; } /* a little, properly hot, and not a lot, slightly warm */ if (q.mech === 'launch' && q.speed > 60) { q.mass *= q.speed * q.speed / 3600; q.speed = 60; } ['force', 'mass', 'speed', 'dT'].forEach(function (x) { if (q[x]) q[x] = Number(q[x].toPrecision(3)); }); });
+      var ck = P0.check(c, r, G.text); if (!ck.ok) return { why: ck.why }; var sp = P0.toSpell(G.name, G.text, ck); sp.gift = c.level || 1; (G.fx || []).forEach(function (x) { if ((sp.fx = sp.fx || []).indexOf(x) < 0) sp.fx.push(x); }); return { spell: sp };
+    });
   }
-  function settle(c, k) { // wakes it, and lets it grow when you have
-    var g = giftOf(c); if (!g || g.at < 0 && !g.ready) return 0; var old = g.at >= 0 ? k.forged[g.at] : null; if (old && (c.level || 1) < old.gift * 1.15 + 1) return 0; var s = giftSpell(c).spell; if (!s) return 0; if (old) { if (old.evo) s.evo = old.evo; k.forged[g.at] = s; return 0; } k.forged.push(s); return 1;
+  function giftSpell(c, G) { var top = given(c, GIFTS.hell), x = G === GIFTS.hell ? top : given(c, G); if (x.spell && top.spell) x.spell.p = Math.round(Math.min(150, (top.spell.p || 0) * 1.5) * G.of); return x; }
+  function at(k, fn) { for (var i = 0; i < (k.forged || []).length; i++) if (k.forged[i] && fn(k.forged[i])) return i; return -1; }
+  function keep(c, k, i, make) { // put it in, or let it grow. 1 when it is new
+    var old = i >= 0 ? k.forged[i] : null; if (old && (c.level || 1) < old.gift * 1.15 + 1) return 0; var s = make().spell; if (!s) return 0; if (old) { if (old.evo) s.evo = old.evo; k.forged[i] = s; return 0; } k.forged.push(s); return 1;
   }
-  (root.ELY_ACT_HOOKS = root.ELY_ACT_HOOKS || []).push({ after: function (c, k, action, a, ctx, res) { if (k && k.clear && k.clear.d === 'hell' && settle(c, k) && res) res.woke = GIFT.name; } });
+  function settle(c, k, res) {
+    var G = giftOf(c); if (G && keep(c, k, at(k, function (s) { return s.gift && !s.demon; }), function () { return giftSpell(c, G); }) && res) res.woke = G.name;
+    var d = k.demon && DEMONS[k.demon.id]; if (d) d.spells.forEach(function (S, n) { keep(c, k, at(k, function (s) { return s.demon === d.id && s.dn === n; }), function () { return demonSpell(c, d, n); }); });
+  }
 
-  root.ELY_BEASTS = { GIFT: GIFT, giftOf: giftOf, needLine: needLine, giftSpell: giftSpell, NEW: NEW, STORY: STORY, FAM: FAM, fed: fed, resolved: resolved, DEEDS: DEEDS, WHY: WHY, worth: worth, SLAM: 0.3 };
+  /* ───── demons (v27) ─────
+     Nobody is born with demon magic. A demon is somebody you meet. It has its own spells, the plain one it lends to anybody and the one only it can do; it lends them to you for as long as you let it eat.
+     What it eats: a share of your life while the contract stands, and a little more each time you ask. One contract at a time. Its spells go when it does. */
+  var DEMONS = {
+    tallow: { name: 'Tallow', lv: 8, take: 0.06, x: -98, z: -162, where: 'a table with one candle on it, where the path bends into the Hollows',
+      hello: ['Shut the door. There is no door? Then stand where the draught is.', 'I have been cold since before there were candles. People come by, and they are all so warm, and they never once think about it.', 'Let me have a little of yours. In return, I will show you what I do with it.'],
+      spells: [{ name: 'Snuff', pay: 0.04, k: 1, what: 'It takes the heat out of them, all at once, as you would pinch a wick.', text: 'the heat goes out of them', share: [0.6], r: { mech: 'cool', mass: 10, dT: 20, distance: 9, shape: 'bolt', form: 'hand', size: 1.2 } },
+        { name: 'Every Candle At Once', pay: 0.1, k: 1.6, what: 'Only Tallow does this. All the warmth it has ever taken from anybody is given back in one place.', text: 'fire comes up out of the ground in a ring round them, then falls on them out of the sky', share: [0.44, 0.5], fx: ['burn'], r: { mech: 'heat', mass: 0.6, dT: 300, distance: 9, shape: 'bolt', form: 'ring', from: 'ground', size: 2.2, then: [{ mech: 'heat', mass: 0.6, dT: 300, distance: 9, shape: 'bolt', form: 'pillar', from: 'sky', size: 2, boom: 1, wait: 0.6 }] } }] },
+    quill: { name: 'Mother Quill', lv: 20, take: 0.1, x: 36, z: 128, where: 'a desk in the grass where the path runs through the Strangler Jungle, with a ledger on it',
+      hello: ['Name. No, I have it here. You are in the book. Everybody is in the book.', 'I lend, and I am paid back. That is all I am. They call it a demon because they do not like the second half.', 'Sign, and what is owed to me falls due on whoever you point at.'],
+      spells: [{ name: 'Overdue', pay: 0.04, k: 1, what: 'Everything they have ever put off sits down on their shoulders.', text: 'a weight comes down on them and holds them', share: [0.7], fx: ['slow'], r: { mech: 'press', force: 4000, travel: 0.5, distance: 9, shape: 'bolt', dir: 'hold' } },
+        { name: 'With Interest', pay: 0.11, k: 1.6, what: 'Only Mother Quill does this. Nine quills as long as spears, one for each year, and then the weight.', text: 'nine needles fly at them from every side, then a weight comes down on them', share: [0.6, 0.34], r: { mech: 'launch', mass: 9, speed: 40, distance: 9, shape: 'bolt', form: 'needle', n: 9, from: 'sides', size: 2.2, then: [{ mech: 'press', force: 4000, travel: 0.5, distance: 9, shape: 'bolt', dir: 'hold', wait: 0.5 }] } }] },
+    choir: { name: 'The Under-Choir', lv: 60, take: 0.15, x: 512, z: 78, where: 'the last bend of the path before the Heart, under the roots, where the singing is',
+      hello: ['We are', 'we are', 'We are all of the people who were ever told to be quiet. We kept it. All of it.', 'Open your mouth and we will come out. It takes something from you. It took something from us.'],
+      spells: [{ name: 'Hush', pay: 0.05, k: 1, what: 'Whatever they were about to do, they forget how it starts.', text: 'their mana comes apart', share: [0.6], r: { mech: 'disrupt', share: 20, distance: 9, shape: 'bolt', form: 'ring', size: 1.6 } },
+        { name: 'All Of It', pay: 0.13, k: 1.7, what: 'Only the Under-Choir does this. Everything nobody was allowed to say, said once, by everybody.', text: 'the air itself hits them, then hits them again', share: [0.44, 0.5], r: { mech: 'launch', mass: 60, speed: 40, distance: 9, shape: 'bolt', form: 'burst', size: 2.2, boom: 1, then: [{ mech: 'launch', mass: 60, speed: 40, distance: 9, shape: 'bolt', form: 'ring', from: 'ground', size: 2.8, boom: 1, wait: 0.5 }] } }] }
+  };
+  Object.keys(DEMONS).forEach(function (id) { DEMONS[id].id = id; });
+  function demonSpell(c, d, n) { // paid for in life and not in mana, and it is the demon that casts
+    var S = d.spells[n], x = given(c, S); if (!x.spell) return x; var s = x.spell; s.demon = d.id; s.dn = n; s.mp = 0; s.soul = S.pay; s.p = Math.min(170, Math.round(Math.max(s.p || 0, given(c, GIFTS.normal).spell.p || 0) * S.k)); return x;
+  }
+  function drop(k, i) { k.forged.splice(i, 1); var sk = {}; Object.keys(k.sk || {}).forEach(function (id) { var m = /^f:(\d+)$/.exec(id), n = m && +m[1]; if (!m || n < i) sk[id] = k.sk[id]; else if (n > i) sk['f:' + (n - 1)] = k.sk[id]; }); k.sk = sk; }
+  (root.ELY_ACT_EXT = root.ELY_ACT_EXT || {}).demon = function (c, k, a, ctx, tl) {
+    var d = DEMONS[String(a.id || '')]; if (!d) tl.fail('Nobody answers to that name.'); if (tl.owner) tl.fail('It will not look at you. It made itself very small when you came in.');
+    if (a.end) { if (!k.demon || k.demon.id !== d.id) tl.fail('You have no contract with ' + d.name + '.'); delete k.demon; for (var i; (i = at(k, function (s) { return s.demon; })) >= 0;) drop(k, i); return { parted: d.name }; }
+    if (k.demon) tl.fail(k.demon.id === d.id ? 'You have already signed.' : DEMONS[k.demon.id].name + ' is already eating. There is not enough of you for two.'); if ((c.level || 1) < d.lv) tl.fail('There is not enough of you yet. Come back at level ' + d.lv + '.');
+    k.demon = { id: d.id, at: tl.now }; var bad = d.spells.map(function (S, n) { var x = demonSpell(c, d, n); if (x.spell) k.forged.push(x.spell); return x.why; }).filter(Boolean); if (bad.length) tl.fail(String(bad[0])); return { signed: d.name, spells: d.spells.map(function (S) { return S.name; }) };
+  };
+  (root.ELY_ACT_HOOKS = root.ELY_ACT_HOOKS || []).push({ after: function (c, k, action, a, ctx, res) { if (k && action !== 'demon' && (k.clear || k.demon)) settle(c, k, res); } });
+
+  root.ELY_BEASTS = { GIFTS: GIFTS, giftOf: giftOf, giftSpell: giftSpell, DEMONS: DEMONS, demonSpell: demonSpell, NEW: NEW, STORY: STORY, FAM: FAM, fed: fed, resolved: resolved, DEEDS: DEEDS, WHY: WHY, worth: worth, SLAM: 0.3 };
 })(typeof window !== 'undefined' ? window : globalThis);

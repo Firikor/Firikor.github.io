@@ -140,8 +140,9 @@
   /* the first step (v13): chosen once, on the God of Games' board. Each begins you a little further along one road. */
   var PATHS = { fist: 1, word: 1, road: 1, hand: 1 }; COOL.saga = 1;
   EXT.saga = function (c, k, a, ctx, tl) {
+    if (a.begin && /^(easy|normal|hell)$/.test(a.begin)) { if (!k.path) k.board = { d: a.begin, at: tl.now }; return { begun: a.begin }; } // v27: what the board gives you depends on having been on it for as long as it lasts
     var p = String(a.path || ''); if (tl.owner) tl.fail('It is your board.'); if (!PATHS[p]) tl.fail('There is no such step.'); if (k.path) tl.fail('You have already taken your first step.');
-    k.path = p; if (a.clear && /^(easy|normal|hell)$/.test(a.clear.d)) k.clear = { d: a.clear.d, saved: a.clear.saved ? 1 : 0 }; k.mats = k.mats || {}; k.mats.firesteel = (k.mats.firesteel || 0) + 1; store(c);
+    k.path = p; if (a.clear && k.board && k.board.d === a.clear.d && tl.now - k.board.at > 165e3) k.clear = { d: a.clear.d, saved: a.clear.saved ? 1 : 0, downs: Math.max(0, a.clear.downs | 0) }; delete k.board; k.mats = k.mats || {}; k.mats.firesteel = (k.mats.firesteel || 0) + 1; store(c);
     if (p === 'fist') learn(c, 's', 'aim', 3); if (p === 'word') Object.keys(FIELDS).forEach(function (f) { learn(c, 'f', f, 4, BOOK_CAP); });
     if (p === 'road') { k.mats.bread = (k.mats.bread || 0) + 3; k.mats.wood = (k.mats.wood || 0) + 4; } if (p === 'hand') { learn(c, 'b', 'humanoid', 10, BOOK_CAP); learn(c, 'f', 'life', 8, BOOK_CAP); }
     return { path: p };

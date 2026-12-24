@@ -67,9 +67,18 @@
     if (k.side) return ui().showDialog(s === 'monks' ? 'The Pagoda' : 'The sun', [k.side === s ? (s === 'monks' ? 'Your name is on the wall with the others.' : 'Not yet. Soon. You are doing so well.') : RL.SIDE[k.side].shut], [['Leave', ui().closeDialog]]);
     ui().showDialog(s === 'monks' ? 'The Pagoda' : 'The sun', L, [[s === 'monks' ? 'Take the vow' : 'Answer it', async function () { ui().closeDialog(); var r = await call('side', { s: s }); if (r) ui().banner(r.name, r.gift, s === 'sun' ? 'warn' : 'win'); }], ['Say nothing, and go', ui().closeDialog, 'ghost']]);
   }
+  /* ───── a demon, at home ───── */
+  function demon(id) {
+    var D = window.ELY_BEASTS.DEMONS[id], k = kit(), on = k.demon && k.demon.id === id, bye = ['Go', ui().closeDialog, 'ghost'], pct = function (v) { return Math.round(v * 100) + '%'; };
+    if (on) return ui().showDialog(D.name, ['You are looking thin. Good.', 'Your spells are ' + D.spells.map(function (s) { return '“' + s.name + '”'; }).join(' and ') + '.'], [['End the contract', async function () { ui().closeDialog(); var r = await call('demon', { id: id, end: 1 }); if (r) ui().banner(D.name, 'You are your own again. The spells are not.', 'warn'); }], bye]);
+    ui().showDialog(D.name, D.hello, [['Read the contract', function () {
+      var L = ['It eats ' + pct(D.take) + ' of your life for as long as the contract stands. Its spells cost life and not mana. You can end it here whenever you like. One demon at a time.'].concat(D.spells.map(function (s) { return '“' + s.name + '” (' + pct(s.pay) + ' of your life a cast). ' + s.what; }));
+      ui().showDialog(D.name, L, [(me().level || 1) >= D.lv ? ['Sign', async function () { ui().closeDialog(); var r = await call('demon', { id: id }); if (r) ui().banner(D.name, 'It is yours, and you are its. ' + r.spells.join(' · '), 'warn'); }] : ['It says: not until level ' + D.lv, ui().closeDialog], bye]);
+    }], bye]);
+  }
   /* what the world says back */
   var HOOK = { solved: solved, stall: stall, jobdone: function (r) { done(r); worked(r); }, spared: function (o) { ui().banner(o.name, 'It looks at you for a long moment, and goes. +' + ((o.got || {}).xp || 0) + ' xp', 'win'); }, friend: function (c) { ui().banner(c.name, 'It remembers you.', 'win'); }, held: function (r) { ui().banner(r.held, r.from ? 'It was ' + r.from + '’s. It is yours.' : 'Your colours are up.', 'win'); }, vow: vow,
     realmCall: function (o) { return call(o[0], o[1], o[2]); }, realmLand: function (rev) { return X.realm().land(rev); } };
   Object.assign(X.world3d.hooks, HOOK);
-  window.ELY_REALMUI = { talk: talk, panel: panel, stall: stall, vow: vow, hooks: HOOK, get open() { return !!open; } };
+  window.ELY_REALMUI = { talk: talk, panel: panel, stall: stall, vow: vow, demon: demon, hooks: HOOK, get open() { return !!open; } };
 })();

@@ -322,7 +322,7 @@
       case 'body': if (owner || !SYS.spendBody(c)) fail('No SP to spend.'); break;
       case 'second': {
         var s2 = a.school;
-        if (owner || c.school2 || !SCH[s2] || s2 === c.affinity || s2 === 'Divine' || world.count < 1 || c.level < 5) fail('You cannot take a second magic type yet.');
+        if (owner || c.school2 || s2 === 'Demon' || !SCH[s2] || s2 === c.affinity || s2 === 'Divine' || world.count < 1 || c.level < 5) fail('You cannot take a second magic type yet.');
         c.school2 = s2; break;
       }
       case 'gate': { var g = SYS.gate(c); if (!SYS.passGate(c)) fail('The bottleneck holds.'); res.level = g.level; break; }
@@ -521,7 +521,7 @@
       }
       case 'did': { res = didEvent(c, a, now); break; }
       case 'unbind': {
-        var i = a.i | 0; if (!k.forged[i]) fail('No such spell.'); if (k.forged[i].gift) fail('That one was put there by somebody else. It does not come out.');
+        var i = a.i | 0; if (!k.forged[i]) fail('No such spell.'); if (k.forged[i].gift) fail(k.forged[i].demon ? 'That one is not yours. It goes when the contract does.' : 'That one was put there by somebody else. It does not come out.');
         k.forged.splice(i, 1);
         var sk = {}; Object.keys(k.sk).forEach(function (id) { var m = /^f:(\d+)$/.exec(id); if (!m) { sk[id] = k.sk[id]; return; } var n = +m[1]; if (n < i) sk[id] = k.sk[id]; else if (n > i) sk['f:' + (n - 1)] = k.sk[id]; });
         k.sk = sk; break;
@@ -588,6 +588,7 @@
     pick = pick || {};
     if (!isOwner({ alias: alias })) {
       if (!SCH[pick.school] || pick.school === 'Divine') fail('Choose a magic type.');
+      if (pick.school === 'Demon') fail('Nobody is born with demon magic. Demons are somebody you meet.');
       if (!validPick(pick.species, pick.origin)) fail('That species cannot start there.');
     }
     var c = newCharacter(alias, { species: pick.species || 'Human', origin: pick.origin || 'The Main Continent', school: pick.school || 'Kinetic', look: pick.look });

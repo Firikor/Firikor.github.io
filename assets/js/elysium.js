@@ -388,7 +388,7 @@
         choiceRow('Species', Object.keys(D.species), st.species, { info: function (k) { return { note: top(k) }; } }, function (k) {
           st.species = k; if (D.species[k].innate) st.school = D.species[k].innate; var sk = (D.look.skin[k] || []).concat(D.look.skin.common); if (sk.indexOf(st.look.skin) < 0) st.look.skin = sk[0]; draw(); }),
         choiceRow('Starting location', Object.keys(D.origins).filter(function (o) { return validPick(st.species, o); }), st.origin, { wide: true }, function (k) { st.origin = k; draw(); }),
-        choiceRow('Magic type', Object.keys(SCH).concat(D.sealed), st.school, { info: function (k) {
+        choiceRow('Magic type', Object.keys(SCH).filter(function (k) { return k !== 'Demon'; }).concat(D.sealed), st.school, { info: function (k) {
           if (D.sealed.indexOf(k) >= 0) return { sealed: true, g: '⌖', note: 'sealed' };
           return { c: SCH[k].c, g: SCH[k].g, note: share(k) };
         } }, function (k) { st.school = k; draw(); }),
@@ -515,7 +515,7 @@
           h('h3', null, 'Materials'),
           h('div', { class: 'tags' }, mats.length ? mats.map(function (m) { return chip(k.mats[m] + ' ' + m, 'mat'); }) : h('span', { class: 'note' }, 'monsters drop them'))),
         canSecond() ? h('section', { class: 'card' }, h('h3', null, 'Second magic type'), h('p', { class: 'note' }, 'A storm has passed. Your soul can take a second type, but no more.'),
-          h('div', { class: 'affs' }, Object.keys(SCH).filter(function (k2) { return k2 !== me.affinity; }).map(function (k2) {
+          h('div', { class: 'affs' }, Object.keys(SCH).filter(function (k2) { return k2 !== me.affinity && k2 !== 'Demon'; }).map(function (k2) {
             return h('button', { type: 'button', class: 'aff', style: { '--c': SCH[k2].c }, onclick: function () { learnSecond(k2); } }, h('span', { class: 'g' }, SCH[k2].g), k2); }))) : null));
   }
   function firstSteps() {

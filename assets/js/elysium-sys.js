@@ -194,10 +194,11 @@
   }
   function passives(c) {
     var k = kit(c), p = { dodge: 0, crit: 0, power: 0, resist: 0, status: 0, regen: 0, hp: 0, mp: 0, reflex: 0, terrain: 0 };
+    var dm = k.demon && root.ELY_BEASTS && root.ELY_BEASTS.DEMONS[k.demon.id]; if (dm) p.hp -= dm.take; // it is eating
     if (k.spirit && k.spirit.buff) for (var sx in k.spirit.buff) p[sx] = (p[sx] || 0) + k.spirit.buff[sx];
     return p;
   }
-  function slots(c) { var k = kit(c); return (k.forged.some(function (f) { return f && f.gift; }) ? 1 : 0) + 8; }
+  function slots(c) { var k = kit(c); return k.forged.filter(function (f) { return f && f.gift; }).length + 8; }
 
   /* ───── stats ───── */
   var OWNER_STATS = { hp: 99999, mp: 99999, str: 9999, int: 9999, agi: 9999, dex: 9999, sta: 1000 };
