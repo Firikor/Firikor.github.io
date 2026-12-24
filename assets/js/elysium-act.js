@@ -98,10 +98,9 @@
 
   /* the City's sparring monks, built at your level */
   function monkAt(m, me) {
-    var c = newCharacter(m.alias, { species: 'Human', origin: 'The Main Continent', school: m.school, tree: m.tree, look: m.look });
+    var c = newCharacter(m.alias, { species: 'Human', origin: 'The Main Continent', school: m.school, look: m.look });
     c.id = 'monk:' + m.alias; c.level = isOwner(me) ? 50 : me.level; c.xp = SYS.xpFor(c.level); c.masteries = {}; c.masteries[m.school] = Math.min(10000, c.level * 12);
     var k = SYS.kit(c); k.habits = m.style.map(function (x) { return Object.assign({ on: true }, x); });
-    for (var i = 1; i < 5; i++) SYS.buyNode(c, m.tree, i);
     while (SYS.sp(c).free > 0) SYS.spendBody(c);
     var st = 0, n = 0; while (SYS.pointsFree(c) > 0 && n++ < 5000) { SYS.alloc(c, SYS.STATS[st % 5], 1); st++; }
     // their techniques, at their level: the body's basics, and the first touch of their own school
@@ -242,12 +241,13 @@
     var recipe = a.recipe && typeof a.recipe === 'object' ? Object.assign({}, a.recipe) : ctx.judged || PHYS.parse(c, text);
     recipe = withTech(c, recipe, text, !a.recipe && !ctx.judged);
     if (!PHYS.MECH[recipe.mech]) fail('Pick what your soul does.');
+    if (a.replace != null && (k.forged[a.replace | 0] || {}).gift) fail('That one was put there by somebody else. It will not be told.');
     var old = a.replace != null ? k.forged[a.replace | 0] : null, back = old ? +old.sp || 0 : 0; // reshaping one you have gives its points back first
     var was = boundAs(c, recipe); if (was && !(old && old.name === was)) fail('You already bound that: ' + was + '. Cast it from your hand.');
     var ck = PHYS.check(c, recipe, text), rq = T.required(c, recipe);
     var match = rq.ok && rq.tech && !T.knows(c, rq.tech) && rq.learn ? rq.tech : null, slot = owner || !!old || k.forged.length < SYS.slots(c), cost = owner || !root.ELY_WEAVE ? 0 : root.ELY_WEAVE.sp(recipe, c); if (old && root.ELY_WEAVE && old.recipe && root.ELY_WEAVE.kind(old.recipe) === root.ELY_WEAVE.kind(recipe)) cost = 0; // the same thing with other numbers costs nothing
     if (ck.ok && slot && cost > 0 && cost > SYS.sp(c).free + back) fail('To have that as a skill at once takes ' + cost + ' SP, and you have ' + (SYS.sp(c).free + back) + '. Or weave it ' + Math.ceil(root.ELY_WEAVE.need(recipe) - root.ELY_WEAVE.done(c, recipe)) + ' more times and it is yours for nothing.');
-    if (ck.ok && !slot && !match) fail('No free slot to bind it: unbind a spell first, or master a tree to its fourth node.');
+    if (ck.ok && !slot && !match) fail('No free slot to bind it: unbind a spell first.');
     cool(c, 'forge', now);
     var left = T.attempts(c, now);
     if (!ck.ok) { // v7: no daily limit and no technique gate; only the physics and your soul's budget say no
@@ -320,7 +320,6 @@
       }
       case 'alloc': if (owner || SYS.STATS.indexOf(a.stat) < 0 || !SYS.alloc(c, a.stat, a.d > 0 ? 1 : -1)) fail('Cannot move that point.'); break;
       case 'body': if (owner || !SYS.spendBody(c)) fail('No SP to spend.'); break;
-      case 'node': { var st = SYS.nodeState(c, a.tree, a.i | 0); if (owner || !st.ok) fail(st.why || 'Cannot learn that.'); SYS.buyNode(c, a.tree, a.i | 0); break; }
       case 'second': {
         var s2 = a.school;
         if (owner || c.school2 || !SCH[s2] || s2 === c.affinity || s2 === 'Divine' || world.count < 1 || c.level < 5) fail('You cannot take a second magic type yet.');
@@ -424,7 +423,7 @@
         } else if (kind === 'spar') { var mk = D.monks[a.monk | 0]; if (!mk) fail('No such monk.'); foe = monkAt(mk, c); ez = 'city'; }
         else if (kind === 'story') { foe = root.ELY_STORY.foe(c, k, String(a.who || ''), fail); ez = 'edge'; }
         else if (kind === 'duel') { var fr = ctx.foe; if (!fr || String(fr.id) === String(c.id)) fail('No one to duel.'); if (Math.abs((fr.level || 1) - (c.level || 1)) >= DRAGON_GAP) { res = { dragon: { foe: fr.id, weaker: (fr.level || 1) < (c.level || 1) ? fr.id : c.id } }; break; } // the king does not allow it
-          foe = { id: fr.id, alias: fr.alias, level: fr.level, species: fr.species, affinity: fr.affinity, school2: fr.school2, stats: fr.stats, skills: fr.skills, masteries: fr.masteries, kit: { look: fr.kit.look, habits: fr.kit.habits, nodes: fr.kit.nodes, sk: fr.kit.sk, alloc: fr.kit.alloc, flesh: fr.kit.flesh, bodySP: fr.kit.bodySP, forged: fr.kit.forged, titles: fr.kit.titles, spirit: fr.kit.spirit, tamed: [], prof: {}, tech: fr.kit.tech, items: fr.kit.items, eq: fr.kit.eq } }; ez = 'city'; }
+          foe = { id: fr.id, alias: fr.alias, level: fr.level, species: fr.species, affinity: fr.affinity, school2: fr.school2, stats: fr.stats, skills: fr.skills, masteries: fr.masteries, kit: { look: fr.kit.look, habits: fr.kit.habits, sk: fr.kit.sk, alloc: fr.kit.alloc, flesh: fr.kit.flesh, bodySP: fr.kit.bodySP, forged: fr.kit.forged, titles: fr.kit.titles, spirit: fr.kit.spirit, tamed: [], prof: {}, tech: fr.kit.tech, items: fr.kit.items, eq: fr.kit.eq } }; ez = 'city'; }
         else if (kind === 'storm') { if (owner) fail('Storms bend around you.'); if (k.stormSeen != null && k.stormSeen >= world.count) fail('No storm is raging.'); foe = SYS.stormBeast(c, world.count); ez = 'city'; }
         else fail('Engage what?');
         k.enc = { id: now.toString(36) + Math.floor(rnd() * 1e6).toString(36), kind: kind, at: now, foe: foe, zone: ez }; if (kind === 'duel' && a.live) k.enc.live = 1;
@@ -522,7 +521,7 @@
       }
       case 'did': { res = didEvent(c, a, now); break; }
       case 'unbind': {
-        var i = a.i | 0; if (!k.forged[i]) fail('No such spell.');
+        var i = a.i | 0; if (!k.forged[i]) fail('No such spell.'); if (k.forged[i].gift) fail('That one was put there by somebody else. It does not come out.');
         k.forged.splice(i, 1);
         var sk = {}; Object.keys(k.sk).forEach(function (id) { var m = /^f:(\d+)$/.exec(id); if (!m) { sk[id] = k.sk[id]; return; } var n = +m[1]; if (n < i) sk[id] = k.sk[id]; else if (n > i) sk['f:' + (n - 1)] = k.sk[id]; });
         k.sk = sk; break;
@@ -591,7 +590,7 @@
       if (!SCH[pick.school] || pick.school === 'Divine') fail('Choose a magic type.');
       if (!validPick(pick.species, pick.origin)) fail('That species cannot start there.');
     }
-    var c = newCharacter(alias, { species: pick.species || 'Human', origin: pick.origin || 'The Main Continent', school: pick.school || 'Kinetic', tree: pick.tree, look: pick.look });
+    var c = newCharacter(alias, { species: pick.species || 'Human', origin: pick.origin || 'The Main Continent', school: pick.school || 'Kinetic', look: pick.look });
     c.id = id;
     return guard(c);
   }

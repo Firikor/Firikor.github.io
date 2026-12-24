@@ -83,5 +83,25 @@
   var NAMES = { might: 'might', vitality: 'vitality', reflex: 'reflex', control: 'control', allXp: 'all xp', skillXp: 'skill xp' };
   function worth(t) { var b = t.buff || {}, o = []; if (b.stat) o.push([b.stat, b.v]); else if (b.vs) o.push(['against ' + b.vs, b.v]); else Object.keys(b).forEach(function (q) { o.push([q, b[q]]); }); return o.map(function (x) { return (x[1] > 0 ? '+' : '−') + Math.round(Math.abs(x[1]) * 100) + '% ' + (NAMES[x[0]] || x[0]); }).concat(t.sp ? ['+' + t.sp + ' SP'] : []).join(' · '); }
 
-  root.ELY_BEASTS = { NEW: NEW, STORY: STORY, FAM: FAM, fed: fed, resolved: resolved, DEEDS: DEEDS, WHY: WHY, worth: worth, SLAM: 0.3 };
+  /* ───── what the God of Games puts into the soul of somebody who lived through Hell (v27) ─────
+     It costs nothing and takes no room. It sleeps until you understand enough of everything; then it is a skill like any other, and it keeps up with your soul. */
+  var GIFT = { name: 'The Rook Comes Down', what: 'What is under them holds them where they stand. A rook the size of a house comes down on the square. The square burns.', text: 'the ground holds them where they stand, then a rook comes down out of the sky on them and breaks, then a ring of fire bursts up out of the ground where it fell', need: { force: 40, heat: 40, light: 30, matter: 30, soul: 30, life: 20 } };
+  function giftOf(c) { // null, or how near it is to waking
+    var k = SYS.kit(c); if (!k || SYS.isOwner(c) || !k.clear || k.clear.d !== 'hell' || !B) return null; var F = Object.keys(GIFT.need).map(function (f) { return { id: f, name: B.FIELDS[f].name, have: B.field(c, f), need: GIFT.need[f] }; }), i = -1; (k.forged || []).forEach(function (s, n) { if (s && s.gift) i = n; });
+    return { fields: F, ready: F.every(function (f) { return f.have >= f.need; }), at: i };
+  }
+  function needLine() { return Object.keys(GIFT.need).map(function (f) { return B.FIELDS[f].name + ' ' + GIFT.need[f]; }).join(' · '); }
+  function giftSpell(c) { // the whole of what your soul can turn over in one cast, in three parts
+    var P0 = root.ELY_PHYS, r = { mech: 'press', force: 4000, travel: 0.5, distance: 9, shape: 'bolt', dir: 'hold', then: [{ mech: 'launch', mass: 400, speed: 20, distance: 9, shape: 'bolt', form: 'rook', from: 'sky', size: 3, boom: 1, wait: 0.5 }, { mech: 'heat', mass: 0.6, dT: 300, distance: 9, shape: 'bolt', form: 'ring', from: 'ground', size: 2.4, wait: 0.9 }] }, parts = [r].concat(r.then), share = [0.16, 0.5, 0.28];
+    parts.forEach(function (q, i) { var m = P0.MECH[q.mech], bud = P0.budget(c, m.schools[0]), mine = SYS.schoolsOf(c), s = m.schools.filter(function (x) { return mine.indexOf(x) >= 0; })[0]; bud = P0.budget(c, s || m.schools[0]) * (s ? 1 : 0.5); P0.scale(q, q.mech, bud * share[i] / m.E(q, bud)); });
+    var L = r.then[0]; if (L.speed > 60) { L.mass *= L.speed * L.speed / 3600; L.speed = 60; } // it does not need to be fast. It is a rook
+    parts.forEach(function (q) { ['force', 'mass', 'speed', 'dT'].forEach(function (x) { if (q[x]) q[x] = Number(q[x].toPrecision(3)); }); }); var ck = P0.check(c, r, GIFT.text); if (!ck.ok) return { why: ck.why };
+    var sp = P0.toSpell(GIFT.name, GIFT.text, ck); sp.gift = c.level || 1; sp.p = Math.min(150, Math.round((sp.p || 0) * 1.5)); return { spell: sp };
+  }
+  function settle(c, k) { // wakes it, and lets it grow when you have
+    var g = giftOf(c); if (!g || g.at < 0 && !g.ready) return 0; var old = g.at >= 0 ? k.forged[g.at] : null; if (old && (c.level || 1) < old.gift * 1.15 + 1) return 0; var s = giftSpell(c).spell; if (!s) return 0; if (old) { if (old.evo) s.evo = old.evo; k.forged[g.at] = s; return 0; } k.forged.push(s); return 1;
+  }
+  (root.ELY_ACT_HOOKS = root.ELY_ACT_HOOKS || []).push({ after: function (c, k, action, a, ctx, res) { if (k && k.clear && k.clear.d === 'hell' && settle(c, k) && res) res.woke = GIFT.name; } });
+
+  root.ELY_BEASTS = { GIFT: GIFT, giftOf: giftOf, needLine: needLine, giftSpell: giftSpell, NEW: NEW, STORY: STORY, FAM: FAM, fed: fed, resolved: resolved, DEEDS: DEEDS, WHY: WHY, worth: worth, SLAM: 0.3 };
 })(typeof window !== 'undefined' ? window : globalThis);

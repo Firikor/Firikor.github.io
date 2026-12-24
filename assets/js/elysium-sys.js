@@ -1,5 +1,5 @@
 /* Elysium rules engine. No DOM: everything here can be tested on its own.
-   Characters carry a `kit` (appearance, stat points, tree nodes, skill levels, habits, titles, counters). */
+   Characters carry a `kit` (appearance, stat points, skill levels, habits, titles, counters). */
 (function (root) {
   'use strict';
   var D = root.ELY_DATA;
@@ -27,7 +27,7 @@
     k.alloc = k.alloc || { might: 0, reflex: 0, vitality: 0, capacity: 0, control: 0 };
     if (!k.flesh) k.flesh = Object.assign({}, k.alloc); // v22: alloc is what the soul can sustain; flesh is how much of it the body has been trained to. Whoever was here before keeps what they had
     k.bodySP = k.bodySP || 0;
-    k.nodes = k.nodes || {};           // treeId -> number of nodes owned (in order)
+    delete k.nodes;                    // v27: the magic trees are gone; the points anyone had in them are free again
     k.sk = k.sk || {};                 // skillId -> { lv, xp }
     k.habits = k.habits || JSON.parse(JSON.stringify(D.defaultStyle));
     k.forged = k.forged || [];
@@ -135,12 +135,12 @@
   }
   function titleBuff(c, key) { return (kit(c).titles || []).reduce(function (s, t) { return s + (t.buff && t.buff[key] != null ? t.buff[key] : (t.buff && t.buff.stat === key ? t.buff.v : 0)); }, 0); }
 
-  /* ───── SP, stat points, trees ───── */
+  /* ───── SP, stat points ───── */
   function sp(c) {
     var k = kit(c), titleSP = (k.titles || []).reduce(function (s, t) { return s + (t.sp || 0); }, 0);
     var eden = k.gifts.eden ? Math.floor(c.level / 5) : 0;
     var total = 3 + 2 * (c.level - 1) + titleSP + eden + (root.ELY_WEAVE ? root.ELY_WEAVE.earned(k) : 0); // every fifth level of a skill of your own gives one
-    var spent = k.bodySP + Object.keys(k.nodes).reduce(function (s, t) { var n = k.nodes[t]; for (var i = 0; i < n; i++) s += D.nodeRules[i].sp; return s; }, 0) + (k.forged || []).reduce(function (s, f) { return s + (+f.sp || 0); }, 0) + (root.ELY_ARTS ? root.ELY_ARTS.spent(k) : 0); // skills you made hold the points they cost; unmake one and they come back
+    var spent = k.bodySP + (k.forged || []).reduce(function (s, f) { return s + (+f.sp || 0); }, 0) + (root.ELY_ARTS ? root.ELY_ARTS.spent(k) : 0); // skills you made hold the points they cost; unmake one and they come back
     return { total: total, spent: spent, free: total - spent };
   }
   var STATS = ['might', 'reflex', 'vitality', 'capacity', 'control', 'dexterity', 'endurance'], STAT_NAME = { might: 'Might', reflex: 'Speed', vitality: 'Vitality', capacity: 'Capacity', control: 'Control', dexterity: 'Dexterity', endurance: 'Endurance' };
@@ -165,21 +165,8 @@
     if (d < 0 && cur + d < 0) return false;
     var fl = flesh(c, stat); k.alloc[stat] = cur + d; k.flesh[stat] = d > 0 ? Math.min(cur + d, Math.round((fl + FELT * d) * 1000) / 1000) : Math.min(fl, cur + d); return true;
   }
-  function nodeState(c, treeId, i) {
-    var k = kit(c), t = D.trees[treeId], have = k.nodes[treeId] || 0, rule = D.nodeRules[i];
-    if (!t) return { ok: false, why: 'unknown tree' };
-    if (i < have) return { ok: false, owned: true };
-    if (schoolsOf(c).indexOf(t.school) < 0) return { ok: false, why: 'not your magic type' };
-    if (i > have) return { ok: false, why: 'learn the one before' };
-    var m = (c.masteries || {})[t.school] || 0;
-    if (m < rule.mastery) return { ok: false, why: 'needs ' + rule.mastery + ' mastery' };
-    if (sp(c).free < rule.sp) return { ok: false, why: 'needs ' + rule.sp + ' SP' };
-    return { ok: true, cost: rule.sp };
-  }
-  function buyNode(c, treeId, i) { var s = nodeState(c, treeId, i); if (!s.ok) return false; kit(c).nodes[treeId] = i + 1; return true; }
-
   /* ───── skills (v5): the techniques you know (elysium-tech.js), then your bound spells. Each has its own level.
-     Starting school spells and the trees' spell nodes are retired; the trees' passive nodes and slots stay. ───── */
+     Starting school spells are retired. ───── */
   var EFFECT_FX = { burn: ['burn'], corrode: ['corrode'], swift: ['shock'], interrupt: ['stun'] };
   function skNeed(s) { return Math.round(12 * Math.pow(2, (s - 1) / 10)); }
   function skills(c) {
@@ -207,14 +194,10 @@
   }
   function passives(c) {
     var k = kit(c), p = { dodge: 0, crit: 0, power: 0, resist: 0, status: 0, regen: 0, hp: 0, mp: 0, reflex: 0, terrain: 0 };
-    Object.keys(k.nodes).forEach(function (tid) {
-      var t = D.trees[tid]; if (!t) return;
-      for (var i = 0; i < k.nodes[tid]; i++) { var d = t.nodes[i][1]; if (d && d.p == null) for (var x in d) p[x] = (p[x] || 0) + d[x]; }
-    });
     if (k.spirit && k.spirit.buff) for (var sx in k.spirit.buff) p[sx] = (p[sx] || 0) + k.spirit.buff[sx];
     return p;
   }
-  function slots(c) { var k = kit(c); return Math.max(8, 1 + Object.keys(k.nodes).filter(function (t) { return k.nodes[t] >= 4; }).length); return 1 + Object.keys(k.nodes).filter(function (t) { return k.nodes[t] >= 4; }).length; }
+  function slots(c) { var k = kit(c); return (k.forged.some(function (f) { return f && f.gift; }) ? 1 : 0) + 8; }
 
   /* ───── stats ───── */
   var OWNER_STATS = { hp: 99999, mp: 99999, str: 9999, int: 9999, agi: 9999, dex: 9999, sta: 1000 };
@@ -243,7 +226,7 @@
     var spTot = 3 + 2 * (L - 1), per = spTot * 5 / 2 / 5, m = Math.min(10000, 12 * L), lvl = Math.max(1, Math.round(L * .8));
     // v5: everyone starts with a punch (power ~13) and learns techniques one at a time, so a typical player's best move
     // grows with level (14 + 6·√(L−1), reaching the old 50 at level 37) before the old ceiling of 60 at mastery 800
-    var best = Math.min(50, 14 + 6 * Math.sqrt(L - 1)); if (m >= D.nodeRules[4].mastery) best = 60;
+    var best = Math.min(50, 14 + 6 * Math.sqrt(L - 1)); if (m >= 800) best = 60;
     return { st: { hp: 100 + 14 * (L - 1) + 8 * per, mp: 42 + 5 * (L - 1) + 4 * per, str: 13 + 2 * (L - 1) + per, int: 13 + 2 * (L - 1) + per, agi: 13 + Math.floor(1.5 * (L - 1)) + per },
       power: 0.7 * best * Math.min(2.5, 1 + m / 400) * 1.08, lv: lvl, soft: Math.max(TUNE.hpFloor, best / 50) };
   }
@@ -621,7 +604,7 @@
 
   root.ELY_SYS = { isOwner: isOwner, GOD_LEVEL: GOD_LEVEL, PLAYER_CAP: PLAYER_CAP, needAt: needAt, xpFor: xpFor, levelFor: levelFor, huntXp: huntXp,
     kit: kit, schoolsOf: schoolsOf, nextGate: nextGate, addXp: addXp, gate: gate, passGate: passGate, titles: titles, sp: sp, STATS: STATS,
-    statCeiling: statCeiling, pointsFree: pointsFree, spendBody: spendBody, alloc: alloc, nodeState: nodeState, buyNode: buyNode,
+    statCeiling: statCeiling, pointsFree: pointsFree, spendBody: spendBody, alloc: alloc,
     honeUsed: honeUsed, skills: skills, skNeed: skNeed, skillXp: skillXp, skLv: skLv, passives: passives, slots: slots, stats: stats, monster: monster, fighter: fighter, fight: fight,
     flesh: flesh, trainBody: trainBody, STAT_NAME: STAT_NAME, judge: judge, validate: validate, TUNE: TUNE, bounties: bounties, bountyTick: bountyTick, claimBounty: claimBounty, explore: explore, stormBeast: stormBeast, stormSurvived: stormSurvived, spellFrom: spellFrom, EFFECTS: EFFECTS, train: train, afterHunt: afterHunt, maxComplexity: maxComplexity, tally: tally, lift: lift, titleBuff: titleBuff, dayKey: dayKey, RT: RT, expectedHit: expectedHit, petOf: petOf };
 })(typeof window !== 'undefined' ? window : globalThis);

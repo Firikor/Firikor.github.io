@@ -165,6 +165,23 @@ G.PATHS = [
   [[292, 48], [280, -30]],
   [[292, 48], [420, 60], [516, 70], [600, 20]]
 ];
+/* v27: the way from here to there along what is actually walkable: the streets of the City, the great stair and the worn paths, as one graph.
+   Off the path costs more than on it, so the way joins the path early and leaves it late. Returns [[x, z, inTheWild], …] ending at the goal. */
+let WAYS = null;
+function ways() {
+  if (WAYS) return WAYS; const N = [], E = [], R = G.RAMP, id = (x, z) => { let i = N.findIndex((n) => Math.hypot(n[0] - x, n[1] - z) < 1.5); if (i < 0) { i = N.length; N.push([x, z, G.onStair(x, z) ? 1 : G.zoneAt(x, z) === 'city' ? 0 : 2]); E.push([]); } return i; };
+  const line = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 10)); let p = id(a[0], a[1]); for (let i = 1; i <= n; i++) { const q = id(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n), d = L / n; if (q === p) continue; E[p].push([q, d]); E[q].push([p, d]); p = q; } };
+  G.EDGES.forEach(([a, b]) => line(G.NODES[a], G.NODES[b])); line(G.NODES.gate, [R.x1 + 4, R.z]); G.PATHS.forEach((pl) => { for (let i = 0; i < pl.length - 1; i++) line(pl[i], pl[i + 1]); });
+  const L = G.LASTLIGHT; line([-214, 112], [L.x - 6, L.z]); line([L.x - 6, L.z], [-214, 144]); // round the fire
+  return (WAYS = { N, E });
+}
+G.way = function (ax, az, bx, bz) {
+  const { N, E } = ways(), far = Math.hypot(bx - ax, bz - az), side = (x, z) => G.onStair(x, z) ? 1 : G.zoneAt(x, z) === 'city' ? 0 : 2, sa = side(ax, az), sb = side(bx, bz), end = [bx, bz, sb === 2 ? 1 : 0]; if (far < 16) return [end];
+  const OFF = 2.4, ok = (s, n) => Math.abs(s - n) < 2, n = N.length, D = new Float64Array(n), P = new Int32Array(n).fill(-1), done = new Uint8Array(n); let best = ok(sa, sb) ? far * OFF : 1e9, last = -1;
+  for (let i = 0; i < n; i++) D[i] = ok(sa, N[i][2]) ? Math.hypot(N[i][0] - ax, N[i][1] - az) * OFF : 1e9;
+  for (;;) { let u = -1; for (let i = 0; i < n; i++) if (!done[i] && D[i] < 1e9 && (u < 0 || D[i] < D[u])) u = i; if (u < 0 || D[u] >= best) break; done[u] = 1; if (ok(sb, N[u][2])) { const c = D[u] + Math.hypot(N[u][0] - bx, N[u][1] - bz) * OFF; if (c < best) { best = c; last = u; } } for (const [v, d] of E[u]) if (D[u] + d < D[v]) { D[v] = D[u] + d; P[v] = u; } }
+  const out = [end]; for (let u = last; u >= 0; u = P[u]) out.unshift([N[u][0], N[u][1], N[u][2] === 2 ? 1 : 0]); return out;
+};
 G.pathDist = function (x, z) {
   let best = Math.max(0, Math.min(Math.hypot(x - G.LASTLIGHT.x, z - G.LASTLIGHT.z) - 15, Math.hypot(x - G.GLADE.x, z - G.GLADE.z) - 6)); // feet have worn the hamlet bare
   for (const pl of G.PATHS) for (let i = 0; i < pl.length - 1; i++) {

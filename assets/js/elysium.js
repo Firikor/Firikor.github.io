@@ -364,7 +364,7 @@
     return { el: box, redraw: draw };
   }
 
-  /* ───────────── origin pickers (species → starting location → magic type → first tree) ───────────── */
+  /* ───────────── origin pickers (species → starting location → magic type) ───────────── */
   function choiceRow(label, keys, cur, opts, onpick) {
     var row = h('div', { class: 'affs' + (opts.wide ? ' wide' : '') }, keys.map(function (k) {
       var info = opts.info ? opts.info(k) : {};
@@ -375,12 +375,11 @@
     return [h('div', { class: 'lbl' }, label), row];
   }
   function pickers() {
-    var st = { species: 'Human', origin: 'The Main Continent', school: 'Electromagnetic', tree: null, look: LOOK.auto(String(Math.random()), 'Human') };
+    var st = { species: 'Human', origin: 'The Main Continent', school: 'Electromagnetic', look: LOOK.auto(String(Math.random()), 'Human') };
     var box = h('div', { class: 'pickers' }), lookBox = h('div');
     var le = null;
     function draw() {
       if (!validPick(st.species, st.origin)) st.origin = Object.keys(D.origins).filter(function (o) { return validPick(st.species, o); })[0];
-      var trees = D.treesBySchool[st.school] || []; if (trees.indexOf(st.tree) < 0) st.tree = trees[0];
       var lean = D.species[st.species].lean || {};
       var top = function (k) { var l = D.species[k].lean || {}; if (D.species[k].innate) return 'almost always ' + D.species[k].innate; return Object.keys(l).sort(function (a, b) { return l[b] - l[a]; }).slice(0, 2).map(function (x) { return x + ' ' + l[x] + '%'; }).join(' · '); };
       var share = function (k) { var v = lean[k]; if (v == null) return null; return v === 0 ? 'unheard of in ' + st.species : v < 2 ? 'rare: under 1 in 50 ' + st.species : v + '% of ' + st.species; };
@@ -394,13 +393,12 @@
           return { c: SCH[k].c, g: SCH[k].g, note: share(k) };
         } }, function (k) { st.school = k; draw(); }),
         st.species === 'Giant' ? h('p', { class: 'note' }, st.school === 'Kinetic' ? 'A giant’s soul never stops holding its body up. Kinetic giants are born with Bear the Weight and Mountain Stride, and enhance their own bodies at half the mana.' : 'A giant whose soul is not kinetic is almost unheard of. It can be done; their bodies will not thank them.') : null,
-        choiceRow('First magic tree', trees, st.tree, { wide: true, info: function (k) { var t = D.trees[k]; return { c: t.c, t: t.name, note: t.nodes.filter(function (n) { return n[1] && n[1].p != null; }).map(function (n) { return n[0]; }).slice(0, 2).join(' · ') + ' …' }; } }, function (k) { st.tree = k; draw(); }),
         h('div', { class: 'lbl' }, 'Your face'), lookBox));
       if (!le) { le = lookEditor({ look: st.look, species: st.species }, { onchange: function (l) { st.look = l; } }); lookBox.append(le.el); }
       else { le.el.remove(); le = lookEditor({ look: st.look, species: st.species }, { onchange: function (l) { st.look = l; } }); lookBox.append(le.el); }
     }
     draw();
-    return { el: box, value: function () { return { species: st.species, origin: st.origin, school: st.school, tree: st.tree, look: st.look }; } };
+    return { el: box, value: function () { return { species: st.species, origin: st.origin, school: st.school, look: st.look }; } };
   }
 
   /* ───────────── gate ───────────── */
@@ -525,7 +523,6 @@
     var k = SYS.kit(me), killed = Object.keys(k.kills).length > 0, styled = JSON.stringify(k.habits) !== JSON.stringify(D.defaultStyle);
     var steps = [
       ['Put an SP into your body and place the points', k.bodySP > 0, function () { sub.sheet = 'overview'; show('sheet'); }],
-      ['Learn a second node in a magic tree', Object.keys(k.nodes).some(function (t) { return k.nodes[t] >= 2; }), function () { sub.magic = 'trees'; show('magic'); }],
       ['Change your fighting style, then test it in the lab', styled, function () { show('style'); }],
       ['Hunt in the Forest Edge', killed, function () { show('map', 'edge'); }],
       ['Drill a skill at the training ground', k.trained > 0, function () { show('map', 'city'); }],
@@ -613,26 +610,6 @@
       v === 'skills' ? skillsView() : v === 'wardrobe' ? wardrobe() : overview());
   }
 
-  /* ───────────── magic: trees and the spell forge ───────────── */
-  function treesView() {
-    var sp = SYS.sp(me), schools = SYS.schoolsOf(me);
-    return h('div', { class: 'stack' }, h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Magic trees'), chip(sp.free + ' SP free', sp.free > 0 ? 'ok' : '')),
-      h('p', { class: 'note' }, 'Each node costs SP and needs mastery in its magic type. Mastery grows every time you cast.')),
-      schools.map(function (s) {
-        return h('div', { class: 'stack' }, (D.treesBySchool[s] || []).map(function (tid) {
-          var t = D.trees[tid], have = (me.kit.nodes[tid] || 0);
-          return h('section', { class: 'card tree', style: { '--c': t.c } }, h('div', { class: 'cardhead' }, h('h3', null, t.name), chip(s + ' · mastery ' + fmt((me.masteries || {})[s] || 0))),
-            h('ol', { class: 'nodes' }, t.nodes.map(function (n, i) {
-              var stt = SYS.nodeState(me, tid, i), d = n[1] || {}, kind = i === 3 ? 'slot' : i === 4 ? 'cap' : d.p != null ? 'spell' : 'passive';
-              var desc = kind === 'slot' ? 'one more forged spell' : d.p != null ? [d.p ? 'power ' + d.p : null, d.mp ? d.mp + ' mp' : null, d.soul ? 'soul ' + Math.round(d.soul * 100) + '%' : null, d.charge ? 'charged' : null, d.self ? 'self' : null].concat(d.fx || []).filter(Boolean).join(' · ')
-                : Object.keys(d).map(function (x) { return '+' + Math.round(d[x] * 100) + '% ' + x; }).join(' · ');
-              return h('li', { class: 'node ' + kind + (i < have ? ' owned' : stt.ok ? ' open' : ' locked') },
-                h('b', null, n[0]), h('small', null, desc),
-                i < have ? chip('learned', 'ok') : h('button', { class: 'mini', disabled: !stt.ok, title: stt.why || '', onclick: async function () { if (await act('node', { tree: tid, i: i })) show('magic'); } }, stt.ok ? 'learn · ' + stt.cost + ' SP' : stt.why));
-            })));
-        }));
-      }));
-  }
   /* ───────────── spell forge: describe it, then the physics decides ───────────── */
   var forgeDraft = null, PROOFS = {};
   fetch((CFG.home || '/') + 'assets/data/proofs.json?t=' + Math.floor(Date.now() / 600000)).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { PROOFS = j || {}; }).catch(function () {});
@@ -697,7 +674,7 @@
           h('button', { class: 'mini del', onclick: async function (e) { if (!confirmStep(e.currentTarget)) return; if (await act('unbind', { i: i })) show('magic'); } }, 'unbind'));
       }))) : null);
   }
-  function magic() { var v = sub.magic || 'trees'; return h('div', null, subnav('magic', [['trees', 'Trees'], ['forge', 'Spell forge']]), v === 'forge' ? forgeView() : treesView()); }
+  function magic() { return h('div', null, forgeView()); }
 
   /* ───────────── fighting style: ordered habits (gambits) + a test lab ───────────── */
   function habitSlots() { return isOwner(me.alias) ? 12 : Math.min(12, 4 + Math.floor(me.level / 10)); }
@@ -912,8 +889,8 @@
     var list = (await realm.characters()).filter(function (c) { return c.id !== me.id; }), owner = isOwner(me.alias);
     var monks = isOwner(me.alias) ? [] : D.monks.map(monkAt);
     return h('div', { class: 'stack' }, monks.length ? h('section', { class: 'card' }, h('h3', null, 'Sparring monks'), h('p', { class: 'note' }, 'Practice partners at your level. Each fights with a style worth learning to counter.'),
-      h('ul', { class: 'foes' }, monks.map(function (m) { var tr = D.trees[m.kit.nodes ? Object.keys(m.kit.nodes)[0] : ''];
-        return h('li', null, portrait(m, 48, { round: true, frame: false }), h('div', null, h('b', null, m.alias), h('small', null, 'LV ' + m.level + ' · ' + m.affinity + (tr ? ' · ' + tr.name : ''))), h('span'),
+      h('ul', { class: 'foes' }, monks.map(function (m) { 
+        return h('li', null, portrait(m, 48, { round: true, frame: false }), h('div', null, h('b', null, m.alias), h('small', null, 'LV ' + m.level + ' · ' + m.affinity)), h('span'),
           h('button', { class: 'btn', onclick: function () { sparIdx(monks.indexOf(m)); } }, 'Spar')); }))) : null,
       h('section', { class: 'card arena' }, h('h3', null, 'Arena'), h('p', { class: 'note' }, 'Duels pit your fighting style against theirs. Nothing is lost but pride.'),
       h('ul', { class: 'foes' }, list.length ? list.map(function (c) {
@@ -1167,8 +1144,8 @@
         var monks = owner ? [] : D.monks.map(monkAt);
         body = [head('Sparring Hall', owner ? null : 'at your level'),
           owner ? h('p', { class: 'note' }, 'No monk will spar with a god.') :
-          h('ul', { class: 'foes' }, monks.map(function (m, i) { var tr = D.trees[Object.keys(m.kit.nodes || {})[0] || ''];
-            return h('li', null, portrait(m, 48, { round: true, frame: false }), h('div', null, h('b', null, m.alias), h('small', null, 'LV ' + m.level + ' · ' + m.affinity + (tr ? ' · ' + tr.name : ''))), h('span'),
+          h('ul', { class: 'foes' }, monks.map(function (m, i) { 
+            return h('li', null, portrait(m, 48, { round: true, frame: false }), h('div', null, h('b', null, m.alias), h('small', null, 'LV ' + m.level + ' · ' + m.affinity)), h('span'),
               h('button', { class: 'btn', onclick: function () { sparIdx(i); } }, 'Spar')); }))];
       } else if (id === 'tailor') {
         body = owner ? [head('Tailor'), h('p', { class: 'note' }, 'Nothing here fits a god.')] : [wardrobe()];
@@ -1518,7 +1495,7 @@
     me: function () { return me; }, setMe: function (m) { me = guard(m); }, realm: function () { return realm; }, world: function () { return world; }, sub: function () { return sub; },
     signOut: async function () { await realm.signOut(); me = null; tab = 'sheet'; render(); },
     giftSelect: function (c) { return sel([{ v: '', t: 'gift…' }, { v: 'godly', t: 'a godly gift' }, { v: 'eden', t: 'Blessing of Eden' }], '', async function (v) { if (!v) return; try { await realm.gift(c.id, v); toast('Gift given to ' + c.alias + '.'); } catch (x) { toast(x.message, 'bad'); } }); },
-    views: { overview: function () { return overview(); }, skillsView: function () { return skillsView(); }, treesView: function () { return treesView(); }, forgeView: function () { return forgeView(); },
+    views: { overview: function () { return overview(); }, skillsView: function () { return skillsView(); }, forgeView: function () { return forgeView(); },
       styleView: function () { return styleView(); }, wardrobe: function (t) { return wardrobe(t); }, bountyCard: function () { return bountyCard(); }, roster: function () { return roster(); }, guild: function (id) { return guild(id); } } };
 
   /* landing after falling through the home page */

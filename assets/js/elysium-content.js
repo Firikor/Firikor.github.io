@@ -1,66 +1,6 @@
-/* Elysium content: magic trees, fighting-style habits, terrain, looks, materials, titles.
+/* Elysium content: fighting-style habits, terrain, looks, materials, titles.
    Pure data. Names are placeholders; edit freely. Loaded after elysium-data.js. */
 (function (D) {
-  /* ── Magic trees ──
-     Each tree belongs to a magic type. Nodes, in order: a spell, a passive, a spell, a custom-spell slot, a capstone.
-     Spell: p = power, mp = mana, fx = statuses it applies, charge = takes a turn to gather (can be interrupted),
-     phys = uses Might instead of Control, self = targets yourself. Passive: bonuses (see SYS.passiveKeys). */
-  var T = function (school, name, c, n) { return { school: school, name: name, c: c, nodes: n }; };
-  D.trees = {
-    illusionist: T('Electromagnetic', 'Illusionist', '#ffcf33', [
-      ['Mirror Image', { p: 12, mp: 4, fx: ['blind'] }], ['Shimmering Veil', { dodge: .08 }],
-      ['Prismatic Lance', { p: 30, mp: 9 }], ['Weaver’s Slot'], ['Thousand Reflections', { p: 56, mp: 22, charge: 1, fx: ['blind', 'stun'] }]]),
-    stormcaller: T('Electromagnetic', 'Stormcaller', '#4fb3ff', [
-      ['Spark', { p: 15, mp: 4, fx: ['shock'] }], ['Conductor', { terrain: .25 }],
-      ['Chain Lightning', { p: 34, mp: 11, fx: ['shock'] }], ['Storm Slot'], ['Thunderhead', { p: 64, mp: 24, charge: 1, fx: ['shock', 'stun'] }]]),
-    flame: T('Thermal', 'Flame mage', '#ff5a2b', [
-      ['Ember', { p: 14, mp: 4, fx: ['burn'] }], ['Kindled Soul', { power: .08 }],
-      ['Fire Lash', { p: 32, mp: 10, fx: ['burn'] }], ['Hearth Slot'], ['Pyre', { p: 62, mp: 24, charge: 1, fx: ['burn', 'weaken'] }]]),
-    frost: T('Thermal', 'Frost mage', '#7fe3ff', [
-      ['Chill', { p: 12, mp: 4, fx: ['slow'] }], ['Cold Blood', { resist: .1 }],
-      ['Ice Spear', { p: 30, mp: 10, fx: ['freeze'] }], ['Rime Slot'], ['Absolute Stillness', { p: 54, mp: 22, charge: 1, fx: ['freeze', 'slow'] }]]),
-    force: T('Kinetic', 'Force mage', '#ff8a3d', [
-      ['Shove', { p: 15, mp: 3, phys: 1 }], ['Momentum', { crit: .08 }],
-      ['Impact Wave', { p: 33, mp: 9, phys: 1, fx: ['stun'] }], ['Force Slot'], ['Meteor Fist', { p: 66, mp: 22, charge: 1, phys: 1 }]]),
-    speedster: T('Kinetic', 'Speedster', '#ffe14d', [
-      ['Quickstep', { p: 0, mp: 4, self: 1, fx: ['haste'] }], ['Light Feet', { dodge: .06, reflex: .08 }],
-      ['Flurry', { p: 28, mp: 8, phys: 1, hits: 3 }], ['Rush Slot'], ['Blur', { p: 50, mp: 18, phys: 1, fx: ['haste'], hits: 4 }]]),
-    alchemist: T('Chemistry', 'Alchemist', '#7ee05a', [
-      ['Acid Splash', { p: 13, mp: 4, fx: ['corrode'] }], ['Steady Hands', { mp: .1 }],
-      ['Transmute Flesh', { p: 30, mp: 10, fx: ['weaken'] }], ['Crucible Slot'], ['Philosopher’s Fire', { p: 58, mp: 22, charge: 1, fx: ['corrode', 'burn'] }]]),
-    poisoner: T('Chemistry', 'Poisoner', '#b46bff', [
-      ['Venom Dart', { p: 10, mp: 3, fx: ['poison'] }], ['Toxic Blood', { status: .1 }],
-      ['Miasma', { p: 26, mp: 9, fx: ['poison', 'blind'] }], ['Vial Slot'], ['Black Bloom', { p: 52, mp: 20, charge: 1, fx: ['poison', 'weaken'] }]]),
-    annihilator: T('Antimatter', 'Annihilator', '#e04dff', [
-      ['Null Spark', { p: 20, mp: 7 }], ['Event Horizon', { power: .1 }],
-      ['Pair Burst', { p: 42, mp: 15 }], ['Void Slot'], ['Erasure', { p: 80, mp: 32, charge: 1 }]]),
-    filter: T('Antimatter', 'Filter', '#c8a0ff', [
-      ['Cleanse', { p: 0, mp: 5, self: 1, fx: ['cleanse'] }], ['Clean Soul', { resist: .15 }],
-      ['Matter Ward', { p: 0, mp: 9, self: 1, fx: ['shield'] }], ['Filter Slot'], ['Perfect Filter', { p: 0, mp: 20, self: 1, fx: ['shield', 'cleanse', 'regen'] }]]),
-    mender: T('Healing', 'Mender', '#5cffb0', [
-      ['Knit', { p: 18, mp: 5, self: 1, heal: 1 }], ['Living Blueprint', { regen: .02 }],
-      ['Renewal', { p: 0, mp: 9, self: 1, fx: ['regen'] }], ['Blueprint Slot'], ['Second Life', { p: 60, mp: 24, self: 1, heal: 1, fx: ['regen', 'shield'] }]]),
-    shaper: T('Healing', 'Shaper', '#ff9ec4', [
-      ['Bone Spur', { p: 16, mp: 4, phys: 1 }], ['Dense Body', { hp: .1 }],
-      ['Reshape', { p: 0, mp: 8, self: 1, fx: ['haste', 'shield'] }], ['Form Slot'], ['Perfect Form', { p: 48, mp: 20, phys: 1, fx: ['weaken'] }]]),
-    spellbreaker: T('Manipulation', 'Spellbreaker', '#a98bff', [
-      ['Disrupt', { p: 10, mp: 4, fx: ['stun'] }], ['Unravel', { status: .1 }],
-      ['Mana Rend', { p: 24, mp: 8, fx: ['drain'] }], ['Breaker Slot'], ['Silence', { p: 40, mp: 20, fx: ['stun', 'drain', 'weaken'] }]]),
-    mind: T('Manipulation', 'Mind mage', '#ff6bd6', [
-      ['Whisper', { p: 11, mp: 4, fx: ['weaken'] }], ['Inner Eye', { crit: .05, dodge: .04 }],
-      ['Forget', { p: 26, mp: 10, fx: ['blind', 'slow'] }], ['Memory Slot'], ['Puppet', { p: 46, mp: 22, charge: 1, fx: ['stun', 'weaken'] }]]),
-    pactbound: T('Demon', 'Pactbound', '#ff3b5c', [
-      ['Demon Bite', { p: 26, mp: 0, soul: .03 }], ['Hunger', { power: .12 }],
-      ['Pact Unleashed', { p: 46, mp: 0, soul: .05 }], ['Pact Slot'], ['Abyssal Contract', { p: 90, mp: 0, soul: .09, charge: 1 }]]),
-    summoner: T('Demon', 'Summoner', '#ff7a3d', [
-      ['Imp Swarm', { p: 14, mp: 0, soul: .02, hits: 3 }], ['Binding Circle', { resist: .08 }],
-      ['Call Fiend', { p: 34, mp: 0, soul: .04, fx: ['burn'] }], ['Circle Slot'], ['Legion', { p: 60, mp: 0, soul: .08, hits: 5 }]])
-  };
-  // Starting trees per magic type (the creator offers these).
-  D.treesBySchool = {};
-  Object.keys(D.trees).forEach(function (k) { var s = D.trees[k].school; (D.treesBySchool[s] = D.treesBySchool[s] || []).push(k); });
-  // Node rules by position: SP cost and mastery needed in that magic type.
-  D.nodeRules = [{ sp: 1, mastery: 0 }, { sp: 1, mastery: 40 }, { sp: 2, mastery: 150 }, { sp: 2, mastery: 300 }, { sp: 4, mastery: 800 }];
 
   /* ── Fighting styles: habits ──
      Each habit is a condition and an action. The first enabled habit whose condition holds, and whose action is possible, fires. */
@@ -140,11 +80,11 @@
   ];
   /* Sparring monks: practice partners at your level, each with a style worth learning to counter. */
   D.monks = [
-    { alias: 'Monk of the Still Palm', school: 'Manipulation', tree: 'spellbreaker', look: { skin: '#d39a6a', hair: 'none', hairCol: '#1b1b2f', eyes: 'sleepy', eyeCol: '#3d2a1e', outfit: 'monk', outCol: '#ff8a3d', trim: '#ffc53d', mark: 'dots', acc: 'none', hab: 'hills' },
+    { alias: 'Monk of the Still Palm', school: 'Manipulation', look: { skin: '#d39a6a', hair: 'none', hairCol: '#1b1b2f', eyes: 'sleepy', eyeCol: '#3d2a1e', outfit: 'monk', outCol: '#ff8a3d', trim: '#ffc53d', mark: 'dots', acc: 'none', hab: 'hills' },
       style: [{ c: 'foeCharging', a: 'interrupt' }, { c: 'foeLacks', v: 'weaken', a: 'cheapest' }, { c: 'always', a: 'strongest' }] },
-    { alias: 'Monk of the Ember', school: 'Thermal', tree: 'flame', look: { skin: '#9a5e3a', hair: 'topknot', hairCol: '#1b1b2f', eyes: 'fierce', eyeCol: '#ff4b2b', outfit: 'monk', outCol: '#ff4b2b', trim: '#1b1b2f', mark: 'lines', acc: 'none', hab: 'forest' },
+    { alias: 'Monk of the Ember', school: 'Thermal', look: { skin: '#9a5e3a', hair: 'topknot', hairCol: '#1b1b2f', eyes: 'fierce', eyeCol: '#ff4b2b', outfit: 'monk', outCol: '#ff4b2b', trim: '#1b1b2f', mark: 'lines', acc: 'none', hab: 'forest' },
       style: [{ c: 'foeLacks', v: 'burn', a: 'cheapest' }, { c: 'selfMp<', v: 20, a: 'guard' }, { c: 'always', a: 'strongest' }] },
-    { alias: 'Monk of the Wall', school: 'Healing', tree: 'mender', look: { skin: '#f6cfa6', hair: 'crop', hairCol: '#c8c8d8', eyes: 'round', eyeCol: '#19b48a', outfit: 'monk', outCol: '#19b48a', trim: '#fffaf0', mark: 'none', acc: 'circlet', hab: 'riverbank' },
+    { alias: 'Monk of the Wall', school: 'Healing', look: { skin: '#f6cfa6', hair: 'crop', hairCol: '#c8c8d8', eyes: 'round', eyeCol: '#19b48a', outfit: 'monk', outCol: '#19b48a', trim: '#fffaf0', mark: 'none', acc: 'circlet', hab: 'riverbank' },
       style: [{ c: 'selfHp<', v: 50, a: 'heal' }, { c: 'selfMp<', v: 30, a: 'guard' }, { c: 'always', a: 'strongest' }] }
   ];
   D.studentAt = 25;

@@ -26,11 +26,6 @@ html.flying .gate { background: linear-gradient(180deg, rgba(20, 16, 36, .78), r
 @keyframes hitflash { to { opacity: 0; } }
 .hud.dead::before { content: ''; position: fixed; inset: 0; background: rgba(0, 0, 0, .55); pointer-events: none; }
 .h-top { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; width: min(520px, 60vw); }
-.h-compass { position: relative; width: 100%; height: 26px; border-bottom: 1px solid rgba(233, 182, 92, .35); -webkit-mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); }
-.h-compass .cm { position: absolute; top: 2px; transform: translateX(-50%); font-family: var(--disp); font-weight: 600; font-size: 16px; letter-spacing: .1em; color: #efe4cc; text-shadow: 0 2px 6px #000; }
-.h-compass .cm.gold { color: var(--gold2); font-size: 13px; text-transform: uppercase; letter-spacing: .2em; top: 5px; }
-.h-compass .cm.jade { color: var(--jade); font-size: 13px; text-transform: uppercase; letter-spacing: .2em; top: 5px; }
-.h-compass .cm-mid { position: absolute; left: 50%; bottom: -1px; width: 1px; height: 8px; background: var(--gold2); }
 .h-zone { font-family: var(--disp); font-style: italic; font-size: 17px; color: #e8dcc2; text-shadow: 0 2px 8px #000; min-height: 1.2em; }
 .h-target { margin-top: 6px; width: min(380px, 80vw); text-align: center; padding: 6px 12px 8px; background: linear-gradient(180deg, rgba(10, 8, 20, .75), rgba(10, 8, 20, .35)); border-top: 1px solid rgba(255, 90, 90, .5); }
 .h-target .t-name { font-family: var(--disp); font-size: 20px; font-weight: 600; }
@@ -198,9 +193,6 @@ html.flying .gate { background: linear-gradient(180deg, rgba(20, 16, 36, .78), r
 .h-ctl .s-btns { display: flex; gap: 12px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
 .hud.touch .h-ctl { top: 56px; transform: translateX(-50%); max-height: calc(100vh - 80px); padding: 12px 14px; }
 .hud.touch .h-ctl .c-row { grid-template-columns: 1fr; } .hud.touch .h-ctl .c-n { grid-column: 1; }
-.h-compass .cm.obj { color: #ffd98a; font-size: 13px; letter-spacing: .08em; top: 4px; white-space: nowrap; font-weight: 600; }
-.h-compass .cm.obj.edge { transform: none; -webkit-mask-image: none; }
-.h-compass:has(.cm.obj.edge) { -webkit-mask-image: none; mask-image: none; }
 /* techniques */
 .tq-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .tq { padding: 10px 12px; border: 1px solid var(--hair); background: rgba(255, 255, 255, .02); }
@@ -319,7 +311,6 @@ html.flying .gate { background: linear-gradient(180deg, rgba(20, 16, 36, .78), r
 .h-target { cursor: pointer; pointer-events: auto; } .h-target .aim { color: #ffb03a; }
 .h-cast.weave::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: var(--win, 0); background: rgba(255, 240, 200, .28); border-left: 1px solid #fff0c8; } .h-cast.now { box-shadow: 0 0 16px rgba(255, 236, 190, .9); border-color: #fff0c8; }
 @media (max-width: 620px) { .st-row { grid-template-columns: 1fr 1fr; } }
-.h-compass .cm.gold { background: none; border: 0; box-shadow: none; padding: 0; min-height: 0; line-height: 1.2; }
 /* v12: sight, lost */
 .h-dark { position: fixed; inset: 0; pointer-events: none; opacity: var(--b, 0); background: radial-gradient(ellipse 38vmin 32vmin at 50% 56%, rgba(6, 3, 6, .2) 0%, rgba(6, 3, 6, .88) 75%, rgba(5, 3, 6, .97) 100%); backdrop-filter: blur(calc(var(--b, 0) * 4px)); }
 .hud.blind .h-mini, .hud.blind .h-target, .hud.blind .h-compass { opacity: .08; }
@@ -416,3 +407,10 @@ html.at-gate .ely { animation: gatein 1.5s ease both .5s; } @keyframes gatein { 
 .h-hint { top: auto; bottom: 150px; }
 .hud.touch .h-hint { bottom: 300px; }
 .heartbar { position: fixed; left: 50%; top: 27%; transform: translateX(-50%); z-index: 45; width: min(340px, 70vw); text-align: center; pointer-events: none; color: #e6d6ff; } .heartbar small { font: italic 500 20px var(--disp); text-shadow: 0 1px 8px #000; } .heartbar i { display: block; height: 5px; margin-top: 8px; background: rgba(20, 8, 30, .7); border: 1px solid rgba(217, 180, 255, .5); } .heartbar b { display: block; height: 100%; width: 0; background: #d9b4ff; } .heartbar.far small { color: #ff9a8a; }
+
+/* v27: one arrow that says which way to walk */
+.h-compass { display: grid; grid-template-columns: 40px auto; column-gap: 10px; align-items: center; padding: 5px 16px 5px 10px; background: rgba(10, 8, 20, .62); border: 1px solid rgba(233, 182, 92, .45); border-radius: 26px; max-width: 100%; }
+.h-compass.none { display: none; } .h-compass svg { width: 38px; height: 38px; grid-row: 1 / 3; transition: transform .18s linear; } .h-compass path { fill: #ffd98a; stroke: #1a1208; stroke-width: 1.5; stroke-linejoin: round; } .h-compass.here svg { opacity: .25; }
+.h-compass b { font-family: var(--disp); font-size: 18px; font-weight: 600; line-height: 1.1; color: #fff4dc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .h-compass small { font-size: 12.5px; line-height: 1.2; color: #ffd98a; white-space: nowrap; }
+.map-cv { max-width: 100%; aspect-ratio: auto; }
+.hud.touch .h-compass:not(.none) + .h-zone { display: none; }
