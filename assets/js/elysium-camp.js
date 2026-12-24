@@ -392,6 +392,21 @@
     var secs = 6 + 4 * kg; cdOf(k).wood = now + secs * 1000; g.wood = r1((g.wood || 0) + kg); mark(k, p.x, p.z, now);
     return { kg: r2(kg), left: r2(left - kg), secs: secs, key: df.key, enc: enc(c) };
   }
+  /* gather {k, x, z} (v32): whatever you have broken with your own hands. tree, log, rock, fern, cap. The page breaks it; what it is worth, how often and how far apart is decided here */
+  var GIVES = { tree: [['oak', 2], ['wood', 3]], log: [['wood', 3]], rock: [['basalt', 2]], fern: [['fibre', 1]], cap: [['dust', 1]] }, NEEDS = { tree: 3500, log: 800, rock: 1200, fern: 250, cap: 250 }, GATHER_DAY = 160, AGAIN = 3600e3;
+  function h01(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; }
+  function gatherAct(c, k, a, ctx, tl) {
+    var fail = tl.fail, now = tl.now, owner = tl.owner, p = xz(a, fail), kind = String(a.k || ''), L = GIVES[kind]; if (!L) fail('There is nothing to take from that.');
+    if (zoneOf(p.x, p.z) === 'city') fail('That belongs to somebody.'); travel(k, p.x, p.z, now, owner, fail);
+    var g = k.gather = k.gather || {}, day = Math.floor(now / 864e5), T = g.took = g.took || {}, key = kind + ':' + Math.round(p.x / 2) + ',' + Math.round(p.z / 2), was = T[key]; if (g.hday !== day) { g.hday = day; g.hand = 0; }
+    Object.keys(T).forEach(function (q) { if (now - T[q].t > AGAIN) delete T[q]; }); if (T[key] && T[key].n >= (kind === 'log' ? 2 : 1)) fail('There is nothing left of it.'); if (!owner && now - (g.lastG || 0) < NEEDS[kind]) fail('Not so fast.');
+    if (!owner && (g.hand || 0) >= GATHER_DAY) fail('Your hands are raw. That is enough for one day: ' + GATHER_DAY + ' kg.');
+    if (kind === 'rock' && h01(key) < 0.22) L = L.concat([['flint', 1]]); var got = [], dg = DIG(), kgOf = function (id) { return dg && dg.matKg ? dg.matKg(id) : 1; };
+    L.forEach(function (q) { var n = q[1]; while (n > 0 && !roomFor(c, n * kgOf(q[0]), owner)) n--; if (n > 0) { give(k, q[0], n); got.push([q[0], n, nameOf(q[0])]); g.hand = r1((g.hand || 0) + n * kgOf(q[0])); } });
+    if (!got.length) fail('You cannot carry any more. Put something down, or build with it.'); T[key] = { t: now, n: ((was || {}).n || 0) + 1 }; var ks = Object.keys(T); if (ks.length > 150) ks.sort(function (x, y) { return T[x].t - T[y].t; }).slice(0, ks.length - 150).forEach(function (q) { delete T[q]; }); g.lastG = now; mark(k, p.x, p.z, now);
+    if (root.ELY_BODY && !owner) root.ELY_BODY.learn(c, 'm', kind === 'rock' ? 'stone' : kind === 'fern' ? 'grass' : 'wood', 1); // your hands learn what it is
+    return { got: got, enc: enc(c) };
+  }
   /* forage {x, z}: fruit in the mire and the grove, roots at the edge and in the Heart; 12 s */
   function forageAct(c, k, a, ctx, tl) {
     var fail = tl.fail, now = tl.now, owner = tl.owner, p = xz(a, fail);
@@ -484,6 +499,7 @@
   var EXT = root.ELY_ACT_EXT = root.ELY_ACT_EXT || {}, COOL = root.ELY_ACT_COOL = root.ELY_ACT_COOL || {};
   EXT.camp = campAct; COOL.camp = 1;
   EXT.woodGather = woodAct; COOL.woodGather = 0.5;
+  EXT.gather = gatherAct; COOL.gather = 0.4;
   EXT.forage = forageAct; COOL.forage = 0.5;
   EXT.eat = eatAct; COOL.eat = 1;
   EXT.cook = cookAct; COOL.cook = 0.5;

@@ -192,6 +192,40 @@
     return out;
   }
   function parse(c, text) { var r = read(c, text); return r.recipe || parse1(c, text); }
+  /* v32: a spell as a model understood it. It names the parts in the same vocabulary the plain reader uses; everything it says is checked here, and the physics is still ours.
+     o: { parts: [{ do, made, form, from, path, dir, leap, at, way, on, of, n, size, pace, wait, last, boom, col, organ, power, num: {} }], means, note } */
+  function share(c, r) { var m = P.MECH[r.mech], mine = root.ELY_SYS ? root.ELY_SYS.schoolsOf(c) : [], sc = m.schools.filter(function (s) { return mine.indexOf(s) >= 0; })[0], B = P.budget(c, sc || m.schools[0]) * (sc ? 1 : 0.25); return isFinite(B) ? m.E(r, B) / B : 0; } // a kind that is not yours gives a quarter
+  function build(c, o) {
+    var L = (o && Array.isArray(o.parts) ? o.parts : []).slice(0, MAXP).map(function (x) {
+      if (!x || !P.MECH[x.do]) return null; var M = P.MECH[x.do], r;
+      if (M.lay) { var at = LAY.AT[x.at] ? x.at : 'me'; r = LAY.make(c, { el: M.lay, at: at, way: LAY.WAY[x.way] ? x.way : M.lay === 'force' && at !== 'me' && at !== 'blade' ? 'out' : undefined, lasts: clamp(+x.last || 20, 2, 120), full: x.full ? 1 : 0, rad: +x.rad > 0 ? clamp(+x.rad, 1, 12) : undefined }); }
+      else { r = P.defaults(c, x.do); if (!r) return null; r.mech = x.do; ['form', 'from', 'path', 'dir', 'leap', 'n', 'size', 'pace', 'last', 'boom', 'made'].forEach(function (k) { if (x[k] != null && x[k] !== '' && x[k] !== false) r[k] = x[k]; });
+        if (x.do === 'launch' && (x.made === 'stone' || !MADE[x.made])) delete r.made; if (/^(ground|stone|water|wood|tree|grass)$/.test(x.on || '') && /^(heat|cool|current|light|press|launch)$/.test(x.do)) r.on = x.on; if (x.of === 'water' && x.do === 'launch') r.of = 'water';
+        if (x.organ && root.ELY_BODY && root.ELY_BODY.ORGAN_NEED[x.organ] != null && !M.self) r.organ = x.organ; if (x.do === 'press' && !DIR[r.dir]) r.dir = 'away'; if (r.on && r.on !== 'stone') { delete r.form; delete r.from; } }
+      if (+x.wait > 0) r.wait = clamp(+x.wait, 0, 5); if (/^#[0-9a-f]{6}$/i.test(x.col || '')) r.col = x.col;
+      var said = 0; if (x.num && typeof x.num === 'object') Object.keys(x.num).forEach(function (k) { var v = +x.num[k]; if (P.FIELDS[k] && k in r && isFinite(v) && v > 0) { r[k] = v; said = 1; } }); if (+x.distance > 0 && 'distance' in r) r.distance = clamp(+x.distance, 1, 60);
+      var w = clamp(+x.power || 0, 0, 1), f = share(c, r); if (!said && w && f > 0 && x.do !== 'pact' && x.do !== 'l_draw') P.scale(r, r.mech, w * 0.95 / f); r._said = said; return r;
+    }).filter(Boolean); if (!L.length) return null;
+    var sum = 0, free = 0; L.forEach(function (r) { var e = share(c, r); if (r._said) sum += e; else free += e; }); if (sum + free > 0.96 && free > 0) { var k = Math.max(0.05, (0.94 - Math.min(0.85, sum)) / free); if (k < 1) L.forEach(function (r) { if (!r._said) P.scale(r, r.mech, k); }); }
+    L.forEach(function (r) { var s = shapeOf(r); ['form', 'from', 'path', 'dir', 'leap', 'n', 'size', 'pace', 'last', 'boom', 'made', 'col', 'wait', 'at', 'way', 'full', 'rad'].forEach(function (q) { if (s[q] == null) delete r[q]; else r[q] = s[q]; }); delete r._said; for (var q in r) if (typeof r[q] === 'number') r[q] = Number(r[q].toPrecision(3)); });
+    var out = L[0]; if (L.length > 1) out.then = L.slice(1); return out;
+  }
+  /* what the model is told: the whole language of a spell, once. It never changes, so the provider can keep it warm */
+  var TEACH = null;
+  function teach() {
+    if (TEACH) return TEACH; var ks = function (o) { return Object.keys(o).join('|'); };
+    return TEACH = ['You turn what a player says into a spell, for a game where magic is physics done by a soul. Understand what they mean, however oddly they put it, and build it faithfully from parts. Reply with JSON only:',
+      '{"parts":[1 to ' + MAXP + ' parts],"means":"what will be seen to happen, one sentence, present tense, under 22 words","note":""}',
+      'Every part has "do":',
+      'heat (fire, makes hot) · cool (takes heat out; needs a rare soul, so for ice weapons use launch made ice) · launch (throws matter; "made":' + ks(MADE) + ' or stone) · press (pure force on them; "dir":' + ks(DIR) + ') · haste (moves the caster; "leap":' + ks(LEAP) + ', or none to run faster) · current (lightning) · light (beam or flash) · react (acid) · toxin (poison) · annihilate (antimatter) · heal · regen (slow healing) · ward (shield round the caster) · mana (throws raw mana into their soul) · drain (takes their mana) · disrupt (breaks up their mana) · purge (cleans poison out of the caster) · still (stops things moving) · quiet (numbs nerves)',
+      'Magic that stays for a while instead of flying: "do":"l_force|l_warm|l_volt|l_glow|l_dark|l_chill|l_sour|l_venom|l_mana|l_draw|l_void" with "at":' + ks(LAY.AT) + ' (the caster’s body, weapon, a field round them, the ground where they stand), "last" seconds, and for l_force "way":' + ks(LAY.WAY) + '. l_force at me = stronger movements; way up = float; l_draw = draw mana from the air.',
+      'Optional on parts that fly: "form":' + ks(FORMS) + ' · "from":' + ks(FROM) + ' · "path":' + ks(PATH) + ' · "n" how many (max ' + MAXN + ') · "size" 0.4-3 · "pace" 0.4-2 · "boom":1 bursts on landing · "last" 0.5-8 s it goes on · "col":"#rrggbb" · "organ":brain|heart|eyes|head|spine|legs|belly|ears if aimed inside a body · "on":ground|stone|water|wood|tree|grass if it acts on that and not on a creature (stone = a loose rock already lying there).',
+      'On any part: "power" 0-1, the share of the soul’s strongest cast (0.35 if they do not say, 0.95 for all they have, 0.1 for gently; all parts together at most 1) · "wait" seconds after the part before · "num" only for numbers the player wrote, in SI: {"mass","speed","dT","force","power","energy","duration"}.',
+      'Rules: one idea is one part; do not add parts they did not ask for. Things that happen one after another are parts with "wait". If something cannot be done with physics (stopping time, instant death, reading minds, summoning a living thing), build the nearest physical thing and say so in "note" in under 20 words. If the words describe no action at all, reply {"parts":[],"means":"","note":"one short question that would settle it"}.',
+      'Example: "make the air behind him slam him into the dirt, then drop icicles on him" → {"parts":[{"do":"press","dir":"down","power":0.45},{"do":"launch","made":"ice","form":"spear","from":"sky","n":5,"power":0.45,"wait":0.6}],"means":"The air drives him into the ground, and five icicles come down on him.","note":""}',
+      'Example: "my skin hums with lightning for a bit so anyone who touches me regrets it" → {"parts":[{"do":"l_volt","at":"me","last":15,"power":0.4}],"means":"Current runs over your skin, and into whoever touches it.","note":""}',
+      'Example: "I want to fly" → {"parts":[{"do":"l_force","at":"me","way":"up","last":15,"power":0.5}],"means":"Force holds you up, and you float.","note":""}'].join('\n');
+  }
   function frac(c, r) { var m = P.MECH[r.mech]; if (!m) return 0; var mine = root.ELY_SYS ? root.ELY_SYS.schoolsOf(c) : [], sc = m.schools.filter(function (s) { return mine.indexOf(s) >= 0; })[0], B = P.budget(c, sc || m.schools[0]) * (sc ? 1 : 0.5); return isFinite(B) ? m.E(r, B) / B : 0; }
   function partsOf(r) { return r ? [r].concat(Array.isArray(r.then) ? r.then.slice(0, MAXP - 1) : []) : []; }
   function shapeOf(r) { // only what a shape can carry
@@ -272,5 +306,5 @@
     var cost = tl.owner ? 0 : e.sp, S = root.ELY_SYS; if (cost > 0 && cost > S.sp(c).free) tl.fail('That takes ' + cost + ' SP now. At level ' + e.self + ' it will evolve for nothing.'); f.evo = (f.evo || []).concat([a.to]); f.sp = (+f.sp || 0) + cost; return { name: f.name, tier: TIERS[f.evo.length], to: a.to, cost: cost };
   };
   P.check = check; P.parse = parse;
-  root.ELY_WEAVE = { gesture: GEST, gestures: gestures, moving: moving, bookKey: bookKey, entry: entry, fit: fit, find: find, inBook: inBook, words: words, kind: kind, need: need, done: done, ease: ease, practised: practised, evolve: evolve, evolved: evolved, earned: earned, EVOS: EVOS, TIERS: TIERS, read: read, parts: partsOf, shape: shapeOf, plain: plain, tell: tell, sp: sp, frac: frac, FORMS: FORMS, FROM: FROM, PATH: PATH, DIR: DIR, LEAP: LEAP, COLS: COLS, STUFF: STUFF, MAXP: MAXP, MAXN: MAXN };
+  root.ELY_WEAVE = { build: build, teach: teach, gesture: GEST, gestures: gestures, moving: moving, bookKey: bookKey, entry: entry, fit: fit, find: find, inBook: inBook, words: words, kind: kind, need: need, done: done, ease: ease, practised: practised, evolve: evolve, evolved: evolved, earned: earned, EVOS: EVOS, TIERS: TIERS, read: read, parts: partsOf, shape: shapeOf, plain: plain, tell: tell, sp: sp, frac: frac, FORMS: FORMS, FROM: FROM, PATH: PATH, DIR: DIR, LEAP: LEAP, COLS: COLS, STUFF: STUFF, MAXP: MAXP, MAXN: MAXN };
 })(typeof window !== 'undefined' ? window : globalThis);

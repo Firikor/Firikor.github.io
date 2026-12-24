@@ -198,7 +198,7 @@ export function createWorld(opt) {
 
   /* ───── vegetation, instanced ───── */
   const rng = (n) => G.hash2(n, 7771);
-  const dummyObj = new THREE.Object3D(), TREES = [];
+  const dummyObj = new THREE.Object3D(), TREES = [], PROPS = [];
   function forest(spec) {
     const { count, zones, scale, place, colR } = spec;
     let { trunk, crown } = spec;
@@ -221,7 +221,7 @@ export function createWorld(opt) {
       const s = scale[0] + (scale[1] - scale[0]) * rng(k * 7 + 5), ry = rng(k * 11) * 6.28;
       dummyObj.position.set(x, y - 0.2, z); dummyObj.rotation.set((rng(k) - 0.5) * 0.08, ry, (rng(k + 9) - 0.5) * 0.08); dummyObj.scale.setScalar(s); dummyObj.updateMatrix();
       const ck = Math.floor(x / VEG_CELL) + ',' + Math.floor(z / VEG_CELL); if (!cells.has(ck)) cells.set(ck, []); const mx = dummyObj.matrix.clone(); cells.get(ck).push(mx);
-      if (colR) { const col = { x, z, r: colR * s, top: y + 6 * s }; addCollider(col); if (spec.tree) TREES.push({ x, z, r: spec.tree[0] * s, h: spec.tree[1] * s, col, mx, ims: null }); }
+      if (colR) { const col = { x, z, r: colR * s, top: y + 6 * s }; addCollider(col); if (spec.tree) TREES.push({ x, z, r: spec.tree[0] * s, h: spec.tree[1] * s, col, mx, ims: null }); if (spec.gets) PROPS.push({ k: spec.gets, x, y, z, s, r: colR * s, col, mx }); } else if (spec.gets) PROPS.push({ k: spec.gets, x, y, z, s, r: 0.3 * s, col: null, mx });
       n++;
     }
     const shadow = HQ && spec.shadow !== false;
@@ -253,11 +253,11 @@ export function createWorld(opt) {
   const deadG = mergeGeos([new THREE.CylinderGeometry(0.05, 0.12, 3, 4).rotateZ(0.9).translate(0.9, 4.2, 0), new THREE.CylinderGeometry(0.05, 0.12, 2.5, 4).rotateZ(-1.0).translate(-0.8, 3.6, 0)]);
   forest({ seed: 41, count: Math.round(420 * dens), zones: { hollows: 0.5, edge: 0.03 }, trunk: { g: trunkG.clone().scale(0.8, 1.3, 0.8), m: M.mat('#3a3038') }, crown: { g: deadG, m: M.mat('#3a3038') }, scale: [0.8, 1.6], colR: 0.3, tree: [0.2, 5.4] });
   const rockG = new THREE.DodecahedronGeometry(1, 0);
-  forest({ seed: 53, count: Math.round(900 * dens), zones: { hollows: 0.6, edge: 0.15, grove: 0.12, heart: 0.12, jungle: 0.08 }, trunk: { g: rockG, m: M.mat('#3c3744', { roughness: 1 }) }, scale: [0.5, 3.2], colR: 0.85, far: 420, place: (x, z, y, n) => true });
+  forest({ seed: 53, count: Math.round(900 * dens), zones: { hollows: 0.6, edge: 0.15, grove: 0.12, heart: 0.12, jungle: 0.08 }, trunk: { g: rockG, m: M.mat('#3c3744', { roughness: 1 }) }, scale: [0.5, 3.2], colR: 0.85, far: 420, gets: 'rock', place: (x, z, y, n) => true });
   const fernG = mergeGeos([0, 1, 2, 3, 4].map((i) => new THREE.ConeGeometry(0.08, 1.4, 3).rotateZ(0.7).rotateY(i * 1.25).translate(0, 0.5, 0)));
-  forest({ seed: 61, count: Math.round(2600 * dens), zones: { jungle: 0.9, grove: 0.6, heart: 0.6, edge: 0.4 }, trunk: { g: fernG, m: M.mat('#24553a') }, scale: [0.8, 2], colR: 0, far: 150, shadow: false });
+  forest({ seed: 61, count: Math.round(2600 * dens), zones: { jungle: 0.9, grove: 0.6, heart: 0.6, edge: 0.4 }, trunk: { g: fernG, m: M.mat('#24553a') }, scale: [0.8, 2], colR: 0, far: 150, gets: 'fern', shadow: false });
   const shroomG = mergeGeos([new THREE.CylinderGeometry(0.06, 0.08, 0.6, 5).translate(0, 0.3, 0), new THREE.SphereGeometry(0.3, 7, 4, 0, 6.3, 0, 1.4).translate(0, 0.55, 0)]);
-  forest({ seed: 71, count: Math.round(900 * dens), zones: { heart: 0.9, grove: 0.3, jungle: 0.2 }, trunk: { g: shroomG, m: M.glow('#7dffd0', 0.9) }, scale: [0.6, 2.4], colR: 0, far: 190, shadow: false });
+  forest({ seed: 71, count: Math.round(900 * dens), zones: { heart: 0.9, grove: 0.3, jungle: 0.2 }, trunk: { g: shroomG, m: M.glow('#7dffd0', 0.9) }, scale: [0.6, 2.4], colR: 0, far: 190, gets: 'cap', shadow: false });
 
   /* ───── the City of Monks ───── */
   const statics = [];
@@ -777,6 +777,7 @@ export function createWorld(opt) {
     emit('sound', { k: 'whoosh' });
     if (enc && t === enc.foe) logBlow(s);
     emit('did', 'use:arms');
+    if (!enc && (!t || t.dead || flatDist(t, player) - (t.r || 0.5) > s.reach + 0.6) && harvest(s.joules || blowJ(s), (window.ELY_ITEMS && (window.ELY_ITEMS.equipped(me, 'main') || {}).form) || 'fist')) return;
     if (!t) { if (s.art) emit('art', { name: s.label, flow, on: s.art }); return; } // practising on the air
     if (t.dead || flatDist(t, player) - (t.r || 0.5) > s.reach + 0.6) { emit('float', { text: 'missed', pos: player.pos.clone().setY(player.pos.y + 2), col: '#999' }); return; }
     const E = s.joules || blowJ(s), dir = dirTo(player, t, new THREE.Vector3());
@@ -784,6 +785,27 @@ export function createWorld(opt) {
     drillAt(t, s); knock(t, dir, Math.sqrt(2 * 1.5 * E) / (t.mass || 70) * (s.push || 1));
     shake = Math.max(shake, s.hit === 'blunt' ? 0.18 : 0.08);
     hitT(t, s, 1, { J: E, tech: 'arms' });
+  }
+  /* v32: everything breaks. A blow that is not meant for anybody lands on whatever is in front of you: trees, trunks, boulders, ferns. What comes off is yours, if the realm agrees */
+  const TOOL = { axe: [6, 2], sword: [3.2, 1], hammer: [2, 6], mace: [2, 5], spear: [2, 1.4], dagger: [2, 0.8], staff: [1.6, 1.2] }, _zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  function inReach() {
+    if (!MATT || enc || boarded() || STUDIO && STUDIO.on || player.dead) return null; const px = player.pos.x, pz = player.pos.z, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let best = null, bk = 1e9;
+    const at = (o, x, z, r, far) => { const dx = x - px, dz = z - pz, L = Math.hypot(dx, dz), d = L - r; if (d > far) return; const c = L < 0.4 ? 1 : (dx * fx + dz * fz) / L; if (c < 0.4) return; const k = Math.max(0, d) + (1 - c) * 2; if (k < bk) { bk = k; best = Object.assign({ x, z, r }, o); } };
+    for (const t of TREES) if (!t.down && Math.abs(t.x - px) < 7 && Math.abs(t.z - pz) < 7) at({ k: 'tree', t }, t.x, t.z, t.r, 2.1);
+    for (const p of PROPS) if (!p.gone && Math.abs(p.x - px) < 6 && Math.abs(p.z - pz) < 6) at({ k: p.k, p }, p.x, p.z, p.r, p.k === 'rock' ? 1.9 : 1.6);
+    for (const r of MATT.sim.rocksNear(px, pz, 3.6)) if (r && r.r > 0.24 && !r.live) at({ k: 'rock', rk: r }, r.x, r.z, r.r, 1.8);
+    for (const d of MATT.logs()) { const f = d.s.fall || d.last || { x: 0, z: 1 }, s = clamp((px - d.t.x) * f.x + (pz - d.t.z) * f.z, 0.8, d.t.h * 0.95); at({ k: 'log', d }, d.t.x + f.x * s, d.t.z + f.z * s, d.t.r, 1.8); }
+    return best;
+  }
+  function harvest(E, form) {
+    const h = inReach(); if (!h) return false; const tf = TOOL[form] || [2.4, 1.5], dx = Math.sin(player.yaw), dz = Math.cos(player.yaw), y = groundAt(h.x, h.z); player.st.follow = 0.3;
+    const chips = (col, n, v) => { MF.dust(h.x - dx * (h.r || 0), y + 0.9, h.z - dz * (h.r || 0), n, 0.4, v, new THREE.Color(col), null, 0.8); };
+    if (h.k === 'tree') { const need = 3e4 * Math.PI * h.t.r * h.t.r, big = h.t.r > 1; emit('sound', { k: 'hit', pos: player.pos }); chips('#8a6a45', 10, 1.8); shake = Math.max(shake, 0.06); if (MATT.chop(h.t, clamp(E * tf[0] / need, big ? 1 / 20 : 1 / 7, 1 / 3), dx, dz)) { const t = h.t; setTimeout(() => emit('gather', { k: 'tree', x: t.x, z: t.z }), 2600); } return true; }
+    const o = h.p || h.rk || h.d, hard = h.k === 'rock' ? clamp(E * tf[1] / (900 * Math.max(0.3, h.r)), 1 / 7, 1 / 2) : h.k === 'log' ? 0.34 : 1; o.cut = (o.cut || 0) + hard; const done = o.cut >= 0.999;
+    emit('sound', { k: h.k === 'rock' ? 'hit' : 'whoosh', pos: player.pos }); chips(h.k === 'rock' ? '#8d8794' : h.k === 'log' ? '#8a6a45' : h.k === 'cap' ? '#7dffd0' : '#3f7a4c', done ? 26 : 9, done ? 2.6 : 1.6); if (h.k === 'rock') shake = Math.max(shake, 0.08);
+    if (!done) { emit('float', { text: Math.round(o.cut * 100) + '%', pos: new THREE.Vector3(h.x, y + 1.3, h.z), col: '#d8b98a' }); return true; }
+    if (h.p) { h.p.gone = 1; h.p.mx._im.forEach(([im, i]) => { im.setMatrixAt(i, _zero); im.instanceMatrix.needsUpdate = true; }); if (h.p.col) h.p.col.top = -1e9; } else if (h.rk) MATT.smash(h.rk); else { h.d.n = (h.d.n || 0) + 1; h.d.cut = 0; if (h.d.n >= 2) MATT.clearLog(h.d); }
+    emit('gather', { k: h.k, x: h.k === 'log' ? h.d.t.x : h.x, z: h.k === 'log' ? h.d.t.z : h.z }); return true;
   }
   function strikeKey() { const i = skills.findIndex((x) => x.weapon); if (i >= 0) return cast(i); const pd = punchDesc(), j = skills.indexOf(pd); if (j >= 0) { selSlot = j; emit('slot', j); } fire(pd, false); }
   /* ───── the arts (elysium-arts.js, world/arts3d.js): one button; how you are moving when you press it decides the movement ───── */
@@ -983,6 +1005,7 @@ export function createWorld(opt) {
     switch (n.kind === 'strike' ? 'strike' : n.kind === 'move' ? 'move' : n.kind === 'heal' ? 'heal' : n.kind === 'sense' ? 'sense' : n.mech) {
       case 'strike': { // punch, driven punch, blood price: the fist meets the body
         if (n.mech === 'pact') MF.blood(player, s.soul || 0.03);
+        if (!reachT(t) && harvest(E, 'fist')) return;
         if (!reachT(t)) { if (n.mech === 'press') { MF.hand(player, _q); MF.ring(_q.x, _q.y, _q.z, dir.x, 0, dir.z, 0.3 + 0.2 * Math.cbrt(E / 100), 0.2, 0.4); } emit('float', { text: 'missed', pos: player.pos.clone().setY(player.pos.y + 2), col: '#999' }); return; }
         const mf = s.m || 0.6;
         MF.punch(t, dir, E, n.mech === 'press' || n.mech === 'pact');
@@ -1864,7 +1887,7 @@ export function createWorld(opt) {
   return {
     renderer, scene, camera, player, dig: DIG, camp: CAMP,
     get state() { return hud(); }, life: LIFE,
-    get board() { return BOARD; }, matter: MATT, trees: TREES, forms: FORMS3, attacks: ATTK, studio: STUDIO, gesture: GEST,
+    get board() { return BOARD; }, matter: MATT, trees: TREES, props: PROPS, inReach, harvest, forms: FORMS3, attacks: ATTK, studio: STUDIO, gesture: GEST,
     makeBoard() { if (!BOARD) BOARD = createBoard({ scene, G, player, HQ, emit, MF, setTarget, getTarget: () => locked, makeEntity, dropEntity(e) { if (locked === e) setTarget(null); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); freeModel(e.model); }, setView(y, p) { yawCam = y; pitch = clamp(p * 0.4, -1.4, 1.4); } }); return BOARD; },
     radar(R) { const o = []; for (const e of entities) if (e !== player && !e.dead && !e.hidden && !e.practice && e.kind !== 'npc' && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < R) o.push([e.pos.x, e.pos.z, e.kind, e.type]); return o; },
     setMode(m) { opt.mode = m; enabled = m !== 'flyover'; },

@@ -6,7 +6,7 @@
 //
 // Secrets it reads: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (both provided by Supabase automatically). Optional: TRADE_SALT
 // (the trader's secret prices are derived from it; without it, from a hash of the service key).
-// Optional, for reading spell descriptions and for Azarius and Pell the trader to talk: LLM_API_KEY, plus LLM_BASE_URL and LLM_MODEL
+// Optional, for reading spell descriptions and for Azarius and Pell the trader to talk: LLM_API_KEY, plus LLM_BASE_URL, LLM_MODEL and LLM_MODEL_TALK
 // (default: Groq's free tier, https://console.groq.com). Without them the rules reader and the physics check still work.
 //
 // To update the rules after changing the site's game files: put the new commit in ENGINE below and redeploy.
@@ -16,6 +16,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@a00af3250aac9941d1
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@a00af3250aac9941d192b951f3f90170c1477297/assets/js/elysium-sys.js";
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@a00af3250aac9941d192b951f3f90170c1477297/assets/js/elysium-phys.js";
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@a00af3250aac9941d192b951f3f90170c1477297/assets/js/elysium-body.js"; // bodies, weak points, study (v11)
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@a00af3250aac9941d192b951f3f90170c1477297/assets/js/elysium-insight.js"; // knowing why it works (v32): load after elysium-body.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@a00af3250aac9941d192b951f3f90170c1477297/assets/js/elysium-items.js"; // arms and the smithy: load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@a00af3250aac9941d192b951f3f90170c1477297/assets/js/elysium-arts.js"; // the arts of the hand (v21)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@a00af3250aac9941d192b951f3f90170c1477297/assets/js/elysium-tech.js"; // techniques (v5): load before elysium-act.js
@@ -36,7 +37,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const ACT = globalThis.ELY_ACT, PHYS = globalThis.ELY_PHYS, SYS = globalThis.ELY_SYS, D = globalThis.ELY_DATA;
 const ORIGINS = ["https://zebedi.co.uk", "http://zebedi.co.uk", "https://www.zebedi.co.uk", "http://www.zebedi.co.uk", "https://firikor.github.io"];
-const AI_PER_HOUR = 30;
+const AI_PER_HOUR = 60;
 const CAMP_HOST = { campRest: 1, cook: 1 }; // v6-camp
 // the columns this function may write; everything else on the row stays as it is
 const WRITABLE = ["xp", "level", "kit", "masteries", "skills", "school2", "stats", "wins", "losses", "manicules", "last_venture"];
@@ -65,45 +66,42 @@ other energy, and each soul converts only its own magic types: Electromagnetic (
 momentum, speed), Thermal (heat and cold), Chemistry (acids, poisons, reactions), Antimatter (annihilation), Healing (rebuilding
 flesh, slowly), Manipulation (mana and soul: disrupting, draining, warding), Demon (power paid for with your own life).
 Teleporting is godly; time cannot be touched; the dead stay dead; nothing is infinite.`;
-async function llm(system, user, tool) {
-  const key = Deno.env.get("LLM_API_KEY");
-  if (!key) return null;
-  const base = Deno.env.get("LLM_BASE_URL") ?? "https://api.groq.com/openai/v1";
-  const model = Deno.env.get("LLM_MODEL") ?? "openai/gpt-oss-120b";
-  const r = await fetch(base.replace(/\/$/, "") + "/chat/completions", {
-    method: "POST",
-    headers: { authorization: "Bearer " + key, "content-type": "application/json" },
-    body: JSON.stringify({ model, temperature: 0, max_tokens: 600,
-      messages: [{ role: "system", content: system }, { role: "user", content: user }],
-      tools: [{ type: "function", function: tool }], tool_choice: { type: "function", function: { name: tool.name } } }),
-  });
-  if (!r.ok) throw new Error("model " + r.status);
-  const j = await r.json();
-  const call = j.choices?.[0]?.message?.tool_calls?.[0];
-  return call ? JSON.parse(call.function.arguments) : null;
+/* v32: one way of asking a model. Spells and explanations go to the larger one, talk to the smaller, and each stands in for the other when it is busy
+   (on Groq's free tier every model has its own daily allowance). Null if there is no key, or nobody is free: the plain rules answer instead */
+const BIG = () => Deno.env.get("LLM_MODEL") ?? "openai/gpt-oss-120b", SMALL = () => Deno.env.get("LLM_MODEL_TALK") ?? "openai/gpt-oss-20b";
+async function ask(messages, o = {}) {
+  const key = Deno.env.get("LLM_API_KEY"); if (!key) return null;
+  const url = (Deno.env.get("LLM_BASE_URL") ?? "https://api.groq.com/openai/v1").replace(/\/$/, "") + "/chat/completions";
+  for (const model of [...new Set(o.small ? [SMALL(), BIG()] : [BIG(), SMALL()])]) {
+    const body = { model, messages, temperature: o.temperature ?? 0.2, max_tokens: o.max ?? 700 }; if (/gpt-oss/.test(model)) body.reasoning_effort = "low"; if (o.json) body.response_format = { type: "json_object" };
+    try {
+      const r = await fetch(url, { method: "POST", signal: AbortSignal.timeout(o.ms ?? 6000), headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: JSON.stringify(body) });
+      if (!r.ok) { console.warn("model", model, r.status, (await r.text()).slice(0, 200)); continue; }
+      const t = String((await r.json()).choices?.[0]?.message?.content || ""); if (!t.trim()) continue;
+      if (!o.json) return t; const m = t.match(/\{[\s\S]*\}/); if (m) return JSON.parse(m[0]);
+    } catch (e) { console.warn("model", model, String(e?.message || e).slice(0, 120)); }
+  }
+  return null;
 }
-function recipeTool(me) {
-  const mine = SYS.schoolsOf(me), mechs = Object.keys(PHYS.MECH).filter((id) => PHYS.MECH[id].schools.some((s) => mine.includes(s)));
-  const props = { mech: { type: "string", enum: mechs, description: "what the soul does" }, shape: { type: "string", enum: PHYS.SHAPES } };
-  for (const k of Object.keys(PHYS.FIELDS)) props[k] = { type: "number", description: PHYS.FIELDS[k].label + " in " + PHYS.FIELDS[k].unit };
-  return { name: "recipe", description: "The physical recipe the description asks for. Use the numbers the player wrote; where they gave none, leave the field out.", parameters: { type: "object", properties: props, required: ["mech"] } };
-}
-async function readSpell(me, text) {
-  const out = await llm(LORE + "\nRead a player's spell description and write down its physical recipe in SI units. Do not judge it; a physics check does that. Use only the mechanisms offered.",
-    String(text).slice(0, 600), recipeTool(me));
-  if (!out || !PHYS.MECH[out.mech]) return null;
-  const r = PHYS.parse(me, text); // start from the rules reader's defaults, then take the model's numbers
-  const base = r.mech === out.mech ? r : PHYS.defaults(me, out.mech);
-  for (const k of Object.keys(PHYS.FIELDS)) if (typeof out[k] === "number" && isFinite(out[k]) && k in base) base[k] = out[k];
-  if (out.shape && PHYS.SHAPES.includes(out.shape)) base.shape = out.shape;
-  return base;
+const clean = (t, n) => String(t || "").replace(/[<>*_`]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
+/* what a spell's words mean. The same words are only ever read once: the reading is kept, and fitted to each soul that says them */
+const READ = new Map();
+async function readKey(text) { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(globalThis.ELY_WEAVE.words(text))); return "read:" + [...new Uint8Array(d)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join(""); }
+async function readWeave(sb, uid, text) {
+  const WV = globalThis.ELY_WEAVE, key = await readKey(text); if (READ.has(key)) return READ.get(key);
+  try { const q = await sb.from("world").select("value").eq("key", key).maybeSingle(); if (q.data?.value?.parts) { READ.set(key, q.data.value); return q.data.value; } } catch (_) { /* read it afresh */ }
+  if (!Deno.env.get("LLM_API_KEY") || !(await aiAllowed(sb, uid))) return null;
+  const o = await ask([{ role: "system", content: WV.teach() }, { role: "user", content: String(text).slice(0, 500) }], { json: true, max: 900, ms: 9000 });
+  if (!o || !Array.isArray(o.parts)) return null;
+  const v = { parts: o.parts.slice(0, 6), means: clean(o.means, 200), note: clean(o.note, 200) }; READ.set(key, v); if (READ.size > 500) READ.delete(READ.keys().next().value);
+  try { await sb.from("world").upsert({ key, value: v }); } catch (_) { /* it can be read again */ }
+  return v;
 }
 async function azarius(me, text) {
-  const out = await llm(LORE + `\nYou are Azarius, the dragon monk, the one king of the City of Monks. Calm, old, a little dry.
-Answer the traveller in one or two short sentences, in character. You cannot give items, levels or powers, and you do not take orders.`,
-    `${me.alias} (level ${me.level}, ${SYS.schoolsOf(me).join(" and ")}) says: ${String(text).slice(0, 300)}`,
-    { name: "speak", description: "Say one short line in character.", parameters: { type: "object", properties: { line: { type: "string" } }, required: ["line"] } });
-  return { line: String(out?.line || "Azarius is silent.").slice(0, 300) };
+  const t = await ask([{ role: "system", content: LORE + `\nYou are Azarius, the dragon monk, the one king of the City of Monks. Calm, old, a little dry.
+Answer the traveller in one or two short sentences, in character. You cannot give items, levels or powers, and you do not take orders.` },
+    { role: "user", content: `${me.alias} (level ${me.level}, ${SYS.schoolsOf(me).join(" and ")}) says: ${String(text).slice(0, 300)}` }], { temperature: 0.7, max: 300 });
+  return { line: clean(t, 300) || "Azarius is silent." };
 }
 /* ───── Pell the trader's voice: the game decided the numbers; the model only says them in character ───── */
 const TRADE_ACTS = { haggle: 1, deal: 1, buy: 1, sell: 1, walkAway: 1, chat: 1 }, TRADE_TALK = { haggle: 1, deal: 1, chat: 1 }; // TALK: worth a model call
@@ -116,23 +114,11 @@ async function tradeSalt() { // his secret limits are derived from this, so they
   return (tradeSaltV = [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32));
 }
 async function traderLine(t) {
-  const key = Deno.env.get("LLM_API_KEY"), TR = globalThis.ELY_TRADE;
-  if (!key || !TR?.prompt || !t) return null;
-  const base = Deno.env.get("LLM_BASE_URL") ?? "https://api.groq.com/openai/v1";
-  const model = Deno.env.get("LLM_MODEL") ?? "openai/gpt-oss-120b";
-  const body = { model, temperature: 0.9, max_tokens: 300, messages: TR.prompt(t) };
-  if (/gpt-oss/.test(model)) body.reasoning_effort = "low";
-  const r = await fetch(base.replace(/\/$/, "") + "/chat/completions", { method: "POST", signal: AbortSignal.timeout(5000),
-    headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) return null;
-  const j = await r.json();
-  return TR.cleanLine(j.choices?.[0]?.message?.content, t);
+  const TR = globalThis.ELY_TRADE; if (!TR?.prompt || !t) return null;
+  const l = await ask(TR.prompt(t), { small: true, temperature: 0.9, max: 400, ms: 5000 }); return l ? TR.cleanLine(l, t) : null;
 }
 async function folkLine(t) { // everyone who is not Pell (v25)
-  const base = Deno.env.get("LLM_BASE_URL") ?? "https://api.groq.com/openai/v1", model = Deno.env.get("LLM_MODEL") ?? "openai/gpt-oss-120b", body = { model, temperature: 0.8, max_tokens: 200, messages: globalThis.ELY_REALM.prompt(t) };
-  if (/gpt-oss/.test(model)) body.reasoning_effort = "low";
-  const r = await fetch(base.replace(/\/$/, "") + "/chat/completions", { method: "POST", signal: AbortSignal.timeout(5000), headers: { authorization: "Bearer " + Deno.env.get("LLM_API_KEY"), "content-type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) return null; const j = await r.json(), s = String(j.choices?.[0]?.message?.content || "").replace(/[<>*_"“”]/g, "").replace(/\s+/g, " ").trim(); return s.length > 2 && s.length < 260 ? s : null;
+  const l = clean(String(await ask(globalThis.ELY_REALM.prompt(t), { small: true, temperature: 0.7, max: 400, ms: 5000 }) || "").replace(/["“”]/g, ""), 320); return l.length > 2 && l.length < 300 ? l : null;
 }
 async function aiAllowed(sb, uid) {
   const since = new Date(Date.now() - 3600e3).toISOString();
@@ -186,6 +172,12 @@ export async function handle(req, sb) {
       return json({ me, res: await azarius(me, args.text) }, 200, h);
     }
 
+    if (action === "read") { // v32: what do these words mean, for this soul? Nothing is cast and nothing is written on the character
+      if (!Deno.env.get("LLM_API_KEY")) return json({ me, res: { off: 1 } }, 200, h);
+      const text = String(args.text || "").slice(0, 500), v = text.trim().length > 3 ? await readWeave(sb, user.id, text) : null; if (!v) return json({ me, res: { busy: 1 } }, 200, h);
+      return json({ me, res: { recipe: globalThis.ELY_WEAVE.build(me, v), means: v.means, note: v.note } }, 200, h);
+    }
+
     const w = await sb.from("world").select("value").eq("key", "storms").maybeSingle();
     const ctx = { now: Date.now(), world: (w.data && w.data.value) || { count: 0 } };
     if (ACT.ACTIONS_WITH_ROSTER[action]) {
@@ -206,8 +198,11 @@ export async function handle(req, sb) {
     if ((action === "judge" || action === "attempt" || action === "bind") && !args.recipe && args.text) { // someone has made this before: no need to read it again
       try { const WV = globalThis.ELY_WEAVE, w = WV.words(args.text), hit = w.length > 2 ? await sb.from("world").select("value").like("key", "skill:%").contains("value", { words: [w] }).limit(5) : null, e = WV.find((hit?.data || []).map((x) => x.value), args.text); if (e) ctx.judged = WV.fit(me, e); } catch (_) { /* read it afresh */ }
     }
-    if (!ctx.judged && (action === "judge" || action === "attempt" || action === "bind") && !args.recipe && Deno.env.get("LLM_API_KEY") && (await aiAllowed(sb, user.id))) {
-      try { ctx.judged = await readSpell(me, args.text || ""); } catch (_) { ctx.judged = null; }
+    if (!ctx.judged && (action === "judge" || action === "attempt" || action === "bind") && !args.recipe && args.text) {
+      try { const v = await readWeave(sb, user.id, args.text); ctx.judged = v && globalThis.ELY_WEAVE.build(me, v); } catch (_) { ctx.judged = null; }
+    }
+    if (action === "why" && Deno.env.get("LLM_API_KEY") && globalThis.ELY_INSIGHT.next(me, String(args.f || ""))) { // has the player really said why it works?
+      try { if (await aiAllowed(sb, user.id)) { const o = await ask(globalThis.ELY_INSIGHT.prompt(me, args.f, String(args.text || "")), { json: true, max: 500, temperature: 0 }); if (o) ctx.grasped = { got: Array.isArray(o.got) ? o.got.map(String) : [], nudge: clean(o.nudge, 180) }; } } catch (_) { /* the plain rules */ }
     }
 
     if (TRADE_ACTS[action]) ctx.tradeSalt = await tradeSalt();
@@ -248,6 +243,7 @@ export async function handle(req, sb) {
     if (action === "say" && out.res?.talkTo && !out.res.talkTo.keep && Deno.env.get("LLM_API_KEY")) { // their own voice, if a model is free; the game has already decided what it means
       try { if (await aiAllowed(sb, user.id)) { const line = await folkLine(out.res.talkTo); if (line) out.res.line = line; } } catch (_) { /* scripted */ }
     }
+    if (out.res) delete out.res.talkTo; // what they know is theirs
     return json({ me: saved.data, res: out.res }, 200, h);
   } catch (e) {
     if (e && e.game) { console.warn(action, "refused:", e.message); return json({ error: e.message }, 400, h); } // the log says why (v31)

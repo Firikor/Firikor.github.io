@@ -122,6 +122,7 @@
     var harm = []; function hurt(o, k, d, J, more) { harm.push(Object.assign({ o: o, k: k, d: d, J: J }, more)); }
 
     /* one cast's worth of energy into the world. e: { mech, E, x, z, fx, fz (whoever cast it), on, of, mass, r (rock id), tx, tz (where a rock is sent), R } */
+    S.notch = notch;
     S.apply = function (e, bodies) {
       var E = e.E, c = at(e.x, e.z), on = e.on, rk = e.r != null ? rocks.get(String(e.r)) : null; if (!(E > 0)) return null;
       if (!rk && e.r != null) { rocksNear(e.x, e.z, 12); rk = rocks.get(String(e.r)); }

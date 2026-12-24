@@ -54,7 +54,8 @@
   function bestAnatomy(c) { return Object.keys(FAMS).reduce(function (m, f) { return Math.max(m, anatomy(c, f)); }, 0); }
   function store(c) { c.kit = c.kit || {}; var s = c.kit.study = c.kit.study || {}; s.f = s.f || {}; s.b = s.b || {}; s.corpse = s.corpse || {}; s.s = s.s || {}; s.m = s.m || {}; return s; }
   function learn(c, kind, id, amount, cap) { // each step is harder than the last
-    if (isOwner(c)) return 0; var t = store(c)[kind], x = +t[id] || 0; if (cap != null && x >= cap) return 0;
+    if (isOwner(c)) return 0; if (kind === 'f' && root.ELY_INSIGHT) { var top = root.ELY_INSIGHT.cap(c, id); cap = cap == null ? top : Math.min(cap, top); } // v32: practice alone only goes so far; past that you have to know why
+    var t = store(c)[kind], x = +t[id] || 0; if (cap != null && x >= cap) return 0;
     t[id] = Math.round(Math.min(cap != null ? cap : MAX, x + amount / (1 + x / 25)) * 100) / 100; return Math.round((t[id] - x) * 100) / 100;
   }
   /* how hard a cast is, and what your understanding makes of it */
