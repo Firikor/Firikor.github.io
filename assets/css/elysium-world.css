@@ -400,7 +400,7 @@ html.perished #hud { display: none !important; }
 .h-pow:empty { display: none; } .h-pow:hover, .h-pow:focus-visible { text-decoration: underline; }
 .h-pow.up { animation: powup 1.1s ease-out; } @keyframes powup { 0% { transform: scale(1); } 20% { transform: scale(1.25); color: #fff; } 100% { transform: scale(1); } }
 .h-cross { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; pointer-events: none; }
-.h-cross::before { content: ''; position: absolute; inset: calc((1 - var(--k, 0)) * -16px + 12px); border: 1.5px solid rgba(255, 244, 214, .8); border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); } .h-cross i { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff4d6; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); }
+.h-cross::before { opacity: 0; content: ''; position: absolute; inset: calc((1 - var(--k, 0)) * -16px + 12px); border: 1.5px solid rgba(255, 244, 214, .8); border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); } .h-cross i { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff4d6; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); }
 .h-cross.on::before { border-color: var(--gold2); border-width: 2.5px; }
 .h-menu .h-btn.stat { order: 1; } .h-menu .h-btn.pack { order: 2; } .h-menu .h-btn.map { order: 3; } .h-menu .h-btn.more { order: 4; } .h-menu .h-btn { order: 5; } .h-menu .h-btn.spell { order: 0; }
 .h-menu:not(.open) .h-btn:not(.spell, .stat, .pack, .map, .more) { display: none; } .h-menu.open { flex-wrap: wrap; justify-content: flex-end; max-width: 312px; } .h-menu.open ~ .h-tut { margin-top: 56px; } .hud.touch .h-menu.open { max-width: 216px; }
@@ -412,3 +412,35 @@ html.perished #hud { display: none !important; }
 .w-ideas .w-how { margin: 4px 0 6px; font-size: 15px; line-height: 1.5; } .w-ideas .w-shelf > small { flex-basis: 100%; font-size: 14px; opacity: .8; } .w-ideas .w-shelf.first .chip { border-color: var(--gold2); color: var(--gold2); }
 .hud.touch .h-menu.open { display: grid; grid-template-columns: repeat(5, 1fr); max-width: none; padding-bottom: 6px; background: rgba(8, 6, 18, .94); z-index: 6; } .hud.touch .h-menu.open .h-btn { width: auto; min-height: 44px; } .hud.touch .h-menu.open .h-btn small { display: block; }
 .hud .h-tut { transition: opacity .2s; } .hud.touch.aiming .h-tut, .hud.touch.aiming .h-compass { opacity: 0; pointer-events: none; }
+/* v31: your own eyes */
+.h-cross.drawn::before { opacity: 1; }
+.h-lock { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; padding: 10px 20px; background: rgba(8, 6, 18, .78); color: #f4ead6; pointer-events: none; text-align: center; } .h-lock b { font: 600 20px var(--disp); color: var(--gold2); } .h-lock span { font-size: 14px; color: var(--mute); } .h-lock[hidden] { display: none; }
+.h-foc { pointer-events: auto; margin-top: 6px; padding: 5px 12px; min-height: 30px; border: 1px solid rgba(255, 244, 214, .28); background: rgba(8, 6, 18, .72); color: var(--mute); font: 500 14px var(--body, inherit); cursor: pointer; } .h-foc.on { color: var(--gold2); border-color: var(--gold2); } .hud.touch .h-foc { min-height: 40px; }
+.h-thr { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; } .h-thr i { position: absolute; left: -110px; top: -110px; width: 220px; height: 220px; border-radius: 50%; border: 7px solid transparent; border-top-color: #ff4a36; transform-origin: 50% 50%; filter: drop-shadow(0 0 5px rgba(0, 0, 0, .7)); clip-path: polygon(50% 50%, 24% 0, 76% 0); }
+.hud::before { content: ''; position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 -90px 90px -50px rgba(255, 44, 30, .75), inset 0 0 70px rgba(255, 44, 30, .3); transition: opacity .12s; } .hud.under::before { opacity: 1; }
+.st-need { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; color: var(--mute); } .st-need b { color: var(--bone); font-weight: 600; } .st-need .ok { color: var(--jade); }
+.hud.fight .h-compass, .hud.fight .h-zone { display: none; } @media (min-width: 761px) { .hud.fight .h-top { top: 14px; } } /* in a fight the middle of the view belongs to what you are fighting */
+.h-want { display: block; margin-top: 6px; padding: 3px 10px; background: rgba(90, 14, 12, .82); border: 1px solid #ff6a54; color: #ffd9d0; font: 600 14px var(--disp); cursor: pointer; pointer-events: auto; } .h-want[hidden] { display: none; }
+.fk-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; } .fk-quick .chip { min-height: 32px; } .fk-quick .chip.bad { border-color: #a8483a; color: #ffb3a4; margin-left: auto; }
+.h-floats .fl.say { font: 500 17px var(--text); white-space: normal; max-width: 260px; text-align: center; padding: 4px 10px; background: rgba(8, 6, 18, .72); animation-name: say; } @keyframes say { 0% { opacity: 0; } 8%, 85% { opacity: 1; } 100% { opacity: 0; } }
+.h-dialog .d-me { display: block; color: var(--gold2); text-align: right; font-style: italic; } .h-dialog .d-who { display: block; color: var(--jade); font: 600 14px var(--disp); margin-bottom: 2px; } .h-dialog .d-act { color: var(--mute); }
+.h-dialog .d-opts:has(.reply) { display: grid; gap: 6px; } .h-dialog .btn.reply { width: 100%; text-align: left; text-transform: none; letter-spacing: 0; font: 500 16px/1.35 var(--text); padding: 10px 14px; white-space: normal; } .h-dialog .btn.reply:not(.first) { background: transparent; border: 1px solid var(--hair); color: inherit; }
+.d-own { margin-top: 8px; } .d-own input { width: 100%; min-height: 40px; padding: 7px 12px; background: rgba(255, 255, 255, .05); border: 1px solid var(--hair); color: inherit; font: inherit; font-size: 15px; }
+.h-tut .why { color: var(--mute); font-size: 14px; line-height: 1.4; margin: 2px 0 6px; } .h-tut .todo { color: #fff2c8; }
+.fk-quick:not(.extra) { display: grid; gap: 6px; } .fk-quick:not(.extra) .chip { text-align: left; font: 500 16px/1.3 var(--text); padding: 8px 14px; min-height: 38px; color: var(--bone); } .fk-quick.extra:empty { display: none; }
+/* v31: what you say is written the way people speak, not in capitals */
+.fk-quick:not(.extra) .chip, .h-dialog .d-opts .btn { text-transform: none; letter-spacing: 0; }
+.h-dialog .d-opts .btn { font: 500 16px/1.3 var(--text); }
+.hud b.up { display: inline-block; animation: powup 1.4s ease-out; }
+/* the tutorial card on a phone: what to do, and nothing in the way of the fight */
+.hud.touch .h-tut.sysc .why { display: none; } .hud.touch .h-tut.sysc { background: rgba(9, 17, 26, .66); }
+.hud.touch.fight .h-tut.sysc b, .hud.touch.fight .h-tut.sysc small { display: none; } .hud.touch.fight .h-tut { margin-top: 44px; width: 62vw; }
+.hud.fight .h-tut.sysc .why { display: none; }
+.hud.touch .h-banner { top: 34%; } .hud.touch .h-banner b { font-size: 24px; letter-spacing: .06em; }
+.h-dialog .btn.reply { justify-content: flex-start; text-align: left; }
+/* words never sit on top of what they are about, or on a button */
+.h-lock { top: 44%; } .hud .h-banner { top: 17%; } .hud .h-banner b { font-size: clamp(22px, 3.1vw, 40px); letter-spacing: .08em; } .hud .h-banner span { font-size: 17px; } .hud.fight .h-banner { top: 24%; } .hud.fight .h-banner b { font-size: clamp(20px, 2.4vw, 30px); }
+.hud.touch .h-banner, .hud.touch.fight .h-banner { top: 36%; } .hud.touch .h-banner b { font-size: 22px; } .hud.touch .h-banner span { font-size: 14px; }
+body:has(.sysw) .toast, body:has(.fk) .toast, body:has(.h-dialog:not([hidden])) .toast { bottom: auto; top: 12px; }
+.hud.touch.fight .h-tut:not(.sysc) { display: none; }
+.hud.touch .h-banner, .hud.touch.fight .h-banner { top: 51%; } .hud.touch .h-want { margin-top: 16px; }

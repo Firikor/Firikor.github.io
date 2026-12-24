@@ -126,7 +126,7 @@ export function createBoard({ scene, G, player, HQ, emit, makeEntity, dropEntity
   function pawn(m, x, z, nm) { const e = makeEntity({ id: 'pawn', kind: 'post', name: nm || 'A pawn', level: 1, type: 'normal', practice: true, post: true, model: m, H: 2.3, r: 0.7, mass: 300, hp: 1, maxHp: 1 }); e.pos.set(X + x, Y, Z + z); m.position.copy(e.pos); setTarget(e); return e; }
   let won = null, last = null;
   return {
-    get on() { return on; }, get falling() { return !!falling; }, get prompt() { return prompt; }, X, Y, Z,
+    get on() { return on; }, get under() { return (tileAt(player.pos.x - X, player.pos.z - Z) || {}).s === 1; }, get falling() { return !!falling; }, get prompt() { return prompt; }, X, Y, Z,
     ground(x, z) { return on && Math.abs(x - X) < HALF + 0.8 && Math.abs(z - Z) < HALF + 0.8 && !((tileAt(x - X, z - Z) || {}).s === 2) ? Y : null; },
     begin() { on = true; t = 0; blows = 0; souls.forEach((q) => { if (q.e) { dropEntity(q.e); q.e = null; } q.gone = q.out = q.fall = q.took = q.down = q.frozen = q.wait = q.fear = q.flee = q.reel = q.yours = q.leap = 0; q.saw = q.go = null; q.mad = null; q.left = 4; q.vy = 0; q.p.y = 0; q.v.set(0, 0, 0); q.p.x = clamp(q.p.x, -17, 17); q.p.z = clamp(q.p.z, -17, 17); }); put(0, 12, Math.PI); setView(0, 0.02); },
     get result() { return last; }, get _t() { return { T8, drops, game }; },

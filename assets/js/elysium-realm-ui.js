@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var RL = window.ELY_REALM, X = window.ELY_UI, h = X && X.h; if (!RL || !X) return;
-  var ui = function () { return X.world3d.ui; }, W = function () { return X.world3d.W; }, me = function () { return X.me(); }, kit = function () { return me().kit || {}; }, R = function () { var w = W(); return w && w.realm ? w.realm.R : RL.fresh(null, Date.now()); }, owner = function () { return window.ELY_SYS.isOwner(me()); };
+  var ui = function () { return X.world3d.ui; }, W = function () { return X.world3d.W; }, me = function () { return X.me(); }, kit = function () { return (me() || {}).kit || {}; }, R = function () { var w = W(); return w && w.realm ? w.realm.R : RL.fresh(null, Date.now()); }, owner = function () { return window.ELY_SYS.isOwner(me()); };
   async function call(a, o, q) { return ui().call(a, o, q); }
   function worked(r) { if (r && r.work) ui().toast('+' + r.work.xp + ' xp · ' + r.work.name + ' ' + Math.floor(r.work.n)); }
   var FACE = { plain: '', warm: 'pleased with you', angry: 'angry', afraid: 'afraid of you' };
@@ -12,14 +12,42 @@
   var log = {}, open = null;
   async function talk(who, name) {
     var id = RL.personOf(who) || String(who), P = RL.FOLK[id] || { name: name || 'City watch', job: '' }; log[id] = log[id] || []; ui().closeDialog(); W().pause(true); if (open) open.remove();
-    var list = h('ol', { class: 'fk-log', 'aria-live': 'polite' }), face = h('em'), inp = h('input', { class: 'fk-in', maxlength: 240, placeholder: 'Say anything. Ask, promise, threaten, lie, offer 20 coins…', 'aria-label': 'What you say to ' + P.name }), busy = false;
+    var list = h('ol', { class: 'fk-log', 'aria-live': 'polite' }), face = h('em'), inp = h('input', { class: 'fk-in', maxlength: 240, placeholder: 'Or say anything of your own: ask, promise, threaten, lie, offer 20 coins…', 'aria-label': 'What you say to ' + P.name }), busy = false;
     function line(l) { list.append(h('li', { class: l.me ? 'me' : '' }, l.t)); list.scrollTop = 1e6; }
     function shut() { if (!open) return; open.remove(); open = null; W() && W().pause(false); }
-    async function say(t) { if (busy) return; busy = true; if (t) { var l = { me: 1, t: t }; log[id].push(l); line(l); } var r = await call('say', { who: id, name: P.name, text: t || '' }); busy = false; if (!open) return; if (!r || !r.line) return; var a = { t: r.line }; log[id].push(a); log[id] = log[id].slice(-30); line(a); face.textContent = FACE[r.mood] || ''; box.dataset.mood = r.mood || 'plain'; if (r.solved) solved(r); worked(r); inp.focus(); }
-    var box = h('section', { class: 'fk', role: 'dialog', 'aria-label': 'Talking to ' + P.name }, h('header', null, h('b', null, P.name), P.job ? h('small', null, P.job) : null, face, h('button', { class: 'p-close', 'aria-label': 'Leave', onclick: shut }, '×')), list,
+    var RB = null, quick = h('div', { class: 'fk-quick' }), extra = h('div', { class: 'fk-quick extra' }), offer = function (L) { quick.innerHTML = ''; (L || []).forEach(function (q) { quick.append(h('button', { class: 'chip', type: 'button', onclick: function () { say(q); } }, q)); }); };
+    async function say(t) { if (busy) return; busy = true; if (t) { var l = { me: 1, t: t }; log[id].push(l); line(l); } var r = await call('say', { who: id, name: P.name, text: t || '' }); busy = false; if (!open) return; if (!r || !r.line) return; var a = { t: r.line }; if (r.rob) robDone(r); offer(r.ask); if (window.ELY_VOICE) window.ELY_VOICE.say(P.name, r.line); log[id].push(a); log[id] = log[id].slice(-30); line(a); face.textContent = FACE[r.mood] || ''; box.dataset.mood = r.mood || 'plain'; if (r.solved) solved(r); worked(r); inp.focus(); }
+    var box = h('section', { class: 'fk', role: 'dialog', 'aria-label': 'Talking to ' + P.name }, h('header', null, h('b', null, P.name), P.job ? h('small', null, P.job) : null, face, h('button', { class: 'p-close', 'aria-label': 'Leave', onclick: shut }, '×')), list, quick, extra,
       h('form', { onsubmit: function (e) { e.preventDefault(); var t = inp.value.trim(); inp.value = ''; if (t) say(t); } }, inp, h('button', { class: 'btn' }, 'Say')));
+    if (id === 'nan' && (kit().wanted || 0) > 0) extra.append(h('button', { class: 'chip', type: 'button', onclick: async function () { var r = await call('law', { op: 'paper' }); if (r) { line({ t: 'There. Rain got in. Terrible thing. That is ' + r.paid + ' coins, love, and we never met.' }); ui().toast('Nobody is looking for you any more.'); } } }, 'Lose my paper'));
+    if (P.purse && !P.child && !owner()) extra.append(RB = h('button', { class: 'chip bad', type: 'button', title: 'They will remember it, and so will everyone who loves them', onclick: async function () { if (busy) return; if (!RB.dataset.sure) { RB.dataset.sure = 1; RB.textContent = 'Really rob them?'; return; } busy = true; var r = await call('rob', { who: id, how: 'threat', near: W().realm && W().realm.seers ? W().realm.seers(null) : 0 }); busy = false; delete RB.dataset.sure; RB.textContent = 'Rob them'; if (!r || !open) return; line({ me: 1, t: 'Your purse. Now.' }); line({ t: r.line }); face.textContent = FACE[r.mood] || ''; box.dataset.mood = r.mood || 'plain'; offer(r.none ? ['I am sorry.', 'I do not know what I was thinking.', 'Forget I said that.'] : r.coin ? ['Do not follow me.', 'You will get it back.', 'I am sorry.'] : ['I am sorry.', 'I was joking.', 'I will go.']); robDone(r); } }, 'Rob them'));
     box.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') shut(); }); document.body.append(box); open = box; log[id].slice(-8).forEach(line); inp.focus(); say('');
   }
+  /* ───── robbing, and what comes of it (v31) ───── */
+  function robDone(r) { if (r.none) return; if (r.coin) ui().toast('+' + r.coin + (r.coin === 1 ? ' coin' : ' coins')); worked(r); if (r.quiet) return; if (r.wanted > 0) { if (window.ELY_SOUND) window.ELY_SOUND.play('system'); ui().banner(r.rank === 'wanted' ? 'You are wanted' : 'You are ' + r.rank, 'The City has put ' + r.put + ' coins on you.' + (r.first ? ' Everyone they love will hear about it. If you leave it, somebody will come to collect.' : ''), 'warn'); if (!nextHunt || nextHunt > Date.now() + 9e4) nextHunt = Date.now() + 5e4 + Math.random() * 5e4; } }
+  async function rob(o) { var r = await call('rob', { who: o.who, how: 'pick', near: o.near, behind: o.behind }); if (!r) return; ui().toast(r.line); if (r.fail && W()) shout(); robDone(r); }
+  function shout() { var w = W(), b = w.bodies.filter(function (e) { return e.kind === 'npc' && !e.hidden && e.model.visible; }).sort(function (p, q) { return p.pos.distanceTo(w.player.pos) - q.pos.distanceTo(w.player.pos); })[0]; if (b && window.ELY_UI.world3d.hooks.float) window.ELY_UI.world3d.hooks.float({ text: 'THIEF!', pos: b.pos.clone().setY(b.pos.y + 2.2), col: '#ff8f7a', say: 1, life: 2200 }); }
+  function owed() { var b = R().bounties.filter(function (q) { return q.on === me().id && q.law; })[0]; return b ? b.n : Math.round((kit().wanted || 0) * 8); }
+  function refused(name) { var n = owed() * 2; ui().showDialog(name, ['I know that face. It is on the board outside. Settle it, and then come back.'], [['Pay the fine: ' + n + ' coins', async function () { ui().closeDialog(); var r = await call('law', { op: 'fine' }); if (r) ui().toast('Paid. The board is clean.'); }], ['Leave', ui().closeDialog, 'ghost']]); }
+  /* somebody comes: in the City the watch, outside it the Quiet Rope */
+  var nextHunt = 0, comes = false;
+  setInterval(function () {
+    var w = W(), wn = kit().wanted || 0; if (!w || !me() || owner() || wn < 2) { if (wn < 2) nextHunt = 0; return; } if (!nextHunt) nextHunt = Date.now() + 9e4 + Math.random() * 9e4;
+    if (comes || Date.now() < nextHunt || w.encounter || w.player.dead || w.board && w.board.on || w.studio && w.studio.on || window.ELY_SAGA && window.ELY_SAGA.on || window.ELY_STORYUI && window.ELY_STORYUI.active || document.hidden || document.querySelector('.sysw, .sg, .fk, .h-dialog:not([hidden]), .h-spellbar:not([hidden]), #panel:not([hidden])')) return;
+    come(w, wn);
+  }, 3000);
+  function come(w, wn) {
+    var tk = document.querySelector('.fk .p-close, .fk [aria-label="Close"]'); if (tk) tk.click(); // they do not wait for you to finish talking
+    comes = true; nextHunt = Date.now() + (24e4 + Math.random() * 18e4) / (1 + wn / 6); var city = w.state.zone === 'city', src = RL.hunter(me(), kit(), city, window.ELY_ACT.monkAt, window.ELY_DATA), f = w.spawnFoe(src, 'law', { kind: 'law', city: city ? 1 : 0 }), H0 = window.ELY_FOLK.hunterFor(kit(), city, String(me().id) + (kit().ropes || 0)), n = owed(), done = false, end = function () { comes = false; ui().closeDialog(); };
+    if (window.ELY_SOUND) window.ELY_SOUND.play('windup'); var gone = function () { setTimeout(function () { w.endFoe(f); }, 900); };
+    ui().showDialog(src.alias, [H0.say.replace('${n}', n), city ? 'The watch have found you.' : 'The Quiet Rope have found you.'], [
+      ['Then take it: ' + n * 2 + ' coins.', async function () { if (done) return; done = true; var r = await call('law', { op: 'fine' }); end(); if (r) { ui().toast('They count it twice, and tip a hat.'); gone(); } else fight(); }],
+      ['All right. I will come quietly.', async function () { if (done) return; done = true; var r = await call('law', { op: 'surrender' }); end(); gone(); if (r) taken(r.caught); }],
+      ['You will have to make me.', function () { if (done) return; done = true; end(); fight(); }, 'warn']]);
+    async function fight() { var ok = await w.engageFoe(f); if (!ok) { w.endFoe(f); nextHunt = Date.now() + 6e4; } }
+  }
+  function taken(q) { var w = W(), g = w && w.G.place('gate'); if (g) w.place(g.x - 9, g.z + 3, -Math.PI / 2); ui().banner('Brought in', 'A night in the watch house' + (q && q.paid ? ', and ' + q.paid + ' coins' : ', and nothing in your pockets worth taking') + '. The board is clean. Not everybody has forgotten.', 'warn'); }
+  function lawDone(r) { if (r.result === 'win') ui().banner('They let go', '+' + r.coin + ' coins' + (r.r && r.r.xp ? ' · +' + r.r.xp + ' xp' : '') + ' · there is more on your head now', 'win'); else if (r.result === 'lose') setTimeout(function () { taken(r.caught); }, 900); else ui().toast('You lost them. They will ask around.'); }
   function solved(r) { var P = RL.PROB[r.solved]; if (!P) return; if (window.ELY_SOUND) window.ELY_SOUND.play('system'); ui().banner(P.name, P.done + (r.got ? ' +' + r.got.xp + ' xp' + (r.got.coin ? ' · +' + r.got.coin + ' coins' : '') : ''), 'win'); }
 
   /* ───── the panel ───── */
@@ -80,5 +108,5 @@
   var HOOK = { solved: solved, stall: stall, jobdone: function (r) { done(r); worked(r); }, spared: function (o) { ui().banner(o.name, 'It looks at you for a long moment, and goes. +' + ((o.got || {}).xp || 0) + ' xp', 'win'); }, friend: function (c) { ui().banner(c.name, 'It remembers you.', 'win'); }, held: function (r) { ui().banner(r.held, r.from ? 'It was ' + r.from + '’s. It is yours.' : 'Your colours are up.', 'win'); }, vow: vow,
     realmCall: function (o) { return call(o[0], o[1], o[2]); }, realmLand: function (rev) { return X.realm().land(rev); } };
   Object.assign(X.world3d.hooks, HOOK);
-  window.ELY_REALMUI = { talk: talk, panel: panel, stall: stall, vow: vow, demon: demon, hooks: HOOK, get open() { return !!open; } };
+  window.ELY_REALMUI = { rob: rob, refused: refused, lawDone: lawDone, talk: talk, panel: panel, stall: stall, vow: vow, demon: demon, hooks: HOOK, _come: function () { var w = W(); if (w && !comes) come(w, Math.max(2, kit().wanted || 0)); }, get open() { return !!open; } };
 })();

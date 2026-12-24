@@ -8,11 +8,19 @@
     Thermal:         { plain: 'fire and heat', c: '#ff6a3d', g: '♨', effect: 'burn',       skills: [['Heat Draw', 15, 3], ['Thermal Surge', 30, 9]] },
     Chemistry:       { plain: 'acid and poison', c: '#8bea5a', g: '⚗', effect: 'corrode',    skills: [['Corrode', 14, 3], ['Reaction Cascade', 29, 9]] },
     Antimatter:      { plain: 'antimatter, which is rare and hits hardest', c: '#e04dff', g: '⊖', effect: 'annihilate', skills: [['Annihilation Spark', 22, 6], ['Pair Burst', 40, 14]] },
-    Healing:         { plain: 'mending bodies', c: '#7affc7', g: '✚', effect: 'heal',       skills: [['Soul Blueprint', 18, 4], ['Restoration', 34, 9]] },
-    Manipulation:    { plain: 'shields, and other souls’ mana', c: '#c6a8ff', g: '⌬', effect: 'interrupt',  skills: [['Spell Disruption', 12, 4], ['Soul Lock', 24, 9]] },
+    Healing:         { plain: 'rebuilding bodies from what the soul remembers', c: '#7affc7', g: '✚', effect: 'heal',       skills: [['Soul Blueprint', 18, 4], ['Restoration', 34, 9]] },
+    Manipulation:    { plain: 'mana itself, and the souls it is in', c: '#c6a8ff', g: '⌬', effect: 'interrupt',  skills: [['Spell Disruption', 12, 4], ['Soul Lock', 24, 9]] },
     Demon:           { plain: 'paying with your own life', c: '#ff3b5c', g: '⛧', effect: 'soulcost',   skills: [['Demon Bite', 30, 0], ['Pact Unleashed', 48, 0]] }
   },
   sealed: ['Spatial'], // wanted in the lore, too difficult to learn for now
+  /* v31: nobody is born to these. Each asks more of a soul than the last, and each has to be understood before it can be done.
+     level, and what you must know (elysium-body.js: study fields, 0 to 100; den: density, the skill of holding energy packed tight) */
+  later: {
+    Healing: { level: 8, study: { life: 10, soul: 5 }, why: 'You read how a soul says its body should look, and build that, a grain of matter at a time, while a filter of antimatter takes out what should not be there.', until: 'Until then, food, rest and healers mend you.' },
+    Chemistry: { level: 10, study: { matter: 12, heat: 6 }, why: 'Nothing is thrown and nothing is pushed. You talk matter into reacting with itself, so you have to know what it is.', until: 'Until then, fire does most of what acid does.' },
+    Manipulation: { level: 12, study: { soul: 12 }, why: 'Mana itself, before it has been turned into anything: in the air, in you, and in the soul in front of you.', until: 'Until then your soul has to turn mana into something before it can throw it: force, heat or light.' },
+    Antimatter: { level: 20, study: { matter: 20, force: 15 }, den: 30, why: 'It is made in pairs and it destroys whatever holds it. You keep it in nothing but force, packed tight, or it goes off in your hands.', until: 'Until then, force packed tight is the nearest thing.' }
+  },
 
   /* v5: one in-game day is an hour of real time. Free-magic attempts are counted per game day (elysium-tech.js). */
   gameDayMs: 3600000,

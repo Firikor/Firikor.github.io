@@ -483,9 +483,9 @@
           bodyBox),
         h('section', { class: 'card' }, h('h3', null, 'Now'),
           h('div', { class: 'kv' }, facts.map(function (f) { return [h('span', null, f[0]), h('b', null, f[1])]; })), companion()),
-        canSecond() ? h('section', { class: 'card' }, h('h3', null, 'Second magic type'), h('p', { class: 'note' }, 'A storm has passed. Your soul can take a second type, but no more.'),
+        canSecond() ? h('section', { class: 'card' }, h('h3', null, 'Second magic type'), h('p', { class: 'note' }, 'A storm has passed. Your soul can take a second type, but no more. The harder ones have to be open to you first (Status, Knowledge).'),
           h('div', { class: 'affs' }, Object.keys(SCH).filter(function (k2) { return k2 !== me.affinity && k2 !== 'Demon'; }).map(function (k2) {
-            return h('button', { type: 'button', class: 'aff', style: { '--c': SCH[k2].c }, onclick: function () { learnSecond(k2); } }, h('span', { class: 'g' }, SCH[k2].g), k2); }))) : null));
+            var op = window.ELY_PHYS.opened(me, k2); return h('button', { type: 'button', class: 'aff', disabled: !op.ok, title: op.ok ? '' : op.say, style: { '--c': SCH[k2].c }, onclick: function () { learnSecond(k2); } }, h('span', { class: 'g' }, SCH[k2].g), k2 + (op.ok ? '' : ' · closed')); }))) : null));
   }
   function bountyCard() {
     if (isOwner(me.alias)) return null;

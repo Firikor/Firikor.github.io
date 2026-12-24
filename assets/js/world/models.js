@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import G from './geo.js';
 import { BUILD } from './beasts3d.js';
+import { BODY } from './creatures3d.js';
 
 const mats = new Map();
 export function mat(col, o = {}) {
@@ -176,6 +177,7 @@ export function animate(model, dt, st) {
     const p = u.pose, q = u.q || (u.q = { x: 0, y: 0, z: 0, h: 0, s: 1 }), k = st.windup && st.tell != null ? st.tell : 0, a = !st.windup && st.actK > 0 ? st.actK : 0, o = !st.windup && !a ? st.open || 0 : 0; let x = 0, y = 0, z = 0, h = 0, s = 1, r = 12;
     const e = 1 - (1 - k) * (1 - k), hit = a ? Math.sin(Math.min(1, a * 1.6) * Math.PI) : 0;
     switch (st.tk) { case 'snap': x = -0.32 * e + 0.42 * hit; h = -0.06 * e; break; case 'crouch': x = 0.2 * e - 0.3 * hit; h = -0.34 * e + 0.1 * hit; s = 1 + 0.05 * e; break; case 'rear': x = -0.5 * e + 0.6 * (a ? 1 - a * 0.4 : 0); h = 0.14 * e; break; case 'sweep': y = -0.95 * e + (a ? 0.95 + 1.1 * Math.min(1, a * 1.8) : 0); z = 0.1 * e; break; case 'spin': y = -0.7 * e + (a ? 0.7 + 6.283 * Math.min(1, a * 1.15) : 0); h = -0.16 * e; break; case 'swell': s = 1 + 0.2 * e + 0.25 * hit; break; case 'inhale': x = -0.42 * e + (a ? 0.62 : 0); s = 1 + 0.07 * e; break; }
+    if (u.inner) { if (st.tk !== 'spin') y *= 0.35; x *= 0.3; h *= 0.25; } // these gather themselves joint by joint; the whole of them need only lean
     if (k > 0.55) { x += Math.sin(t * 46) * 0.012 * k; z += Math.sin(t * 39) * 0.014 * k; } if (o > 0) { x += 0.2 * o; h -= 0.1 * o; z += Math.sin(t * 7) * 0.03 * o; } if (a) r = 26;
     const c = 1 - Math.exp(-r * dt); if (a && (st.tk === 'spin' || st.tk === 'sweep')) q.y = y; else { if (Math.abs(q.y) > 3.2) q.y %= 6.283; if (q.y > 3.15) q.y -= 6.283; q.y += (y - q.y) * c; } q.x += (x - q.x) * c; q.z += (z - q.z) * c; q.h += (h - q.h) * c; q.s += (s - q.s) * c; p.rotation.set(q.x, q.y, q.z); p.position.y = q.h; p.scale.setScalar(q.s);
   }
@@ -184,80 +186,17 @@ export function animate(model, dt, st) {
 /* ───────────── beasts ───────────── */
 export function beast(name, fam, col, type) {
   const root = new THREE.Group(), pose = new THREE.Group(), body = new THREE.Group(); root.add(pose); pose.add(body);
-  const base = mix(col || '#8a8a8a', '#1d1a24', 0.45), dark = mix(base, '#0a0810', 0.5), eyeC = { wolves: '#9fd2ff', raptors: '#ffcf4d', ents: '#7dffb0', vines: '#d6ff6b', serpents: '#ff6b6b', wyverns: '#ffb347', swarms: '#ffe9a0' }[fam] || '#ff4b4b';
+  const base = mix(col || '#8a8a8a', '#1d1a24', 0.45), dark = mix(base, '#0a0810', 0.5), eyeC = { goats: '#2a2018', wolves: '#9fd2ff', raptors: '#ffcf4d', ents: '#7dffb0', vines: '#d6ff6b', serpents: '#ff6b6b', wyverns: '#ffb347', swarms: '#ffe9a0' }[fam] || '#ff4b4b';
   const M = mat(base), D = mat(dark), E = glow(eyeC, 3);
   const scale = type === 'boss' ? 2.3 : type === 'micro' ? 0.5 : 1;
   if (fam === 'humanoid') return humanoid(null, 'Human');
-  let anim = null; const gait = { ph: Math.random() * 6 }; // the gait's own clock: speeding up never makes the legs jump
-  if (fam === 'wolves') {
-    const torso = mesh(sph(0.55, 10, 8), M); torso.scale.set(0.8, 0.75, 1.6); torso.position.y = 1.05; body.add(torso);
-    const neck = new THREE.Group(); neck.position.set(0, 1.25, 0.8); body.add(neck);
-    neck.add(mesh(sph(0.36, 8, 6), M, 0, 0.1, 0.25));
-    const snout = mesh(box(0.26, 0.22, 0.5), D, 0, 0.0, 0.6); neck.add(snout);
-    for (const s of [-1, 1]) { neck.add(mesh(new THREE.ConeGeometry(0.1, 0.3, 4), D, s * 0.18, 0.45, 0.15)); neck.add(mesh(sph(0.055, 6, 5), E, s * 0.14, 0.18, 0.5)); }
-    const tail = mesh(cyl(0.08, 0.03, 0.9), M, 0, 1.15, -0.95); tail.rotation.x = -0.9; body.add(tail);
-    const legs = [];
-    [[-0.32, 0.65], [0.32, 0.65], [-0.32, -0.65], [0.32, -0.65]].forEach((p) => { const l = new THREE.Group(); l.position.set(p[0], 0.95, p[1]); l.add(mesh(cyl(0.12, 0.07, 0.95), D, 0, -0.47, 0)); body.add(l); legs.push(l); });
-    anim = (dt, st, t) => { const s = Math.min(1, (st.speed || 0) / 5), ph = (gait.ph += dt * (4 + (st.speed || 0) * 1.6)); legs.forEach((l, i) => l.rotation.x = Math.sin(ph + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.7 * s); body.position.y = Math.abs(Math.sin(ph)) * 0.08 * s; neck.rotation.x = st.windup ? -0.5 : st.cast ? 0.4 : Math.sin(t * 2) * 0.05; tail.rotation.z = Math.sin(t * 6) * 0.3; };
-  } else if (fam === 'raptors') {
-    const torso = mesh(sph(0.45, 10, 8), M); torso.scale.set(0.75, 0.8, 1.5); torso.position.y = 1.2; body.add(torso);
-    const neck = new THREE.Group(); neck.position.set(0, 1.45, 0.6); body.add(neck);
-    neck.add(mesh(cyl(0.12, 0.18, 0.7), M, 0, 0.3, 0.1));
-    const head = mesh(box(0.3, 0.3, 0.6), M, 0, 0.7, 0.35); neck.add(head);
-    neck.add(mesh(box(0.26, 0.08, 0.5), D, 0, 0.53, 0.4));
-    for (const s of [-1, 1]) neck.add(mesh(sph(0.05, 6, 5), E, s * 0.14, 0.78, 0.5));
-    const tail = mesh(new THREE.ConeGeometry(0.22, 1.6, 6), M, 0, 1.3, -1.2); tail.rotation.x = -Math.PI / 2 - 0.15; body.add(tail);
-    const legs = [];
-    for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * 0.25, 1.1, 0); l.add(mesh(cyl(0.13, 0.06, 1.1), D, 0, -0.55, 0)); l.add(mesh(box(0.14, 0.06, 0.4), D, 0, -1.08, 0.15)); body.add(l); legs.push(l); }
-    anim = (dt, st, t) => { const s = Math.min(1, (st.speed || 0) / 6), ph = (gait.ph += dt * (5 + (st.speed || 0) * 1.4)); legs[0].rotation.x = Math.sin(ph) * 0.9 * s; legs[1].rotation.x = -Math.sin(ph) * 0.9 * s; body.position.y = Math.abs(Math.sin(ph)) * 0.1 * s; neck.rotation.x = st.windup ? -0.6 : st.cast ? 0.5 : 0; tail.rotation.y = Math.sin(t * 3) * 0.2; };
-  } else if (fam === 'ents') {
-    const bark = mat(mix(base, '#3a2a1c', 0.5)), leaf = mat(mix(col || '#6fa56a', '#16301f', 0.35));
-    const trunk = mesh(cyl(0.45, 0.7, 3.2, 9), bark, 0, 2.2, 0); body.add(trunk);
-    for (const s of [-1, 1]) body.add(mesh(sph(0.09, 6, 5), E, s * 0.2, 3.0, 0.45));
-    const arms = [];
-    for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * 0.55, 3.2, 0); a.add(mesh(cyl(0.16, 0.1, 2.2, 6), bark, 0, -1.1, 0)); a.add(mesh(sph(0.5, 7, 5), leaf, 0, -2.1, 0)); a.rotation.z = s * 0.35; body.add(a); arms.push(a); }
-    for (let i = 0; i < 5; i++) body.add(mesh(new THREE.IcosahedronGeometry(1 + (i % 2) * 0.4, 0), leaf, Math.cos(i * 1.3) * 0.9, 4.2 + (i % 3) * 0.4, Math.sin(i * 1.3) * 0.9));
-    const legs = [];
-    for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * 0.35, 0.9, 0); l.add(mesh(cyl(0.3, 0.42, 1.0, 7), bark, 0, -0.45, 0)); body.add(l); legs.push(l); }
-    anim = (dt, st, t) => { const s = Math.min(1, (st.speed || 0) / 3), ph = (gait.ph += dt * (2 + (st.speed || 0))); legs[0].rotation.x = Math.sin(ph) * 0.4 * s; legs[1].rotation.x = -Math.sin(ph) * 0.4 * s; arms.forEach((a, i) => a.rotation.x = st.windup ? -2.2 : st.cast ? -0.4 : Math.sin(t + i) * 0.1); body.rotation.z = Math.sin(t * 0.7) * 0.03; };
-  } else if (fam === 'vines') {
-    const bulb = mesh(sph(0.7, 9, 7), M, 0, 0.5, 0); bulb.scale.y = 0.7; body.add(bulb);
-    body.add(mesh(sph(0.12, 6, 5), E, 0, 0.75, 0.55));
-    const ten = [];
-    for (let i = 0; i < 6; i++) {
-      const chain = []; let parent = body; const a = i / 6 * Math.PI * 2;
-      for (let k = 0; k < 6; k++) { const g = new THREE.Group(); if (k === 0) g.position.set(Math.cos(a) * 0.45, 0.7, Math.sin(a) * 0.45); else g.position.y = 0.38; g.add(mesh(cyl(0.07 - k * 0.009, 0.08 - k * 0.009, 0.4, 5), k > 3 ? D : M, 0, 0.2, 0)); parent.add(g); parent = g; chain.push(g); }
-      parent.add(mesh(new THREE.ConeGeometry(0.06, 0.25, 4), E, 0, 0.45, 0)); ten.push({ chain, a });
-    }
-    anim = (dt, st, t) => ten.forEach((tt, i) => tt.chain.forEach((g, k) => { g.rotation.x = Math.sin(t * 2.4 + i + k * 0.6) * 0.35 + (st.windup ? 0.25 : 0); g.rotation.z = Math.cos(t * 1.9 + i * 2 + k * 0.5) * 0.3 + (k === 0 ? Math.cos(tt.a) * 0.4 : 0); }));
-  } else if (fam === 'serpents') {
-    const segs = []; let prev = null;
-    for (let i = 0; i < 16; i++) { const r = 0.32 * (1 - i / 22); const s = mesh(sph(r, 8, 6), i % 3 ? M : D, 0, r, -i * 0.42); body.add(s); segs.push(s); }
-    const head = mesh(box(0.45, 0.3, 0.7), M, 0, 0.45, 0.4); body.add(head);
-    for (const s of [-1, 1]) head.add(mesh(sph(0.05, 6, 5), E, s * 0.16, 0.1, 0.25));
-    anim = (dt, st, t) => { const ph = (gait.ph += dt * (3 + (st.speed || 0))); segs.forEach((s, i) => { s.position.x = Math.sin(ph - i * 0.5) * 0.35 * (i / 16 + 0.2); }); head.position.x = Math.sin(ph + 0.5) * 0.08; head.position.y = st.windup ? 1.2 : 0.45; head.rotation.x = st.windup ? -0.4 : 0; };
-  } else if (fam === 'wyverns') {
-    const torso = mesh(sph(0.6, 10, 8), M); torso.scale.set(0.8, 0.7, 1.8); torso.position.y = 0; body.add(torso);
-    const neck = new THREE.Group(); neck.position.set(0, 0.2, 1.0); body.add(neck);
-    neck.add(mesh(cyl(0.14, 0.25, 1.1), M, 0, 0.35, 0.3)); const hd = mesh(box(0.36, 0.3, 0.8), D, 0, 0.85, 0.65); neck.add(hd);
-    for (const s of [-1, 1]) { neck.add(mesh(sph(0.06, 6, 5), E, s * 0.16, 0.95, 0.9)); neck.add(mesh(new THREE.ConeGeometry(0.05, 0.4, 4), D, s * 0.12, 1.1, 0.35)); }
-    const tail = mesh(new THREE.ConeGeometry(0.25, 2.4, 6), M, 0, 0, -2.0); tail.rotation.x = -Math.PI / 2; body.add(tail);
-    const wings = [];
-    for (const s of [-1, 1]) {
-      const w = new THREE.Group(); w.position.set(s * 0.4, 0.3, 0.2); body.add(w);
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.5, s * 3.4, 0.2, -0.6, 0, 0, -1.3, s * 2.4, -0.1, -1.6], 3)); g.setIndex([0, 1, 2, 2, 1, 3]); g.computeVertexNormals();
-      w.add(new THREE.Mesh(g, mat(mix(base, '#3a1220', 0.3), { side: THREE.DoubleSide, transparent: true, opacity: 0.92 }))); wings.push({ w, s });
-    }
-    anim = (dt, st, t) => { const f = Math.sin(gait.ph += dt * (3.5 + Math.min(1, (st.speed || 0) / 3) * 2.5)); wings.forEach((x) => x.w.rotation.z = x.s * f * 0.7); body.position.y = Math.sin(t * 3.5) * 0.15; neck.rotation.x = st.windup ? -0.5 : 0; };
-  } else if (BUILD[fam]) anim = BUILD[fam]({ THREE, root, body, mesh, cyl, sph, box, mat, glow, mix, col, M, D, E }); else { // swarms
-    const n = 26, g = new THREE.TetrahedronGeometry(0.06), im = new THREE.InstancedMesh(g, glow(eyeC, 2.5), n); body.add(im);
-    const seeds = Array.from({ length: n }, (_, i) => [Math.random() * 6, 0.4 + Math.random() * 0.6, Math.random() * 6]);
-    const m4 = new THREE.Matrix4();
-    anim = (dt, st, t) => { seeds.forEach((s, i) => { m4.makeTranslation(Math.cos(t * 3 + s[0]) * s[1], 1.2 + Math.sin(t * 4 + s[2]) * 0.4, Math.sin(t * 2.6 + s[0]) * s[1]); im.setMatrixAt(i, m4); }); im.instanceMatrix.needsUpdate = true; };
-  }
+  const bent = fam === 'malformed', was = bent ? (/wolf|hound|alpha/i.test(name) ? 'wolves' : /raptor|claw/i.test(name) ? 'raptors' : /toad/i.test(name) ? 'toads' : /stag/i.test(name) ? 'stags' : /gleaner/i.test(name) ? 'gleaners' : /lantern/i.test(name) ? 'mimics' : /\bent\b/i.test(name) ? 'ents' : /vine|thorn|maw/i.test(name) ? 'vines' : /serpent|snake|adder|coil/i.test(name) ? 'serpents' : /drake|wyvern|wing/i.test(name) ? 'wyverns' : /swarm|locust|wasp/i.test(name) ? 'swarms' : 'wolves') : fam; // a storm bends what was there
+  let anim = null;
+  anim = BUILD[was] ? BUILD[was]({ THREE, root, body, mesh, cyl, sph, box, mat, glow, mix, col, M, D, E }) : (BODY[was] || BODY.wolves)({ body, E, base, dark, col, type, name });
   root.scale.setScalar(scale);
-  root.userData = { kind: 'beast', pose, fam, anim, scale, flying: fam === 'wyverns' };
-  compact(root);
+  root.userData = { kind: 'beast', pose, fam, anim, scale, inner: !BUILD[was], flying: was === 'wyverns' };
+  if (bent) { body.scale.set(1.18, 0.94, 0.9); body.rotation.z = 0.05; const big = []; body.traverse((m) => { if (m.isMesh && m.geometry.attributes.color) big.push(m); }); big.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count).slice(0, 4).forEach((m, k) => { const p = m.geometry.attributes.position, n = m.geometry.attributes.normal, gl = mat('#b46bff', { emissive: '#7a35d8', emissiveIntensity: 0.9, roughness: 0.25 }); for (let i = 0; i < 6; i++) { const v = Math.floor((i * 0.618 + k * 0.31) % 1 * p.count), q = new THREE.Vector3().fromBufferAttribute(n, v); if (q.y < -0.1) continue; const h = 0.16 + ((i * 7 + k * 3) % 5) * 0.06, c = mesh(new THREE.OctahedronGeometry(0.07, 0), gl, p.getX(v) + q.x * h * 0.3, p.getY(v) + q.y * h * 0.3, p.getZ(v) + q.z * h * 0.3); c.scale.set(1, h / 0.07, 1); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), q); m.add(c); } }); } // the crystals grew out through the skin
+  if (BUILD[was]) compact(root); // the others are one mesh a joint already
   root.traverse((m) => { if (m.isMesh) m.userData.owner = root; });
   return root;
 }

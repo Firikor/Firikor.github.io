@@ -28,6 +28,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@d897a27eb0bb442ffd
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@d897a27eb0bb442ffdf190dbb060732d09aa438b/assets/js/elysium-moves.js"; // moves of your own design (v6): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@d897a27eb0bb442ffdf190dbb060732d09aa438b/assets/js/elysium-camp.js"; // camping, cold and food (v6): load after elysium-dig.js, before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@d897a27eb0bb442ffdf190dbb060732d09aa438b/assets/js/elysium-story.js"; // Lastlight: how everyone begins (v22)
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@d897a27eb0bb442ffdf190dbb060732d09aa438b/assets/js/elysium-folk.js"; // who lives here (v31)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@d897a27eb0bb442ffdf190dbb060732d09aa438b/assets/js/elysium-realm.js"; // what everyone shares (v25)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@d897a27eb0bb442ffdf190dbb060732d09aa438b/assets/js/elysium-beasts.js"; // new creatures and odd titles (v26)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@d897a27eb0bb442ffdf190dbb060732d09aa438b/assets/js/elysium-act.js";
@@ -248,7 +249,7 @@ export async function handle(req, sb) {
     }
     return json({ me: saved.data, res: out.res }, 200, h);
   } catch (e) {
-    if (e && e.game) return json({ error: e.message }, 400, h);
+    if (e && e.game) { console.warn(action, "refused:", e.message); return json({ error: e.message }, 400, h); } // the log says why (v31)
     console.error(e);
     return json({ error: "The realm stumbled. Try again." }, 500, h);
   }

@@ -17,7 +17,8 @@
     travel: { label: 'push distance', unit: 'm', min: 0.001, max: 100 },
     power: { label: 'power', unit: 'W', min: 1, max: 1e15 },
     duration: { label: 'duration', unit: 's', min: 0.001, max: 60 },
-    share: { label: 'share of their mana', unit: '%', min: 1, max: 100 },
+dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
+        share: { label: 'share of their mana', unit: '%', min: 1, max: 100 },
     absorb: { label: 'energy it can absorb', unit: 'J', min: 1, max: 1e15 },
     soul: { label: 'share of your own life', unit: '%', min: 1, max: 10 },
     distance: { label: 'distance to the target', unit: 'm', min: 0, max: 1e7 }
@@ -45,6 +46,8 @@
     disrupt: { name: 'Disrupt their mana', schools: ['Manipulation'], fields: ['share'], law: 'E = share × a soul’s cast', E: function (r, B) { return r.share / 100 * B; } },
     drain: { name: 'Draw their mana into you', schools: ['Manipulation'], fields: ['share'], law: 'E = share × a soul’s cast', E: function (r, B) { return r.share / 100 * B; } },
     ward: { name: 'Raise a ward', schools: ['Manipulation', 'Kinetic', 'Electromagnetic'], fields: ['absorb'], self: 1, law: 'E = energy it can absorb', E: function (r) { return r.absorb; } },
+    mana: { name: 'Drive mana into their soul', schools: ['Manipulation'], fields: ['dose'], law: 'E = the mana itself, turned into nothing', E: function (r) { return r.dose; } },
+    purge: { name: 'Neutralise what is in you', schools: ['Chemistry'], fields: ['mass'], self: 1, law: 'E = m · 2 MJ/kg', E: function (r) { return r.mass * 2e6; } },
     pact: { name: 'Pay with your own life', schools: ['Demon'], fields: ['soul'], law: 'paid in life, not mana', E: function () { return 0; } }
   };
   var SHAPES = ['bolt', 'wave', 'touch'];
@@ -132,6 +135,15 @@
     return null;
   }
 
+  /* v31: the magics nobody is born with. Open once you are far enough on and know enough; what you were born to, signed for or took in a storm is always yours */
+  function opened(c, school) {
+    var DL = (root.ELY_DATA || {}).later || {}, q = DL[school]; if (!c || isOwner(c) || !sys() || sys().schoolsOf(c).indexOf(school) >= 0) return { ok: true, need: [] };
+    if (((root.ELY_DATA || {}).sealed || []).indexOf(school) >= 0) return { ok: false, need: [], say: school + ' is closed to everyone. Nobody has learnt it and come back.' }; if (!q) return { ok: true, need: [] };
+    var need = [], B = BODY(); if ((c.level || 1) < q.level) need.push({ name: 'level', lv: q.level, have: c.level || 1 });
+    Object.keys(q.study || {}).forEach(function (f) { var h = B ? Math.floor(B.field(c, f)) : 0; if (h < q.study[f]) need.push({ name: B ? B.FIELDS[f].name : f, field: f, lv: q.study[f], have: h }); });
+    if (q.den && ctl(c).den < q.den) need.push({ name: 'Density', lv: q.den, have: Math.floor(ctl(c).den) });
+    return { ok: !need.length, need: need, say: school + ' is closed to you for now. It opens at ' + need.map(function (n) { return n.name + ' ' + n.lv + ' (you: ' + n.have + ')'; }).join(', ') + (need.some(function (n) { return n.field; }) ? '. The Library has books on it. ' : '. ') + (q.until || '') };
+  }
   /* a sensible recipe for a mechanism that uses about `frac` of this soul's cast */
   function defaults(c, mech, frac) {
     if (M[mech] && M[mech].lay) return root.ELY_LAY.make(c, { el: M[mech].lay, at: 'me', lasts: 6 });
@@ -142,7 +154,7 @@
     switch (mech) {
       case 'heat': r.dT = 150; r.mass = E / (3500 * r.dT); break;
       case 'cool': r.dT = 60; r.mass = E / (3500 * r.dT); break;
-      case 'launch': r.speed = 300; r.mass = 2 * E / (r.speed * r.speed); break;
+      case 'launch': r.speed = 45; r.mass = 2 * E / (r.speed * r.speed); break;
       case 'press': r.travel = 0.1; r.force = E / r.travel; break;
       case 'haste': r.speed = Math.min(30, Math.sqrt(E / (0.5 * 70 * 6))); break;
       case 'current': case 'light': r.duration = 0.1; r.power = E / r.duration; break;
@@ -151,7 +163,7 @@
       case 'annihilate': r.mass = E / (2 * C * C); break;
       case 'heal': r.mass = E / 2e7; break;
       case 'regen': r.mass = E / 2e7; r.duration = 10; break;
-      case 'disrupt': case 'drain': r.share = 30; break;
+      case 'disrupt': case 'drain': r.share = 30; break; case 'mana': r.dose = E; break; case 'purge': r.mass = E / 2e6; break;
       case 'ward': r.absorb = E; break;
       case 'pact': r.soul = 4; break;
     }
@@ -162,7 +174,7 @@
 
   /* reading a description: keywords pick the mechanism, numbers with units fill it in */
   var MECH_WORDS = [
-    ['annihilate', /antimatter|annihil|positron|erase/], ['toxin', /poison|venom|toxin|toxic|nerve/], ['react', /acid|corrod|rust|dissolv|melt (their|its) armou?r|reaction|explo/],
+    ['annihilate', /antimatter|annihil|positron|erase/], ['purge', /antidote|neutrali[sz]|detox|\bpurge|(cure|cleanse|clean|clear)\w*\b.*(poison|venom|acid|blood|toxin)|(poison|venom|acid|toxin).*(out of|from) (me|my)\b/], ['toxin', /poison|venom|toxin|toxic|nerve/], ['react', /acid|corrod|rust|dissolv|melt (their|its) armou?r|reaction|explo/],
     ['cool', /ice|frost|freez|cold|chill|snow|absolute zero/], ['heat', /ignite|\bmelt\b|kindle|alight|\bboil|fire|flame|heat|burn|ember|blaze|lava|magma|plasma|scald|steam/],
     ['current', /lightning|electric|shock|spark|thunder|current|volt/], ['light', /light|laser|beam of light|flash|blind|glare|sun|invisib|unseen|vanish/],
     ['heal', /heal|mend|regrow|restor|close (my|the) wound/], ['regen', /regenerat|over time|slowly (heal|mend)/],
@@ -238,7 +250,7 @@
       case 'heat': case 'cool': r.dT *= f; break;
       case 'launch': r.speed *= Math.sqrt(f); break; case 'haste': r.speed *= Math.sqrt(f); break;
       case 'press': r.force *= f; break; case 'current': case 'light': r.power *= f; break;
-      case 'react': case 'toxin': case 'annihilate': case 'heal': case 'regen': r.mass *= f; break;
+      case 'react': case 'toxin': case 'annihilate': case 'heal': case 'regen': case 'purge': r.mass *= f; break; case 'mana': r.dose *= f; break;
       case 'ward': r.absorb *= f; break; case 'disrupt': case 'drain': r.share = clamp(r.share * f, 1, 100); break;
     }
   }
@@ -295,6 +307,7 @@
     if (r.speed != null && r.speed >= C) why.push('Nothing with mass reaches the speed of light (299,792,458 m/s).');
     if (r.mech === 'cool' && !isOwner(c) && !(c && c.kit && c.kit.deviant)) why.push('Only a deviant soul can take the heat out of a thing. Yours puts energy in. You can still throw ice (“three spears of ice”) or stop them moving (“I hold them in place”).');
     if (m.lay && LAY.EL[m.lay].dev && !isOwner(c) && !(c && c.kit && c.kit.deviant)) why.push(m.lay === 'dark' ? 'Only a deviant soul can take light in. Yours can only give it out: “a flash of light all around me”.' : 'Only a deviant soul can keep heat out of something. Yours can only put its own energy into the world.');
+    if (sys() && mine.indexOf(school) < 0 && !m.schools.some(function (s) { return opened(c, s).ok; })) return { ok: false, closed: m.schools[0], why: [opened(c, m.schools[0]).say], facts: [], recipe: r }; // v31
     if (r.mech === 'cool' && r.dT >= ROOM) why.push('Nothing gets colder than absolute zero: from 20 °C you can take away at most 293 K.');
     if (r.mech === 'haste' && r.speed > 60) why.push('A body pushed past 60 m/s tears itself apart. Your soul will not do that to you.');
     if (r.mech === 'react' && r.mass > 500) why.push('A reaction needs matter to react with: there is not that much of them to corrode.');
@@ -320,6 +333,8 @@
     }
     // getting the energy to them
     var eff = m.self ? 1 : r.shape === 'touch' ? 1 : r.shape === 'wave' ? 0.6 / (1 + Math.pow(r.distance / 5, 2)) : 0.9 * Math.exp(-r.distance / 40);
+    if (r.mech === 'launch' && !r.on && r.shape !== 'touch') { var kA = 0.6 * 0.47 * Math.PI * Math.pow(3 * Math.max(1e-6, r.mass) / (4 * Math.PI * 2600), 2 / 3) / Math.max(1e-6, r.mass), air = Math.exp(-2 * kA * r.distance); eff *= air; if (air < 0.97) facts.push('The air takes ' + Math.round((1 - air) * 100) + '% of it on the way: light things slow down fast.'); }
+    if ((r.mech === 'heal' || r.mech === 'regen') && opened(c, 'Antimatter').ok) { eff *= 1.3; facts.push('You make your own filter: what you build comes out clean, and a third more of it holds.'); }
     var del = E * eff * sh.hit * sh.kept * gr.eff;
     if (!m.self && !r.on && r.mech !== 'pact') facts.push('Arrives with ' + fmtJ(del) + ' after ' + (r.shape === 'touch' ? 'touch' : Math.round(r.distance * 10) / 10 + ' m as a ' + r.shape) + '.');
     if (!r.on && sh.m != null && isFinite(sh.D)) {
@@ -349,6 +364,7 @@
       case 'toxin': fx.push('poison'); break;
       case 'disrupt': fx.push('stun'); break;
       case 'drain': fx.push('drain'); break;
+      case 'mana': fx.push('weaken'); if (ratio >= .3) fx.push('stun'); break;
       case 'ward': fx.push('shield'); break;
       case 'haste': fx.push('haste'); break;
       case 'regen': fx.push('regen'); break;
@@ -371,7 +387,7 @@
   }
 
   /* the recipe in Lean's exact whole-number units, each quantity rounded up, and the statement to prove */
-  var LEAN_UNITS = { mass: 1e21, dT: 1e3, speed: 1e6, force: 1e3, travel: 1e6, power: 1e3, duration: 1e6, share: 10, soul: 10, absorb: 1e3, distance: 1e3 };
+  var LEAN_UNITS = { mass: 1e21, dT: 1e3, speed: 1e6, force: 1e3, travel: 1e6, power: 1e3, duration: 1e6, share: 10, soul: 10, absorb: 1e3, distance: 1e3, dose: 1e3 };
   var LEAN_NAME = { duration: 'time', distance: 'dist' };
   function up(x, k) { if (!(x > 0)) return '0'; var v = x * k, r = Math.round(v); if (Math.abs(v - r) > 1e-9 * Math.max(1, v)) r = Math.ceil(v); return r < 9e15 ? String(r) : BigInt(r).toString(); }
   function leanForm(spell) {
@@ -383,5 +399,5 @@
     return { key: (h >>> 0).toString(36), statement: stmt };
   }
 
-  root.ELY_PHYS = { MECH_WORDS: MECH_WORDS, scale: scale, C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, rate: rate, gatherS: gatherS, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
+  root.ELY_PHYS = { opened: opened, MECH_WORDS: MECH_WORDS, scale: scale, C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, rate: rate, gatherS: gatherS, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -31,7 +31,7 @@
     else fail('Fight what?');
     f.story = who; return f;
   }
-  function need(f) { return f && f.story === 'wren' ? 0.45 : 0.8; }
+  function need() { return 0; } // v31: a story fight that you won is won
   function after(c, k, e, result) { var s = st(k), w = e.foe && e.foe.story; if (s) { s.f = s.f || {}; if (result === 'win' || (w === 'wren' && result === 'lose')) s.f[w] = 1; } return { xp: 0 }; } // she runs either way: nobody wins that one
   function pay(c, k, S, owner) { // once in a lifetime, however often you walk it again
     var s = st(k), out = {}; s.paid = s.paid || {}; if (S.gives && k.mats) { k.mats[S.gives] = 0; delete k.mats[S.gives]; }

@@ -69,6 +69,8 @@
     ['drum', 'Percussionist', 'Five toads. They heard you coming. Everyone heard you coming.', function (k) { return kills(k, 'Drum Toad') >= 5; }, { might: 0.03 }, 0],
     ['way', 'In The Way', 'Three Pilgrims set out. You have changed the ending.', function (k) { return kills(k, 'Pilgrim') >= 3; }, { vitality: 0.04 }, 0],
     ['glass', 'Seven Years', 'You broke three of them. That is twenty-one years, if anybody is counting.', function (k) { return kills(k, 'Glass Stag') >= 3; }, { might: 0.07, vitality: -0.04 }, 0],
+    ['outlaw', 'Better Company Than The Law', 'There is so much paper on you that they have started using both sides.', function (k) { return (k.wanted || 0) >= 7; }, null, 0],
+    ['thief', 'Light Fingers', 'Ten purses. You could tell them all apart by weight.', function (k) { return (k.robs || 0) >= 10; }, null, 0],
     ['wanted', 'Known To The Watch', 'They have a drawing of you. It is not a good drawing. It is good enough.', function (k) { return (k.wanted || 0) > 0; }, null, 0],
     ['soft', 'Soft Touch', 'You have let three of them walk away. They talk about it.', function (k) { return (k.spared || []).length >= 3; }, { vitality: 0.03 }, 1],
     ['talker', 'Could Sell A Gate', 'Two troubles, and you never took your hands out of your pockets.', function (k) { return (k.solved || []).filter(function (s) { return /talked|tricked|scared|sluice|paid/.test(s.way); }).length >= 2; }, { control: 0.03 }, 1],

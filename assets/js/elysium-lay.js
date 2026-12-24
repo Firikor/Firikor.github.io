@@ -15,6 +15,8 @@
     dark: { name: 'Take light in', schools: ['Electromagnetic'], stuff: 'darkness', from: [], col: '#050308', dev: 1 },
     sour: { name: 'Put acid', schools: ['Chemistry'], stuff: 'acid', from: ['react'], fx: 'corrode', col: '#c6ff5a' },
     venom: { name: 'Put poison', schools: ['Chemistry'], stuff: 'poison', from: ['toxin'], fx: 'poison', col: '#8bd35a' },
+    mana: { name: 'Put mana', schools: ['Manipulation'], stuff: 'mana', from: ['mana'], fx: 'weaken', col: '#9fdcff' },
+    draw: { name: 'Draw manicules in', schools: ['Kinetic', 'Thermal', 'Electromagnetic', 'Chemistry', 'Antimatter', 'Healing', 'Manipulation', 'Demon'], stuff: 'manicules', from: ['draw'], col: '#cfe6ff' }, // what every soul does all day, done on purpose
     void: { name: 'Put antimatter', schools: ['Antimatter'], stuff: 'antimatter', from: ['annihilate'], col: '#e6b8ff' }
   };
   var AT = { me: 'in your body', blade: 'in your weapon', around: 'round you', there: 'where they stand' }, WAY = { out: 'pushing outward', in: 'pulling inward', down: 'pressing down', up: 'holding you up' };
@@ -46,7 +48,7 @@
     var S = root.ELY_SYS, sc = S ? S.schoolsOf(c)[0] : (c || {}).affinity; return { Thermal: 'heat', Electromagnetic: 'current', Chemistry: 'react', Antimatter: 'annihilate' }[sc] || 'press';
   }
   function read(t, mech) {
-    var d = dark(t), k = d ? 'dark' : BY[mech]; if (!k) return null; var T = secs(t), full = /\buntil\b.*\b(mana|soul|energy|reserves?)\b.*\b(full|maximum|max|capacity|back|restored)\b|\buntil (i am|i'm) full\b/.test(t), o = { el: k }, thrown = /\b(throw|hurl|shoot|fling|launch|(?:i|and) fire|send|cast|beam|laser|bolt|ball|spear of|ray|lance|orb)\w*\b(?! (up|light in))/.test(t), leap = /\b(leap|dash|lunge|pounce|throw|launch|hurl) ?(myself|at|back|forward|to|towards?|up|over|away)\b/.test(t);
+    var d = dark(t), k = d ? 'dark' : BY[mech]; if (!k) return null; if (k === 'draw') return { el: 'draw', at: 'me', lasts: clamp(secs(t) || 10, 1, 60) }; var T = secs(t), full = /\buntil\b.*\b(mana|soul|energy|reserves?)\b.*\b(full|maximum|max|capacity|back|restored)\b|\buntil (i am|i'm) full\b/.test(t), o = { el: k }, thrown = /\b(throw|hurl|shoot|fling|launch|(?:i|and) fire|send|cast|beam|laser|bolt|ball|spear of|ray|lance|orb)\w*\b(?! (up|light in))/.test(t), leap = /\b(leap|dash|lunge|pounce|throw|launch|hurl) ?(myself|at|back|forward|to|towards?|up|over|away)\b/.test(t);
     if (k === 'force') {
       if (FLY.test(t) && !/\b(birds?|butterfl)/.test(t) && !/\b(make|let|send|it|them)\b.*\bfly\b/.test(t.replace(/\b(make|let) (me|myself)\b/g, ''))) { o.at = 'me'; o.way = 'up'; }
       else if (leap && !T) return null;
@@ -64,9 +66,10 @@
     else return null;
     if (full && k === 'dark') { o.full = 1; T = 60; } o.lasts = clamp(T || (o.way === 'up' ? 12 : o.at === 'me' ? 6 : o.at === 'blade' ? 8 : 4), 0.05, 60); if (o.at === 'around' || o.at === 'there') { var R = radius(t); if (R) o.rad = clamp(R, 1, 60); } return o;
   }
-  var WORDS = /^(enhanc|strengthen|empower|reinforc|boost|amplif|increas|add|coat|cover|cloak|wrap|clad|infus|imbu|fill|surround|sheath|shroud|envelop|charg|enchant|keep|give|put|lay|absorb|drink|swallow|radiat|glow|movement|motion|limb|muscle|bone|skin|weapon|blade|sword|knuckle|jump|run|higher|harder|faster|stronger|further|around|aura|radius|dome|bubble|space|zone|cloud|region|flash|flare|glare|blind|dark|shadow|black|void|unseen|invisib|vanish|until|full|capacity|reach|maximum|instantan|extreme|intens|bleed|burn|request|spell|skill|release|people|everyone|opponent|kinetic|base|hover|glid|float|levitat|weightless|lighter|wing|come|coming|leaving|stop|instead|leave|during|next|edge|swing|kick|punch|gravity|creat|but|wide|inward|outward|stand|shine|shining|bright|dazzl|nobody|anyone|look|see|blow|carr|force)\w*$/;
+  var WORDS = /^(chunk|lump|manic|manac|prana|opponent|enhanc|strengthen|empower|reinforc|boost|amplif|increas|add|coat|cover|cloak|wrap|clad|infus|imbu|fill|surround|sheath|shroud|envelop|charg|enchant|keep|give|put|lay|absorb|drink|swallow|radiat|glow|movement|motion|limb|muscle|bone|skin|weapon|blade|sword|knuckle|jump|run|higher|harder|faster|stronger|further|around|aura|radius|dome|bubble|space|zone|cloud|region|flash|flare|glare|blind|dark|shadow|black|void|unseen|invisib|vanish|until|full|capacity|reach|maximum|instantan|extreme|intens|bleed|burn|request|spell|skill|release|people|everyone|opponent|kinetic|base|hover|glid|float|levitat|weightless|lighter|wing|come|coming|leaving|stop|instead|leave|during|next|edge|swing|kick|punch|gravity|creat|but|wide|inward|outward|stand|shine|shining|bright|dazzl|nobody|anyone|look|see|blow|carr|force)\w*$/;
   function budget(c, r) { var e = el(r), S = root.ELY_SYS, mine = S ? S.schoolsOf(c) : [], sc = e.schools.filter(function (s) { return mine.indexOf(s) >= 0; })[0], B = P.budget(c, sc || e.schools[0]) * (sc ? 1 : 0.5); return isFinite(B) ? B : 1e7; }
-  function make(c, o) { var r = { mech: 'l_' + o.el, shape: 'touch', distance: 0, at: o.at, lasts: o.lasts, energy: 1 }; if (o.way) r.way = o.way; if (o.full) r.full = 1; if (o.rad) r.rad = o.rad; var B = budget(c, r), E = B * (o.way === 'up' ? 0.7 : o.full ? 0.15 : 0.35);
+  function make(c, o) { var r = { mech: 'l_' + o.el, shape: 'touch', distance: 0, at: o.at, lasts: o.lasts, energy: 1 }; if (o.way) r.way = o.way; if (o.full) r.full = 1; if (o.rad) r.rad = o.rad; var B = budget(c, r), E = B * (o.el === 'draw' ? 0.02 * o.lasts : o.way === 'up' ? 0.7 : o.full ? 0.15 : 0.35);
+    if (o.el === 'draw') { r.energy = Number(Math.max(1, Math.min(E, B * 0.6)).toPrecision(3)); return r; }
     if (r.way !== 'up' && (r.at === 'me' || r.at === 'blade')) { r.energy = E; E = Math.min(E, holds(c, EL[o.el]) * Math.max(1, r.lasts * 2) / (r.at === 'blade' ? 1.25 : 1)); } // as much as you can place without hurting yourself, unless you ask for more
     else if (r.at !== 'me') { var R = o.rad || 9; if (o.el === 'dark' || o.el === 'glow') E = Math.min(E, o.el === 'dark' ? 14 * R * R * R : o.lasts <= 0.5 ? 11 * R * R * R * 4 : 12 * R * R * R * r.lasts); else if (!o.rad && 12 * R * R * R * r.lasts < E) r.rad = R; } // more than fills nine metres makes it thicker, not wider
     r.energy = Number(Math.max(1, E).toPrecision(3)); return r; }
@@ -77,6 +80,8 @@
   function mast(c, e) { return Math.max.apply(null, e.schools.map(function (s) { return ((c && c.masteries) || {})[s] || 0; })); }
   function work(c, r) {
     var e = el(r), E = +r.energy || 0, T = +r.lasts || 1, B = budget(c, r), own = root.ELY_BODY && String((c || {}).alias || '').toLowerCase() === 'i de bez', o = { el: e.id, at: r.at, way: r.way, T: T, E: E, W: E / T, full: r.full ? 1 : 0, fx: e.fx || null, col: r.col || e.col };
+    if (e.id === 'draw') { o.at = 'me'; o.fx = null; o.mult = 1; o.drink = own ? 0.2 : DRAW * (1 - Math.exp(-40 * E / T / B)); return o; } // the harder you pull, the less each joule brings
+    if (e.id === 'dark' && r.at === 'me') o.drink = DRINK;
     if (r.at === 'me' || r.at === 'blade') {
       if (r.way === 'up') { o.pool = E; o.stray = own ? 0 : clamp(0.6 - Math.log(1 + P.ctl(c).pre / 20) * 0.35, 0, 0.6); return o; }
       o.per = E / Math.max(1, T * 2) * (r.at === 'blade' ? 1.25 : 1); // what each movement carries, at two movements a second
@@ -100,27 +105,28 @@
   /* the server's side: what is laid at time t, and what it is worth to the blows after it */
   function judge(L, c, s, t, foe, hit) { // L: list kept through one fight. Returns extra damage
     var add = 0; if (!s.recipe || !root.ELY_WEAVE) return 0;
-    root.ELY_WEAVE.parts(s.recipe).forEach(function (r) { if (!el(r)) return; var w = work(c, r); if (w.at === 'me' || w.at === 'blade') { L.push({ till: t + w.T * 1000 + 1200, mult: w.mult || 1, burn: /^(burn|poison)$/.test(w.fx || ''), drink: w.el === 'dark' && w.at === 'me' ? 1 : 0, from: t }); } else if (w.p) { add += hit({ p: w.p, school: el(r).schools[0], fx: [] }); if (/^(burn|poison)$/.test(w.fx || '')) L.dot = 1; } }); return add;
+    root.ELY_WEAVE.parts(s.recipe).forEach(function (r) { if (!el(r)) return; var w = work(c, r); if (w.at === 'me' || w.at === 'blade') { if (w.el === 'draw') L.forEach(function (x) { if (x.el === 'draw') x.till = Math.min(x.till, t); }); L.push({ till: t + w.T * 1000 + 1200, el: w.el, mult: w.mult || 1, burn: /^(burn|poison)$/.test(w.fx || ''), drink: w.drink || 0, from: t }); } else if (w.p) { add += hit({ p: w.p, school: el(r).schools[0], fx: [] }); if (/^(burn|poison)$/.test(w.fx || '')) L.dot = 1; } }); return add;
   }
   function multAt(L, t) { return L.reduce(function (m, x) { if (x.till < t || x.from > t) return m; if (x.burn) L.dot = 1; return Math.max(m, x.mult); }, 1); }
-  function drank(L, a, b, max) { return L.reduce(function (s, x) { return s + (x.drink ? Math.max(0, Math.min(b, x.till) - Math.max(a, x.from)) / 1000 * DRINK * max : 0); }, 0); }
-  var DRINK = 0.05; // light taken in comes back as mana: this share of your pool each second, in full day
+  function drank(L, a, b, max) { return L.reduce(function (s, x) { return s + (x.drink ? Math.max(0, Math.min(b, x.till) - Math.max(a, x.from)) / 1000 * x.drink * max : 0); }, 0); }
+  var DRAW = 0.045, DRINK = 0.05; // light taken in comes back as mana: this share of your pool each second, in full day
 
   /* ───── saying it back ───── */
   function n1(x) { return x >= 10 ? Math.round(x) : Math.round(x * 10) / 10; }
   function when(T) { return T <= 0.5 ? 'for an instant' : 'for ' + n1(T) + ' s'; }
   function tell(r, c) {
     var e = el(r), w = work(c || {}, r), J = P.fmtJ(w.E), t = when(w.T);
+    if (e.id === 'draw') { var S = root.ELY_SYS, mx = S && c && c.stats ? S.stats(c).mp : 100; return 'your soul pulls the manicules out of the air about ' + n1(1 + w.drink / 0.015) + ' times as fast ' + t + ': some ' + Math.round(w.drink * w.T * mx) + ' mana more than you would have had.'; }
     if (w.way === 'up') return 'force holds you up: hold jump to rise, let go to glide down, until ' + J + ' is spent or ' + n1(w.T) + ' s are gone.';
-    if (r.at === 'me') return { force: 'every movement you make carries ' + P.fmtJ(w.per) + ' more ' + t + ': you jump higher, run faster and hit harder.', dark: 'your body gives back no light ' + (r.full ? 'until your mana is full' : t) + ': you are a black shape that is hard to see, and the light you take in becomes mana.', glow: 'light pours off you ' + t + ': it is hard to look at you, and hard to miss you.' }[e.id] || e.stuff + ' runs through your body ' + t + ': your blows carry it, and so does anything that touches you.';
-    if (r.at === 'blade') return { force: 'your blows carry ' + P.fmtJ(w.per) + ' more ' + t + '.', warm: 'your weapon burns hot ' + t + ': wounds are seared shut, so nothing bleeds, but everything it touches burns.', chill: 'your weapon drinks heat ' + t + ': what it touches slows' + (w.fx === 'freeze' ? ', then freezes' : '') + '.', dark: 'your weapon gives back no light ' + t + ': they cannot see it coming.', glow: 'your weapon is too bright to look at ' + t + '.' }[e.id] || 'your weapon carries ' + e.stuff + ' ' + t + '.';
+    if (r.at === 'me') return { force: 'every movement you make carries ' + P.fmtJ(w.per) + ' more ' + t + ': you jump higher, run faster and hit harder.', dark: 'your body gives back no light ' + (r.full ? 'until your mana is full' : t) + ': you are a black shape that is hard to see, and the light you take in becomes mana.', glow: 'light pours off you ' + t + ': it is hard to look at you, and hard to miss you.', mana: 'raw mana runs through your body ' + t + ': your blows carry it past the flesh and into the soul.' }[e.id] || e.stuff + ' runs through your body ' + t + ': your blows carry it, and so does anything that touches you.';
+    if (r.at === 'blade') return { force: 'your blows carry ' + P.fmtJ(w.per) + ' more ' + t + '.', warm: 'your weapon burns hot ' + t + ': wounds are seared shut, so nothing bleeds, but everything it touches burns.', chill: 'your weapon drinks heat ' + t + ': what it touches slows' + (w.fx === 'freeze' ? ', then freezes' : '') + '.', dark: 'your weapon gives back no light ' + t + ': they cannot see it coming.', glow: 'your weapon is too bright to look at ' + t + '.', mana: 'your weapon carries raw mana ' + t + ': what it touches feels it in the soul, and hits back softer.' }[e.id] || 'your weapon carries ' + e.stuff + ' ' + t + '.';
     var pl = r.at === 'there' ? 'where they stand' : 'round you', R = n1(w.R) + ' m';
     if (w.flash) return 'light bursts out ' + (r.at === 'there' ? 'where they stand' : 'of you') + ' in one instant. It blinds everything that sees within ' + R + ', worst close by, and stuns whatever is too slow to shut its eyes.';
     if (e.id === 'dark') return 'a space ' + R + ' wide each way ' + pl + ' has no light in it ' + t + '. Nothing can see in, out or through.'; if (e.id === 'glow') return 'the air ' + pl + ' blazes ' + t + ', ' + R + ' each way. Nothing in it can see.';
     if (e.id === 'force') return 'force fills the space ' + pl + ', ' + R + ' each way, ' + ({ in: 'dragging everything to the middle', down: 'so that everything in it is pressed down and slowed', out: 'throwing everything out' }[r.way || 'out']) + ' ' + t + '.'; return e.stuff + ' fills the space ' + pl + ' ' + t + ', ' + R + ' each way.';
   }
   function costs(c, r) { // what it will do to you, said before you do it
-    var w = work(c, r); if (r.at === 'around' && !w.flash && !/^(dark|glow|force)$/.test(w.el)) return 'It leaves a hollow where you stand.'; if (!(w.stray > 0.02) || w.way === 'up' && w.stray < 0.05) return w.per || w.pool ? 'You can place this exactly where it belongs. It does not hurt you.' : '';
+    var w = work(c, r); if (w.el === 'draw') return 'Doing it again starts it afresh: the air has only so much in it. Any soul can do this.'; if (r.at === 'around' && !w.flash && !/^(dark|glow|force)$/.test(w.el)) return 'It leaves a hollow where you stand.'; if (!(w.stray > 0.02) || w.way === 'up' && w.stray < 0.05) return w.per || w.pool ? 'You can place this exactly where it belongs. It does not hurt you.' : '';
     if (w.way === 'up') return 'Your hold is rough: ' + Math.round(w.stray * 100) + '% of it only shakes you about.'; return 'You can place ' + P.fmtJ(w.hold) + ' of that finely. The rest goes into your own ' + (r.at === 'blade' ? 'hands' : 'legs and hands') + ': about ' + Math.max(1, Math.round(w.harm * 100)) + '% of your life ' + (r.at === 'blade' ? 'each blow' : 'each jump, dash or blow') + '. Precision, or less energy, cures that.';
   }
   root.ELY_LAY = { fly: function (t) { return FLY.test(t); }, EL: EL, AT: AT, WAY: WAY, el: el, dark: dark, read: read, make: make, keep: keep, mechFor: mechFor, WORDS: WORDS, work: work, glare: glare, blindFor: blindFor, stunFor: stunFor, blow: blow, judge: judge, multAt: multAt, drank: drank, DRINK: DRINK, tell: tell, costs: costs };
