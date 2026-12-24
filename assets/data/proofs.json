@@ -30,5 +30,39 @@
   "by": "capau",
   "at": "2026-12-24T17:22:42.937Z",
   "lean": "leanprover/lean4:v4.15.0"
+ },
+ "1gyk6k1": {
+  "ok": true,
+  "statement": "Laws { mech := .haste, speed := 4140000 } 1 0",
+  "spell": "Dash forwardw",
+  "by": "bunnyprince",
+  "at": "2026-12-24T23:07:25.406Z",
+  "lean": "leanprover/lean4:v4.15.0"
+ },
+ "18bkc1f": {
+  "ok": false,
+  "statement": "Laws { mech := .haste, speed := 15100000 } 1 0",
+  "spell": "Dash forwardw",
+  "by": "bunnyprince",
+  "at": "2026-12-24T23:07:25.559Z",
+  "lean": "leanprover/lean4:v4.15.0",
+  "why": ""
+ },
+ "l5sm6o": {
+  "ok": true,
+  "statement": "Laws { mech := .haste, speed := 4790000 } 1 8",
+  "spell": "Leap high into the airs",
+  "by": "bunnyprince",
+  "at": "2026-12-24T23:07:25.717Z",
+  "lean": "leanprover/lean4:v4.15.0"
+ },
+ "mb5cn4": {
+  "ok": false,
+  "statement": "Laws { mech := .haste, speed := 23700000 } 1 8",
+  "spell": "Leap high into the airs",
+  "by": "bunnyprince",
+  "at": "2026-12-24T23:07:25.870Z",
+  "lean": "leanprover/lean4:v4.15.0",
+  "why": ""
  }
 }
