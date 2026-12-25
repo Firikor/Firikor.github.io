@@ -5,7 +5,7 @@ import * as I3 from './items3d.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /* where to stand to see a part: [height, how much of the body fits, which side] */
-export const VIEWS = { body: [0.52, 1.25, 0.42], face: [0.9, 0.23, 0.36], hair: [0.905, 0.27, 0.6], torso: [0.63, 0.5, 0.42], legs: [0.27, 0.62, 0.42], feet: [0.075, 0.24, 0.75], hands: [0.48, 0.34, 0.95], back: [0.56, 0.86, 2.75], front: [0.52, 1.25, 0.02] };
+export const VIEWS = { body: [0.52, 1.25, 0.42], face: [0.892, 0.205, 0.36], hair: [0.9, 0.25, 0.6], torso: [0.63, 0.5, 0.42], legs: [0.27, 0.62, 0.42], feet: [0.075, 0.24, 0.75], hands: [0.48, 0.34, 0.95], back: [0.56, 0.86, 2.75], front: [0.52, 1.25, 0.02] };
 function stage(canvas, keep) {
   const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: !!keep }); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15; r.setClearColor(0x000000, 0);
   const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(22, 1, 0.05, 60); sc.add(new THREE.HemisphereLight('#e4e2ff', '#4a3a34', 1.7)); const k = new THREE.DirectionalLight('#fff0dc', 2.7); k.position.set(2, 3, 4); sc.add(k); const rim = new THREE.DirectionalLight('#9fdcff', 1.5); rim.position.set(-2.5, 2, -3); sc.add(rim); return { r, sc, cam };
@@ -34,7 +34,7 @@ export function doll(canvas, look, species, o = {}) {
   function frame(now) {
     if (dead) return; if (!canvas.isConnected) { if (seen) return dispose(); raf = requestAnimationFrame(frame); return; } seen = true; raf = requestAnimationFrame(frame); const dt = clamp((now - last) / 1000, 0, 0.05); last = now;
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; if (w !== W || h !== Hh) { W = w; Hh = h; s.r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); s.r.setSize(w, h, false); s.cam.aspect = w / h; s.cam.updateProjectionMatrix(); }
-    const near = want === VIEWS.face || want === VIEWS.hair ? 1.35 : 1; for (let i = 0; i < 2; i++) v[i] += (want[i] * (i ? near : 1) - v[i]) * (1 - Math.exp(-7 * dt)); yaw += (yawT - yaw) * (1 - Math.exp(-6 * dt)); M.animate(m, dt, { speed: walk }); if (walk) { m.position.z += walk * dt; floor.position.z = m.position.z; marks.position.z = 0; marks.rotation.y = 0; }
+    const near = want === VIEWS.face || want === VIEWS.hair, k = near ? m.userData.H / H : 1; for (let i = 0; i < 2; i++) v[i] += (want[i] * k * (i && near ? 1.5 : 1) - v[i]) * (1 - Math.exp(-7 * dt)); yaw += (yawT - yaw) * (1 - Math.exp(-6 * dt)); M.animate(m, dt, { speed: walk }); if (walk) { m.position.z += walk * dt; floor.position.z = m.position.z; marks.position.z = 0; marks.rotation.y = 0; }
     aim(s.cam, 0, m.position.z, H, v, yaw, pitch, zoom, w / h); s.r.render(s.sc, s.cam);
   }
   function dispose() { if (dead) return; dead = true; cancelAnimationFrame(raf); drop(m); s.r.dispose(); s.r.forceContextLoss && s.r.forceContextLoss(); }
