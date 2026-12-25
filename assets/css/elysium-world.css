@@ -491,3 +491,7 @@ body:has(.sysw) .toast, body:has(.fk) .toast, body:has(.h-dialog:not([hidden])) 
 .hud.touch.fight .h-tut.sysc { display: block; } .hud.touch.fight .h-tut.sysc .linkish { display: none; }
 
 .w-part > .pic { position: absolute; left: 6px; top: 7px; } .w-part { padding-left: 42px; } .helps .pic-strip figure { max-width: 230px; } .w-ideas .pic-strip { max-width: 480px; margin-top: 2px; }
+
+.hud.touch .h-tut.sysc .skips { grid-column: 1 / -1; } .hud.touch.fight .h-tut.sysc .skips { display: none; } .stakes span { white-space: nowrap; } .hud.touch .fl { font-size: 14px; max-width: 58vw; white-space: normal; text-align: center; }
+.h-prompt kbd, .h-prompt .pic { flex: none; } .hud.touch .h-prompt { font-size: 14px; } .hud.touch .h-prompt { white-space: normal; line-height: 1.15; }
+.skips { display: flex; gap: 16px; } .h-tut.sysc .skips .linkish + .linkish { margin-left: 0; } .hud.touch .stakes { gap: 1px; } .hud.touch .stakes span { font-size: 10.5px; }

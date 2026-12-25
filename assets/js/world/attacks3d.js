@@ -90,7 +90,7 @@ export function createAttacks({ scene, player, ground, emit, MF, hit, knock, fla
   function land(e, a, b) { if (player.dead) return; const k = (a.heavy ? 1.3 : 1) * (a.A.k || 1); hit(e, a, k, b); }
   function miss(e, a, b) { if (player.dead) return; const near = inside(b, player.pos.x, player.pos.z, 1.5); if (near && !a.told) { a.told = 1; dodged(e, !!(b.low && player.pos.y > ground(player.pos.x, player.pos.z) + 0.55)); } }
   function show(e, dt, cam) { // drawn after everything has moved
-    zones.forEach((z) => { z.q.visible = false; }); if (glT > 0) { glT -= dt; glint.visible = glT > 0; const k = S(clamp(glT / 0.22, 0, 1) * Math.PI); glint.scale.setScalar(0.3 + 1.5 * k); glint.quaternion.copy(cam.quaternion); if (e) glint.position.copy(eyes(e)); }
+    zones.forEach((z) => { z.q.visible = false; }); if (glT > 0) { glT -= dt; glint.visible = glT > 0; const k = S(clamp(glT / 0.22, 0, 1) * Math.PI); glint.scale.setScalar((0.3 + 1.5 * k) * clamp(cam.position.distanceTo(glint.position) / 7, 0.2, 1)); /* a glint, not a wall of light, when it is on top of you */ glint.quaternion.copy(cam.quaternion); if (e) glint.position.copy(eyes(e)); }
     if (!e || e.dead) return; const w = e.windup && e.windup.A ? e.windup : e.act && e.act.w, a = e.act; if (!w) return;
     w.beats.forEach((b, i) => { if (i > 3) return; const T = w.t0 + b.at, t = a ? w.t0 + a.t : w.t0 - w.t, k = clamp(t / T, 0.01, 1), gone = a && a.done[i], late = t - T; if (gone && late > 0.16) return; draw(zones[i], b, k, w.lock || a ? 1 : 0, gone ? 1 - late / 0.16 : 0, gone ? 1 - late / 0.2 : 1); });
   }

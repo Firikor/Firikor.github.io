@@ -40,7 +40,7 @@
   }
   /* how a thing is done, in three drawings, before the first time it matters. Once for each person */
   function teach(pics, title) { var key = 'ely.shown.' + ((me() || {}).id || ''), L = []; try { L = JSON.parse(localStorage.getItem(key) || '[]'); if (L.indexOf(pics) >= 0) return Promise.resolve(); L.push(pics); localStorage.setItem(key, JSON.stringify(L)); } catch (e) {} return sys({ tag: 'How it works', title: title, pics: pics, btn: K('Got it (Enter)', 'Got it') }); }
-  function scenario(id) { var s = SC[id]; if (!s.bad) { ui().banner(s.learn, s.name, ''); return Promise.resolve(); } return sys({ tag: 'Tutorial #', title: s.name, bad: s.bad, btn: false, ms: 4200, rows: s.rows || [], pics: id === 'storm' ? 'ribbon' : null }); }
+  function scenario(id) { var s = SC[id]; if (!s.bad) { if (!phone) ui().banner(s.learn, s.name, ''); return Promise.resolve(); } return sys({ tag: 'Tutorial #', title: s.name, bad: s.bad, btn: false, ms: 4200, rows: s.rows || [], pics: id === 'storm' ? 'ribbon' : null }); }
   function rank(id) { var s = SC[id], t = (performance.now() - t0) / 1000, p = s.par || 60, k = t < p * (1 - 0) ? 3 : t < p * 2 ? 2 : t < p * 4 ? 1 : 0; k = Math.max(0, k - falls); return { r: 'CBAS'[k], t: t }; }
   var PAY = { S: '+50%', A: '+25%', B: '', C: '−25%' };
   /* what you would be paid if you finished now: the letter you are on, and how long it lasts */
@@ -74,7 +74,7 @@
   function card() {
     var H = ui().H; if (!H.tut || !cur) return; var s = SC[cur], pc = val(s.pic), sig = 'story' + [cur, s.name || s.of, val(s.task), livesOf(), pc].join('|'), sk = H.tut.querySelector('.stakes'), nk = sk && stakes(); if (nk) sk.replaceWith(nk); H.tut.hidden = false; if (H.tut.dataset.sig === sig) { aim(s); return; } H.tut.dataset.sig = sig; H.tut.innerHTML = ''; H.tut.classList.toggle('bad', !!s.bad); H.tut.classList.add('sysc');
     var fig = pc && PIC.scene(pc[0]); if (fig) { var one = fig.children[pc[1]]; fig.innerHTML = ''; if (one) fig.append(one.firstChild); }
-    H.tut.append(h('small', null, 'Tutorial · ' + N[cur] + ' of 7 · ' + (s.name || s.of) + livesOf()), fig || '', h('p', { class: 'todo', title: s.why || '' }, PIC('diamond', 20), h('span', null, val(s.task))), stakes() || '', h('button', { class: 'linkish', onclick: skipStep }, 'skip this step'), h('button', { class: 'linkish', onclick: skip }, 'skip the tutorial')); aim(s);
+    H.tut.append(h('small', null, 'Tutorial · ' + N[cur] + ' of 7 · ' + (s.name || s.of) + livesOf()), fig || '', h('p', { class: 'todo', title: s.why || '' }, PIC('diamond', 20), h('span', null, val(s.task))), stakes() || '', h('div', { class: 'skips' }, h('button', { class: 'linkish', onclick: skipStep }, 'skip this step'), h('button', { class: 'linkish', onclick: skip }, 'skip the tutorial'))); aim(s);
   }
   function livesOf() { if (!ST.mortal(me())) return ''; var n = ST.lives(me()); return n === 1 ? ' · last life' : ' · ' + n + ' lives'; }
   /* past this one step, with nothing for it: you are put down where the next one starts */
