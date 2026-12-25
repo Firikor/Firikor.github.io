@@ -74,7 +74,7 @@
   function card() {
     var H = ui().H; if (!H.tut || !cur) return; var s = SC[cur], pc = val(s.pic), sig = 'story' + [cur, s.name || s.of, val(s.task), livesOf(), pc].join('|'), sk = H.tut.querySelector('.stakes'), nk = sk && stakes(); if (nk) sk.replaceWith(nk); H.tut.hidden = false; if (H.tut.dataset.sig === sig) { aim(s); return; } H.tut.dataset.sig = sig; H.tut.innerHTML = ''; H.tut.classList.toggle('bad', !!s.bad); H.tut.classList.add('sysc');
     var fig = pc && PIC.scene(pc[0]); if (fig) { var one = fig.children[pc[1]]; fig.innerHTML = ''; if (one) fig.append(one.firstChild); }
-    H.tut.append(h('small', null, 'Tutorial · ' + N[cur] + ' of 7 · ' + (s.name || s.of) + livesOf()), fig || '', h('p', { class: 'todo', title: s.why || '' }, PIC('diamond', 20), h('span', null, val(s.task))), stakes() || '', h('button', { class: 'linkish', onclick: skipStep }, 'skip this step'), ' · ', h('button', { class: 'linkish', onclick: skip }, 'skip the tutorial')); aim(s);
+    H.tut.append(h('small', null, 'Tutorial · ' + N[cur] + ' of 7 · ' + (s.name || s.of) + livesOf()), fig || '', h('p', { class: 'todo', title: s.why || '' }, PIC('diamond', 20), h('span', null, val(s.task))), stakes() || '', h('button', { class: 'linkish', onclick: skipStep }, 'skip this step'), h('button', { class: 'linkish', onclick: skip }, 'skip the tutorial')); aim(s);
   }
   function livesOf() { if (!ST.mortal(me())) return ''; var n = ST.lives(me()); return n === 1 ? ' · last life' : ' · ' + n + ' lives'; }
   /* past this one step, with nothing for it: you are put down where the next one starts */

@@ -30,14 +30,14 @@ G.rampY = function (x) {
 };
 G.onStair = function (x, z) { const R = G.RAMP; return Math.abs(z - R.z) <= R.wall && x >= R.x0 - R.slab && x <= R.x1 + R.slab; };
 /* v32: the dragon's stair: four flights and three wide landings, from the well plaza to the pagoda's door */
-G.CLIMB = { x: -480, z0: -20, z1: -80, w: 5, wall: 6.5, flights: 4, land: 4, wide: 11 };
+G.CLIMB = { x: -480, z0: -20, z1: -80, z2: -87, w: 5, wall: 6.5, flights: 4, land: 4, wide: 11 };
 G.climbY = function (z) {
   const R = G.CLIMB, run = (R.z0 - R.z1 - (R.flights - 1) * R.land) / R.flights, rise = (G.PEAK.top - G.CITY.top) / R.flights, u = R.z0 - z;
   if (u <= 0) return G.CITY.top; if (z <= R.z1) return G.PEAK.top;
   const i = Math.floor(u / (run + R.land)), v = Math.min(run, u - i * (run + R.land)); return G.CITY.top + rise * (i + v / run);
 };
 G.landing = function (z) { const R = G.CLIMB, run = (R.z0 - R.z1 - (R.flights - 1) * R.land) / R.flights, u = R.z0 - z, i = Math.floor(u / (run + R.land)), v = u - i * (run + R.land); return u > 0 && i < R.flights - 1 && v >= run; };
-G.onClimb = function (x, z) { const R = G.CLIMB, d = Math.abs(x - R.x); return z <= R.z0 && z >= R.z1 && (d <= R.wall || d <= R.wide && G.landing(z)); };
+G.onClimb = function (x, z) { const R = G.CLIMB, d = Math.abs(x - R.x); return z <= R.z0 && z >= R.z2 && (d <= R.wall || d <= R.wide && (z <= R.z1 || G.landing(z))); };
 G.TREE = { x: 640, z: 0, r: 26, h: 150 };              // the world-tree at the Heart: the landmark you see from everywhere
 G.RIVER = function (x) { return 205 + 55 * Math.sin(x / 95) + 18 * Math.sin(x / 31); };
 G.BONES = { x: -30, z: -300 };                          // the ribs of something vast, half sunk in the Hollows
@@ -95,8 +95,8 @@ function rawHeight(x, z) {
   }
   // the stair to the pagoda (north from the plaza)
   { const R = G.CLIMB, dx = Math.abs(x - R.x); // the shoulder of the hill it is laid on
-    if (dx < 34 && z < R.z0 + 1 && z > R.z1 - 4) {
-      const inn = z < R.z0 - 1 && z > R.z1, bed = G.climbY(z) - (inn ? 1.7 : 0.1), hw = R.wide + 0.6, side = 1 - sst(hw, hw + Math.max(5, Math.abs(h - bed) * 1.1), dx);
+    if (dx < 34 && z < R.z0 + 1 && z > R.z2 - 5) {
+      const inn = z < R.z0 - 1 && z > R.z2 - 1, bed = G.climbY(z) - (inn ? 1.7 : 0.1), hw = R.wide + 0.6, side = 1 - sst(hw, hw + Math.max(5, Math.abs(h - bed) * 1.1), dx);
       h = lerp(h, bed, side);
     } }
   // the great stair down to the forest

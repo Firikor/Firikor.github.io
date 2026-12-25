@@ -96,7 +96,9 @@ Without this, the rules reader turns descriptions into recipes and Azarius stays
 1. Make a free API key at console.groq.com (no card needed).
 2. In Supabase, **Edge Functions → Secrets**, add `LLM_API_KEY` with that key. Optional: `LLM_BASE_URL` and `LLM_MODEL`
    for any other OpenAI-compatible provider (defaults: Groq, `openai/gpt-oss-120b`).
-3. Set `elysium_ai: true` in `_config.yml`.
+3. Set `elysium_ai: true` in `_config.yml` (only Azarius's own talk needs this; spells, explanations and the townspeople use the key as soon as it is there).
+
+After changing any `assets/js/elysium-*.js` or `assets/js/world/*.js`, run `tools/build.sh` and commit `assets/js/elysium.min.js` and `assets/js/world.min.js`: those two are what the page loads.
 
 ### Lean proofs
 

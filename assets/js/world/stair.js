@@ -59,7 +59,10 @@ export function dragonStair({ THREE, scene, G, M, put, statics, addCollider, HQ 
     put(M.torii(R.w * 2 + 1.6, 6.6 + f * 1.1), cx, z1 - R.land + 0.4, 0); for (const s of [-1, 1]) addCollider({ x: cx + s * (R.w + 0.8), z: z1 - R.land + 0.4, r: 0.6 });
     if (HQ !== false) for (const s of [-1, 1]) { const t = M.blossom(); t.scale.setScalar(0.62 + 0.1 * ((f + (s > 0 ? 1 : 0)) % 2)); put(t, cx + s * (wd + 3.6), zm - 1.5, f * 2 + s, -0.6); }
   }
+  { const zt = (R.z1 + R.z2) / 2, dt = R.z1 - R.z2, y = G.PEAK.top, wd = R.wide; // the court before the door
+    add(new THREE.BoxGeometry(wd * 2, 1.6, dt), M.mat('#837b8c', { roughness: 0.92 }), cx, y - 0.8, zt); add(new THREE.BoxGeometry(wd * 2 + 0.6, 7, dt + 0.4), dark, cx, y - 5.1, zt); for (const x of [-7.6, -3.8, 3.8, 7.6]) add(new THREE.BoxGeometry(0.12, 0.03, dt - 0.6), pale, cx + x, y + 0.01, zt, { flat: 1 });
+    for (const s of [-1, 1]) for (const [x, z, w, d] of [[cx + s * (R.wall + wd) / 2, R.z1 - 0.28, wd - R.wall, 0.45], [cx + s * (wd - 0.24), zt, 0.45, dt]]) { add(new THREE.BoxGeometry(w, 0.8, d), dark, x, y + 0.4, z); add(new THREE.BoxGeometry(w + 0.12, 0.14, d + 0.16), pale, x, y + 0.86, z); addCollider({ x, z, w, d: d + 0.2, rot: 0, top: y + 0.95 }); } }
   /* the foot of it, and the door at the top */
   put(M.torii(R.w * 2 + 5.4, 11), cx, R.z0 + 1.6, 0); for (const s of [-1, 1]) { put(guardian(1.25), cx + s * (R.w + 4.4), R.z0 + 1.4, s * -0.3); addCollider({ x: cx + s * (R.w + 4.4), z: R.z0 + 1.4, r: 1.6 }); addCollider({ x: cx + s * (R.w + 2.7), z: R.z0 + 1.6, r: 0.7 }); const b = M.brazier(); put(b, cx + s * (R.w + 1.6), R.z0 + 3.4); addCollider({ x: cx + s * (R.w + 1.6), z: R.z0 + 3.4, r: 0.8 }); }
-  for (const s of [-1, 1]) { const b = M.brazier(); put(b, cx + s * 4.4, R.z1 - 1.4); addCollider({ x: cx + s * 4.4, z: R.z1 - 1.4, r: 0.8 }); }
+  for (const s of [-1, 1]) { const b = M.brazier(); put(b, cx + s * 8.8, R.z1 - 2.2); addCollider({ x: cx + s * 8.8, z: R.z1 - 2.2, r: 0.8 }); }
 }
