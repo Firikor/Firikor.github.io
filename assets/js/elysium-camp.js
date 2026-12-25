@@ -307,7 +307,7 @@
   function travel(k, x, z, now, owner, fail) { // nobody runs faster than legs carry them between two acts on the ground
     var g = k.gather = k.gather || {}; if (owner || !g.last) return;
     var dist = Math.hypot(x - g.last.x, z - g.last.z), dt = Math.max(0, now - g.last.t) / 1000, G = GEO();
-    var nearWell = G && placesBy(G, x, z, 120).some(function (p) { return p.kind === 'well'; });
+    var nearWell = G && placesBy(G, x, z, 120).some(function (p) { return p.kind === 'well' && (!p.land || (k.wells || []).indexOf(p.id) >= 0); });
     if (dist > TRAVEL * dt + 40 && !nearWell) fail('You could not have walked there since.');
   }
   function placesBy(G, x, z, r) { return G.isHome && !G.isHome(x, z) ? G.placesNear(x, z, r) : G.allPlaces().filter(function (p) { return Math.hypot(p.x - x, p.z - z) < r; }); }

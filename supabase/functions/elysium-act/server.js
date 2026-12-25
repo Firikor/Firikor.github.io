@@ -24,8 +24,8 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-dig.js"; // digging and the pack (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-matter.js"; // what the world is made of (v14)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-lay.js"; // energy put somewhere and kept there (v24): load before elysium-weave.js
-import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-lay.js"; // energy put somewhere and kept there (v24): load before elysium-meet.js"; // where two kinds of magic meet (v33)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-weave.js"; // descriptions into parts (v16)
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-meet.js"; // where two kinds of magic meet (v33)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-party.js"; // parties and the Rootwarden (v6): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-moves.js"; // moves of your own design (v6): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-camp.js"; // camping, cold and food (v6): load after elysium-dig.js, before elysium-act.js
