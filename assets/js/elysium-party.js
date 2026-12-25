@@ -113,6 +113,7 @@
   /* ───── shared hunts ───── */
   function noteKill(c, e, now) {
     var k = kit(c), p = k.party; if (!p || !e || e.kind !== 'hunt' || e.x == null) return null;
+    var h = recent(c, now, 45000); if (h && Math.hypot(h.x - e.x, h.z - e.z) < 140) { e.x = h.x; e.z = h.z; } // v32: where you fought it, not where it was born: they come a long way to meet you
     var list = k.pkills = (k.pkills || []).filter(function (x) { return now - x.at < KILL_KEEP; });
     var rec = { id: String(e.id), at: now, x: Math.round(e.x), z: Math.round(e.z), L: e.foe.level | 0, ty: e.foe.monster || 'normal', pid: p.id };
     list.push(rec); while (list.length > 16) list.shift();

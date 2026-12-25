@@ -12,7 +12,7 @@
 
   async function load() {
     if (mod) return mod;
-    mod = await import((CFG.home || '/') + 'assets/js/world/main.js');
+    mod = await import((CFG.home || '/') + 'assets/js/world.min.js?v=' + (CFG.v || 1)); // built from world/*.js by tools/build.sh
     GEO = window.ELY_GEO;
     window.ELY_PORTRAIT3D = function (c, size) {
       var god = SYS.isOwner(c), look = (c.kit && c.kit.look) || (god ? { skin: '#fff6d6', hair: 'none', outfit: 'monk', outCol: '#2a2140', trim: '#ffd98a', eyes: 'glow', eyeCol: '#ffd98a', acc: 'circlet' } : window.ELY_LOOK.auto(c.alias || '?', c.species));
@@ -65,6 +65,23 @@
     W.player.model.visible = false;
     document.documentElement.classList.add('in-world', 'flying'); curtainUp();
   }
+  /* v32: servers. The same valley, walked by different people. You go to the last one you were on, or to the first with room; a word of your own opens a private one */
+  var SERVERS = [['lantern', 'Lantern'], ['heron', 'Heron'], ['cinder', 'Cinder'], ['moth', 'Moth'], ['tide', 'Tide'], ['anvil', 'Anvil']], ROOM = 40, lobby = null, lobbyL = [], srv = null;
+  function srvName(id) { var q = SERVERS.filter(function (x) { return x[0] === id; })[0]; return q ? q[1] : /^p-/.test(id || '') ? '“' + id.slice(2).replace(/-/g, ' ') + '”' : 'Lantern'; }
+  function headcount(id) { return lobbyL.filter(function (p) { return p.s === id && p.id !== me().id; }).length; }
+  function roomCb() { return { onSync: function (l) { present = l; if (W && W.present) W.present(l.map(function (p) { return p.id; })); if (panel && panel.dataset.v === 'guild') guildHub(panel.dataset.t || 'room'); }, onPos: function (p) { if (W) W.setRemote(p); }, onParty: function (m) { if (window.ELY_PARTYUI) window.ELY_PARTYUI.heard(m); }, onPvp: function (m) { if (W) W.pvp(m); }, onSay: onSay }; }
+  function join(id) { if (room) room.leave(); if (W && W.present) { (present || []).forEach(function (p) { if (p.id !== me().id) W.dropRemote(p.id); }); } present = []; srv = id; try { localStorage.setItem('ely.server', id); } catch (e) {} room = X.realm().worldRoom(me(), roomCb(), id); if (lobby) lobby.at(id); if (panel && panel.dataset.v === 'servers' && !panel.hidden) openServers(); }
+  function enterServer() {
+    var last = null, asked = (location.search.match(/[?&]server=([a-z0-9-]{1,30})/i) || [])[1]; try { last = localStorage.getItem('ely.server'); } catch (e) {} if (asked) last = SERVERS.some(function (x) { return x[0] === asked; }) ? asked : 'p-' + asked.toLowerCase().replace(/^p-/, '');
+    var settled = false, settle = function () { if (settled) return; settled = true; var want = last || 'lantern'; if (!/^p-/.test(want) && headcount(want) >= ROOM) want = (SERVERS.filter(function (x) { return headcount(x[0]) < ROOM; })[0] || SERVERS[0])[0]; if (want !== srv) join(want); };
+    if (X.realm().lobby) lobby = X.realm().lobby(me(), function (L) { lobbyL = L; if (!settled) setTimeout(settle, 250); else if (panel && panel.dataset.v === 'servers' && !panel.hidden && !panel.contains(document.activeElement)) openServers(); }); setTimeout(settle, lobby ? 2500 : 0);
+  }
+  function openServers() {
+    var word = h('input', { maxlength: 24, placeholder: 'a word you have agreed on', 'aria-label': 'The word for a private server', onkeydown: function (e) { e.stopPropagation(); } }), slug = function (t) { return t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); };
+    var row = function (id, name) { var n = headcount(id), on = srv === id, dots = h('span', { class: 'srv-dots', 'aria-hidden': 'true' }); for (var i = 0; i < 10; i++) dots.append(h('i', { class: i < Math.ceil(n / ROOM * 10) || i === 0 && on ? 'on' : '' })); return h('li', { class: on ? 'on' : '' }, PIC('lamp', 26), h('b', null, name), dots, h('small', null, n + (on ? 1 : 0) ? (n + (on ? 1 : 0)) + (n + (on ? 1 : 0) === 1 ? ' person' : ' people') + (on ? ', with you' : '') : 'nobody yet'), on ? h('span', { class: 'chip ok' }, 'you are here') : h('button', { class: 'btn', disabled: n >= ROOM, onclick: function () { if (W && W.encounter && W.encounter.foe.kind === 'remote') return toast('Not in the middle of a fight with somebody.', 'bad'); join(id); toast('You are on ' + srvName(id) + '.'); } }, n >= ROOM ? 'full' : 'Join')); };
+    openPanel('servers', 'Servers', null, null, h('div', { class: 'stack' }, h('section', { class: 'card' }, h('p', { class: 'note' }, 'The same valley, with different people in it. Your character, and what everybody has built or broken, are the same on all of them.'), h('ul', { class: 'srv' }, SERVERS.map(function (x) { return row(x[0], x[1]); }).concat(/^p-/.test(srv || '') ? [row(srv, srvName(srv))] : []))),
+      h('section', { class: 'card' }, h('h3', null, 'A place of your own'), h('p', { class: 'note' }, 'Agree on a word with your friends. Whoever types the same one ends up in the same place, and nobody else can see it.'), h('form', { class: 'row', onsubmit: function (e) { e.preventDefault(); var t = slug(word.value); if (t.length < 3) return toast('Three letters at least.', 'bad'); join('p-' + t); toast('You are on ' + srvName(srv) + '.'); } }, word, h('button', { class: 'btn' }, 'Go there')))));
+  }
   async function start() {
     var first = window.ELY_SAGA && window.ELY_SAGA.should(), again = !!W; document.documentElement.classList.add('entering'); await Promise.all([load(), curtainDown(first ? 'Something has called your name.' : (SYS.kit(me()).tut >= 1 ? 'The world has kept your place, ' : 'Come in, ') + me().alias + '.')]);
     if (W) { W.dispose(); W = null; }
@@ -73,7 +90,7 @@
     var k = SYS.kit(me());
     W = mod.createWorld({ container: worldEl, me: me(), mode: 'play', quality: localStorage.getItem('ely.q') || (phone ? 'low' : 'high'), spawnAt: k.tut >= 1 ? 'well' : 'arrival', hooks: hooks });
     buildHud();
-    if (X.realm().worldRoom) room = X.realm().worldRoom(me(), { onSync: function (l) { present = l; if (W && W.present) W.present(l.map(function (p) { return p.id; })); if (panel && panel.dataset.v === 'guild') guildHub(panel.dataset.t || 'room'); }, onPos: function (p) { if (W) W.setRemote(p); }, onPvp: function (m) { if (W) W.pvp(m); }, onSay: onSay });
+    if (X.realm().worldRoom) enterServer();
     if (window.ELY_SAGA && window.ELY_SAGA.should()) window.ELY_SAGA.begin(W); else if (window.ELY_STORYUI && window.ELY_STORYUI.pending()) window.ELY_STORYUI.resume(W); else tutorial.show();
     if (!first && W.arrive && !calm) W.arrive(3600);
     await curtainUp(); if (!first && window.ELY_SOUND) window.ELY_SOUND.play('chime', { n: 1 });
@@ -116,6 +133,7 @@
       H.stat = h('button', { class: 'h-btn stat', title: 'Status (C)', onclick: function () { openStatus('grow'); } }, h('span', null, '✦'), h('small', null, 'Status')),
       window.ELY_REALMUI ? h('button', { class: 'h-btn', title: 'The realm (J)', onclick: function () { window.ELY_REALMUI.panel(); } }, h('span', null, '⚑'), h('small', null, 'Realm')) : null,
       h('button', { class: 'h-btn map', title: 'Map (M)', onclick: function () { openMap(); } }, h('span', null, '◈'), h('small', null, 'Map')),
+      h('button', { class: 'h-btn', title: 'Servers', onclick: openServers }, h('span', null, ''), h('small', null, 'Server')),
       h('button', { class: 'h-btn', title: 'Settings', onclick: function () { openStatus('settings'); } }, h('span', null, '⚙'), h('small', null, 'Settings')),
       h('button', { class: 'h-btn', title: 'Help', onclick: function () { openHelp(); } }, h('span', null, '?'), h('small', null, 'Help')));
     hud.append(who, h('div', { class: 'h-top' }, H.compass, H.zone, H.target, H.foc), H.thr, menu, H.tut, H.prompt, H.cast, H.bar, H.phys, h('div', { class: 'h-talk' }, H.chat, H.say), H.floats, H.banner, H.dialog, H.spell, H.ctl, H.hint);
@@ -197,7 +215,7 @@
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function zoneName(z) { var o = D.region.zones.filter(function (x) { return x.id === z; })[0]; return o ? o.name : ''; }
   /* what you picked up, as a picture and a number */
-  var MATPIC = { oak: 'wood', wood: 'wood', basalt: 'rock', flint: 'rock', fibre: 'leaf', dust: 'spell', coin: 'coin' };
+  var MATPIC = { xp: 'xp', oak: 'wood', wood: 'wood', basalt: 'rock', flint: 'rock', fibre: 'leaf', dust: 'spell', coin: 'coin' };
   function gained(L) { if (!H.gain) { H.gain = h('div', { class: 'h-gain', 'aria-live': 'polite' }); hud.append(H.gain); } L.forEach(function (g, i) { setTimeout(function () { var e = h('span', null, PIC(MATPIC[g[0]] || 'pack', 26), '+' + g[1] + ' ' + g[2]); H.gain.prepend(e); setTimeout(function () { e.remove(); }, 2800); }, i * 160); }); if (window.ELY_SOUND) window.ELY_SOUND.play('coin', {}); }
   function floatAt(o) {
     if (!W || !H.floats) return;
@@ -876,7 +894,7 @@
       h('div', { class: 'row' }, h('span', null, 'Show the physics (speed, joules)'), h('button', { class: 'btn ghost', onclick: function (e) { var v = !showNums(); localStorage.setItem('ely.nums', v ? '1' : ''); e.target.textContent = v ? 'on' : 'off'; } }, showNums() ? 'on' : 'off')),
       h('div', { class: 'row' }, h('span', null, 'Sound'), h('button', { class: 'btn ghost', onclick: function (e) { e.target.textContent = X.SFX.toggle() ? 'on' : 'off'; } }, X.SFX.on ? 'on' : 'off')),
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: function () { openHelp(); } }, 'Controls'), tutorial.done() ? h('button', { class: 'btn ghost', onclick: function () { tutorial.restart(); closePanel(); } }, 'Walk the novice’s path again') : null),
-      h('div', { class: 'row' }, h('button', { class: 'btn warn', onclick: async function () { if (room) room.leave(); room = null; if (W) { W.dispose(); W = null; } hud.hidden = true; closePanel(); await X.signOut(); } }, 'Leave Elysium')));
+      h('div', { class: 'row' }, h('button', { class: 'btn warn', onclick: async function () { if (room) room.leave(); room = null; if (lobby) lobby.leave(); lobby = null; srv = null; if (W) { W.dispose(); W = null; } hud.hidden = true; closePanel(); await X.signOut(); } }, 'Leave Elysium')));
   }
   function openHelp() {
     var G = phone ? [['Get about', [['Left thumb', 'walk; push far to run'], ['Drag anywhere', 'look around'], ['Jump · Roll', 'over it, or out of the way'], ['Use', 'talk, read, gather, enter']]],
@@ -1339,7 +1357,7 @@
     if (!H.ctl.hidden && e.code === 'KeyK') { closeCtl(); return shut(); }
     if (open && ({ status: 'KeyC KeyY KeyN', map: 'KeyM', realm: 'KeyJ' }[panel.dataset.v] || '').indexOf(e.code) >= 0) { closePanel(); shut(); }
   });
-  X.world3d = { flyover: flyover, start: start, openStatus: openStatus, openSmith: openSmith, openMap: openMap, openGuild: openGuild, get W() { return W; }, tutorial: tutorial, did: function (x) { tutorial.did(x); }, stop: function () { if (room) room.leave(); room = null; if (W) { W.dispose(); W = null; } if (hud) hud.hidden = true; document.documentElement.classList.remove('in-world', 'flying'); } };
+  X.world3d = { flyover: flyover, start: start, openStatus: openStatus, openSmith: openSmith, openMap: openMap, openGuild: openGuild, get W() { return W; }, tutorial: tutorial, did: function (x) { tutorial.did(x); }, stop: function () { if (room) room.leave(); room = null; if (lobby) lobby.leave(); lobby = null; srv = null; if (W) { W.dispose(); W = null; } if (hud) hud.hidden = true; document.documentElement.classList.remove('in-world', 'flying'); } };
   X.world3d.present = function () { return present || []; }; X.world3d.hooks = hooks;
-  X.world3d.ui = { askMove: askMove, openPanel: openPanel, closePanel: closePanel, banner: banner, call: call, showDialog: showDialog, closeDialog: closeDialog, toast: toast, openArms: openArms, get H() { return H; } }; // for elysium-inventory-ui.js (the pack)
+  X.world3d.ui = { askMove: askMove, openPanel: openPanel, closePanel: closePanel, banner: banner, call: call, showDialog: showDialog, closeDialog: closeDialog, toast: toast, openArms: openArms, get H() { return H; }, party: function (m) { if (room && room.party) room.party(m); }, get where() { return lobbyL; }, get server() { return srv; }, serverName: srvName, joinServer: join, pic: PIC, gained: gained }; // for elysium-inventory-ui.js (the pack)
 })();

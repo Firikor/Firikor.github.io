@@ -249,5 +249,5 @@
     else { var s = W.sat(x), pav = x.paved; out.push([3, pav ? 'cut basalt, fitted' : (s > 0.95 ? 'soaked' : s > 0.6 ? 'wet' : s > 0.25 ? 'damp' : 'dry') + ', ' + Math.round(s * 100) + '% of the water it can hold'], [7, m.cut + ' J breaks a kilogram loose: ' + J(m.cut * m.rho * 0.3) + ' for a hole 30 cm deep and 1 m² wide'], [12, pav ? 'it will not sink under anything' : 'broken up and soaked, it holds a tenth of what it does now'], [18, 'it carries current ' + (m.sig[0] + (m.sig[1] - m.sig[0]) * s > 0.02 ? 'well' : 'badly') + (s > 0.85 ? ', and through wet feet' : ', but dry feet keep it out')]); }
     return out;
   }
-  root.ELY_MATTER = { BODY: BODY, KG: KG, wind: wind, rain: rain, damp: damp, holdOf: holdOf, event: event, judge: judge, massOf: massOf, facts: facts, soilAt: soilAt, MAT: MAT, IDS: Object.keys(MAT), DT: DT, World: World, base: base, rockAt: rockAt, log: log, know: know, eff: eff, read: read, replay: replay, idOf: ID_OF, BODY: BODY };
+  root.ELY_MATTER = { BODY: BODY, KG: KG, wind: wind, rain: rain, damp: damp, holdOf: holdOf, event: event, judge: judge, massOf: massOf, facts: facts, soilAt: soilAt, MAT: MAT, IDS: Object.keys(MAT), DT: DT, World: World, base: base, rockAt: rockAt, log: log, know: know, eff: eff, read: read, replay: replay, idOf: ID_OF };
 })(typeof window !== 'undefined' ? window : globalThis);

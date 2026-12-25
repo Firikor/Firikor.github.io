@@ -36,6 +36,7 @@ plugins:
 
 exclude:
   - README.md
+  - tools
   - supabase
   - POSTING.md
 
