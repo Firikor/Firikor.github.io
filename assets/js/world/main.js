@@ -1453,7 +1453,7 @@ export function createWorld(opt) {
     for (const n of npcs) out.push({ kind: 'npc', ent: n, x: n.pos.x, z: n.pos.z, r: 3.2, label: 'Talk to ' + n.name, act: () => emit('talk', n.talk) }); // the ones who teach and sell; the rest are in realm3d.js
     for (const s of stones) out.push({ kind: 'stone', x: s.x, z: s.z, r: 2.2 + s.obj.userData.r, label: 'Lift the ' + fmtKg(s.kg) + ' stone', act: () => emit('lift', s) });
     if (window.ELY_ARTS) out.push({ kind: 'rack', x: G.place('training').x - 7, z: G.place('training').z + 9, r: 3, label: 'Take arms from the rack', act: () => emit('menu', 'arms') });
-    for (const p of G.CITY_PLACES) if (p.door) out.push({ kind: 'door', place: p, x: p.door[0], z: p.door[1], r: 3.5, label: 'Enter ' + p.name, act: () => emit('enter', p) });
+    for (const p of G.CITY_PLACES) if (p.door && p.w) out.push({ kind: 'door', place: p, x: p.door[0], z: p.door[1], r: 3.5, label: 'Enter ' + p.name, act: () => emit('enter', p) });
     for (const p of G.WORLD_PLACES) {
       if (p.kind === 'guild') out.push({ kind: 'door', place: p, x: p.door[0], z: p.door[1], r: 3.5, label: 'Enter the ' + p.name, act: () => emit('enter', p) });
       else if (p.kind === 'tablet') out.push({ kind: 'tablet', place: p, x: p.x, z: p.z, r: 3.5, label: 'Read ' + p.name.toLowerCase(), act: () => emit('discover', p) });

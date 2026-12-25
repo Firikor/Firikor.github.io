@@ -37,7 +37,7 @@ G.climbY = function (z) {
   const i = Math.floor(u / (run + R.land)), v = Math.min(run, u - i * (run + R.land)); return G.CITY.top + rise * (i + v / run);
 };
 G.landing = function (z) { const R = G.CLIMB, run = (R.z0 - R.z1 - (R.flights - 1) * R.land) / R.flights, u = R.z0 - z, i = Math.floor(u / (run + R.land)), v = u - i * (run + R.land); return u > 0 && i < R.flights - 1 && v >= run; };
-G.onClimb = function (x, z) { const R = G.CLIMB, d = Math.abs(x - R.x); return z <= R.z0 && z >= R.z2 && (d <= R.wall || d <= R.wide && (z <= R.z1 || G.landing(z))); };
+G.onClimb = function (x, z) { const R = G.CLIMB, d = Math.abs(x - R.x); return z <= R.z0 + 2 && z >= R.z2 && (d <= R.wall || d <= R.wide && (z <= R.z1 || G.landing(z))); };
 G.TREE = { x: 640, z: 0, r: 26, h: 150 };              // the world-tree at the Heart: the landmark you see from everywhere
 G.RIVER = function (x) { return 205 + 55 * Math.sin(x / 95) + 18 * Math.sin(x / 31); };
 G.BONES = { x: -30, z: -300 };                          // the ribs of something vast, half sunk in the Hollows
@@ -143,7 +143,7 @@ G.CITY_PLACES = [
   { id: 'training', name: 'Training yard', x: C.x + 64, z: C.z + 24, kind: 'training' },
   { id: 'stones', name: 'Lifting stones', x: C.x + 80, z: C.z - 20, kind: 'stones' },
   { id: 'gate', name: 'The great stair', x: G.RAMP.x0 + 4, z: G.RAMP.z, kind: 'gate' },
-  { id: 'pagoda', name: 'Azarius’s Pagoda', x: G.PEAK.x, z: G.PEAK.z, kind: 'pagoda' }
+  { id: 'pagoda', name: 'Azarius’s Pagoda', x: G.PEAK.x, z: G.PEAK.z, door: [G.PEAK.x, G.PEAK.z + 13], kind: 'pagoda' }
 ];
 G.STONES = [50, 200, 1000, 5000, 25000].map((kg, i) => ({ id: 'stone' + i, kg, x: C.x + 68 + i * 7, z: C.z - 20 - (i % 2) * 3, r: 0.32 * Math.cbrt(kg / 2600) * 1.6 + 0.2 }));
 G.DUMMIES = [0, 1, 2, 3].map((i) => ({ id: 'dummy' + i, x: C.x + 52 + i * 8, z: C.z + 30 }));
@@ -181,7 +181,7 @@ let WAYS = null;
 function ways() {
   if (WAYS) return WAYS; const N = [], E = [], R = G.RAMP, id = (x, z) => { let i = N.findIndex((n) => Math.hypot(n[0] - x, n[1] - z) < 1.5); if (i < 0) { i = N.length; N.push([x, z, G.onStair(x, z) ? 1 : G.zoneAt(x, z) === 'city' ? 0 : 2]); E.push([]); } return i; };
   const line = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 10)); let p = id(a[0], a[1]); for (let i = 1; i <= n; i++) { const q = id(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n), d = L / n; if (q === p) continue; E[p].push([q, d]); E[q].push([p, d]); p = q; } };
-  G.EDGES.forEach(([a, b]) => line(G.NODES[a], G.NODES[b])); line(G.NODES.gate, [R.x1 + 4, R.z]); G.PATHS.forEach((pl) => { for (let i = 0; i < pl.length - 1; i++) line(pl[i], pl[i + 1]); });
+  G.EDGES.forEach(([a, b]) => line(G.NODES[a], G.NODES[b])); line(G.NODES.stair, [G.CLIMB.x, G.CLIMB.z0 - 1]); line([G.CLIMB.x, G.CLIMB.z0 - 1], [G.PEAK.x, G.PEAK.z + 13]); /* the dragon's stair is a street like any other */ line(G.NODES.gate, [R.x1 + 4, R.z]); G.PATHS.forEach((pl) => { for (let i = 0; i < pl.length - 1; i++) line(pl[i], pl[i + 1]); });
   const L = G.LASTLIGHT; line([-214, 112], [L.x - 6, L.z]); line([L.x - 6, L.z], [-214, 144]); // round the fire
   return (WAYS = { N, E });
 }
