@@ -73,7 +73,7 @@
 
   async function run() {
     try {
-      var sch = (me() || {}).affinity; await say(['Ah. There you are. That makes all of you.', 'I am the God of Games, and this is the tutorial. You are pieces. We will find out which.'].concat(sch && !replay ? ['You came in with ' + sch + ' magic in you: ' + ((window.ELY_DATA.schools[sch] || {}).plain || sch) + '.'] : [])); if (!on) return;
+      var sch = (me() || {}).affinity; await say(['Ah. There you are. That makes all of you.', 'I am the God of Games, and this is the tutorial. You are pieces. We will find out which.'].concat(sch && !replay ? ['You came in with ' + sch + ' magic in you: ' + window.ELY_FIELD.plain(me(), sch) + '.'] : [])); if (!on) return;
       var d = await sys({ tag: 'Tutorial', title: 'How hard would you like it?', opts: DIFF, note: 'Your goal: stay alive on the board for three minutes. Falling off counts as a death.' }); if (!on) return;
       partSkipped = false; watch('start'); if (!replay) await X.world3d.ui.call('saga', { begin: d }, true); if (!on) return; await W.board.play('survive', d, { warm: true }); if (!on) return; hintEl.textContent = ''; box.classList.remove('run'); goal('');
       var R = W.board.result || { diff: d }; cleared = R; W.player.hp = W.player.maxHp; var GF = !replay && !R.skipped && !(d === 'hell' && R.downs) && window.ELY_BEASTS && window.ELY_BEASTS.GIFTS[R.diff];

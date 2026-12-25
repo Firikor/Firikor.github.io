@@ -348,7 +348,7 @@
     }));
     return [h('div', { class: 'lbl' }, label), row];
   }
-  var KIND = { 'Human': 'Good at everything', 'Giant': 'Huge and tough, but slow', 'Elf-kin': 'Fast, strong spells, easily hurt', 'Mer-folk': 'Tough, with plenty of mana' };
+  var KIND = { 'Human': 'Good at everything', 'Giant': 'Huge and tough, but slow', 'Elf-kin': 'Fast, strong spells, easily hurt', 'Mer-folk': 'Tough, and mostly born to lightning. Nobody else is' };
   /* the big mirror: everything about how you look, on its own page (elysium-mirror.js) */
   function mirror(st, done) {
     var le = window.ELY_MIRROR.editor(st, { onchange: function (l) { st.look = l; } });
@@ -434,7 +434,7 @@
       h('div', { class: 'hero-txt' },
         h('h2', null, me.alias),
         h('p', { class: 'sub' }, owner ? 'God · observing' : [me.species, me.origin].join(' · ')),
-        h('div', { class: 'tags' }, schools.map(function (s) { return chip((SCH[s].g || '') + ' ' + s + (SCH[s].plain ? ': ' + SCH[s].plain : ''), 'school', SCH[s].c); }),
+        h('div', { class: 'tags' }, schools.map(function (s) { return chip((SCH[s].g || '') + ' ' + s + (SCH[s].plain ? ': ' + (window.ELY_FIELD ? window.ELY_FIELD.plain(me, s) : SCH[s].plain) : ''), 'school', SCH[s].c); }),
           (k.titles || []).map(function (t) { return chip(t.name, 'title'); })),
         h('div', { class: 'lvl' + (gt ? ' sealed' : '') }, h('b', null, 'LV ' + fmt(me.level)), h('div', { class: 'xpbar' }, h('i', { style: { width: pct + '%' } })),
           h('span', null, owner ? '∞' : gt ? 'sealed at ' + gt.level : fmt(me.xp - cur) + ' / ' + fmt(next - cur) + ' xp'))));

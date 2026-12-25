@@ -24,6 +24,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@cf04cf47646e722009
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@cf04cf47646e722009c5d58ab06c22ed1a1b9c94/assets/js/elysium-dig.js"; // digging and the pack (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@cf04cf47646e722009c5d58ab06c22ed1a1b9c94/assets/js/elysium-matter.js"; // what the world is made of (v14)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@cf04cf47646e722009c5d58ab06c22ed1a1b9c94/assets/js/elysium-work.js"; // what the world is made of (v14)
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@cf04cf47646e722009c5d58ab06c22ed1a1b9c94/assets/js/elysium-field.js"; // what the world is made of (v14)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@cf04cf47646e722009c5d58ab06c22ed1a1b9c94/assets/js/elysium-lay.js"; // energy put somewhere and kept there (v24): load before elysium-weave.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@cf04cf47646e722009c5d58ab06c22ed1a1b9c94/assets/js/elysium-weave.js"; // descriptions into parts (v16)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@cf04cf47646e722009c5d58ab06c22ed1a1b9c94/assets/js/elysium-meet.js"; // where two kinds of magic meet (v33)
@@ -65,9 +66,9 @@ function aliasOf(email) { // accounts are made as e<hex of the alias>@elysium.ze
 
 /* ───── the optional language model: it only turns words into a recipe; physics decides ───── */
 const LORE = `Elysium: souls are extra-dimensional objects; a brain is a conduit to one. A soul converts ambient manicules into
-other energy, and each soul converts only its own magic types: Electromagnetic (light, lightning, illusion), Kinetic (force,
-momentum, speed), Thermal (heat and cold), Chemistry (acids, poisons, reactions), Antimatter (annihilation), Healing (rebuilding
-flesh, slowly), Manipulation (mana and soul: disrupting, draining, warding), Demon (power paid for with your own life).
+other energy, and each soul converts only its own magic types: Electromagnetic (light and pictures made of it; for mer-folk only, also lightning, which is a difference of electric potential across a distance), Kinetic (force,
+momentum, speed), Thermal (heat and cold), Chemistry (acids, poisons, reactions), Antimatter (annihilation), Healing (a soul remembers
+the shape of its body and hangs on it by a tie: drawn down into the body and held still, it brings the body back to that shape), Manipulation (mana and soul: filling, draining, shaking, holding, pulling a soul from its body), Demon (power paid for with your own life).
 Teleporting is godly; time cannot be touched; the dead stay dead; nothing is infinite.`;
 /* v32: one way of asking a model. Spells and explanations go to the larger one, talk to the smaller, and each stands in for the other when it is busy
    (on Groq's free tier every model has its own daily allowance). Null if there is no key, or nobody is free: the plain rules answer instead */

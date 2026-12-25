@@ -3,12 +3,12 @@
 (typeof window !== 'undefined' ? window : globalThis).ELY_DATA = {
   /* Magic types. effect: burn | corrode | crit | swift | annihilate | heal | interrupt | soulcost */
   schools: {
-    Electromagnetic: { plain: 'lightning and light', c: '#ffd84d', g: 'λ', effect: 'swift',      skills: [['Infrared Burn', 16, 3], ['Ultraviolet Lance', 30, 9]] },
+    Electromagnetic: { plain: 'light', charged: 'lightning, and light', c: '#ffd84d', g: 'λ', effect: 'swift',      skills: [['Infrared Burn', 16, 3], ['Ultraviolet Lance', 30, 9]] },
     Kinetic:         { plain: 'throwing, pushing and moving things', c: '#7fd1ff', g: '➶', effect: 'crit',       skills: [['Kinetic Push', 17, 3], ['Impact Wave', 31, 9]] },
     Thermal:         { plain: 'fire and heat', c: '#ff6a3d', g: '♨', effect: 'burn',       skills: [['Heat Draw', 15, 3], ['Thermal Surge', 30, 9]] },
     Chemistry:       { plain: 'acid and poison', c: '#8bea5a', g: '⚗', effect: 'corrode',    skills: [['Corrode', 14, 3], ['Reaction Cascade', 29, 9]] },
     Antimatter:      { plain: 'antimatter, which is rare and hits hardest', c: '#e04dff', g: '⊖', effect: 'annihilate', skills: [['Annihilation Spark', 22, 6], ['Pair Burst', 40, 14]] },
-    Healing:         { plain: 'rebuilding bodies from what the soul remembers', c: '#7affc7', g: '✚', effect: 'heal',       skills: [['Soul Blueprint', 18, 4], ['Restoration', 34, 9]] },
+    Healing:         { plain: 'drawing a soul down into its body, so that the body goes back to its shape', c: '#7affc7', g: '✚', effect: 'heal',       skills: [['Soul Blueprint', 18, 4], ['Restoration', 34, 9]] },
     Manipulation:    { plain: 'mana itself, and the souls it is in', c: '#c6a8ff', g: '⌬', effect: 'interrupt',  skills: [['Spell Disruption', 12, 4], ['Soul Lock', 24, 9]] },
     Demon:           { plain: 'paying with your own life', c: '#ff3b5c', g: '⛧', effect: 'soulcost',   skills: [['Demon Bite', 30, 0], ['Pact Unleashed', 48, 0]] }
   },
@@ -18,8 +18,8 @@
      teach: somebody has to show you, and you have to be ready. away: whoever could teach it is not in this part of the world */
   later: {
     Manipulation: { train: { sense: 50, sit: 300, mastery: 100 }, why: 'Mana itself, before a soul has made anything of it. You cannot move what you cannot feel, and you can only feel it by sitting still for a very long time.', until: 'Until then your soul has to turn mana into something before it can throw it: force, heat or light.' },
-    Healing: { after: { of: 'Manipulation', mastery: 200 }, study: { life: 15 }, why: 'Manipulation in disguise: you read how a soul says its body should look, and guide matter back to that, a grain at a time.', until: 'Until then, food, rest and healers mend you.' },
-    Chemistry: { teach: 'ysolde', mastery: { Electromagnetic: 300 }, helps: 'Thermal', least: 150, study: { matter: 12 }, why: 'What holds matter together is electric. To make it let go and take hold of something else, you need a very fine hand with current, and heat to help it along. Without that all you can do is burn things.', until: 'Until then what you get is fire.' },
+    Healing: { after: { of: 'Manipulation', mastery: 200 }, study: { life: 15 }, why: 'A soul hangs on its body by a tie, and it remembers the shape. Draw it down into the body, hold it still, let mana run through, and the body goes back to that shape. So it is something you do to a soul, and first you have to be able to take hold of one.', until: 'Until then, food, rest and healers mend you.' },
+    Chemistry: { teach: 'ysolde', mastery: { Electromagnetic: 300 }, helps: 'Thermal', least: 150, study: { matter: 12 }, why: 'What holds matter together is electric. To make it let go and take hold of something else, you need a very fine hand with charge or with light, and heat to help it along. Without that all you can do is burn things.', until: 'Until then what you get is fire.' },
     Antimatter: { away: 1, level: 60, why: 'It destroys whatever holds it. Nobody works it out alone and lives, so somebody who has survived it has to teach you, and only the very strongest souls can use it at all.', until: 'Until then, force packed tight is the nearest thing.' }
   },
 
@@ -44,7 +44,8 @@
                   // a giant's soul never stops holding its body up: pushing that body about comes easier (mastery XP ×1.5)
                   techXp: { 'push-off': 1.5, spring: 1.5, brace: 1.5 } },
     'Elf-kin':  { s: { hp: 88,  mp: 54, str: 10, int: 18, agi: 17 }, lean: { Electromagnetic: 24, Healing: 22, Manipulation: 14, Chemistry: 10, Thermal: 9, Kinetic: 8, Antimatter: 8 } },
-    'Mer-folk': { s: { hp: 104, mp: 50, str: 12, int: 15, agi: 16 }, lean: { Chemistry: 25, Manipulation: 20, Healing: 15, Electromagnetic: 12, Thermal: 9, Kinetic: 9, Antimatter: 5 } }
+    // v35: charge parts in salt water, and only a mer-folk soul ever learnt to hold it apart. Everybody else's Electromagnetic comes out as light (elysium-field.js, charged)
+    'Mer-folk': { s: { hp: 104, mp: 50, str: 12, int: 15, agi: 16 }, lean: { Electromagnetic: 52, Manipulation: 14, Healing: 10, Chemistry: 8, Thermal: 6, Kinetic: 6, Antimatter: 4 } }
   },
 
   /* Starting locations and which species may begin there. */

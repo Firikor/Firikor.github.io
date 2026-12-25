@@ -731,6 +731,7 @@ export function createWorld(opt) {
   }
   const MF = createManifest({ scene, camera, renderer, container, HQ, float: (o) => emit('float', o), fmtJ: (j) => fmtJ(j), lights: LIGHTS });
   const fmtJ = (j) => PHYS() ? PHYS().fmtJ(j) : Math.round(j) + ' J';
+  const EMK = (e) => (e && e.fam === 'humanoid' && !(e.src && e.src.species === 'Mer-folk') ? 'light' : 'current'); // only mer-folk, and some beasts of the storm, pull charge apart
   const SCHOOL_MECH = { Thermal: 'heat', Kinetic: 'launch', Electromagnetic: 'current', Chemistry: 'react', Antimatter: 'annihilate', Healing: 'heal', Manipulation: 'disrupt', Demon: 'pact', Divine: 'light' };
   const THROWN_MECH = { launch: 1, react: 1, annihilate: 1 };
   /* what a skill physically is: a technique says so itself; a bound spell, a forged spell or an old skill is read as a spell (the dev fallback until every skill is a descriptor) */
@@ -940,9 +941,10 @@ export function createWorld(opt) {
     if (ART3 && !s.art && (s.weapon || s.tech === 'punch') && !player.model.userData.beast) s = artOf(s); if (aimShot) s = Object.assign({}, s, { castMs: 70, _bow: aimShot });
     const owner = SYS().isOwner(me), n = norm(s);
     if (n.tech === 'dodge') { roll(); return true; }
-    const selfish = s.weapon ? false : n.tier === 'self' || !!s.self || n.kind === 'move' || (n.kind === 'heal' && !(s.ally && locked && locked.kind === 'remote')) || n.tier === 'field';
+    const friend = s.ally && s.recipe && s.recipe.mech === 'mend' ? (locked && locked.kind === 'remote' && !locked.dead ? locked : entities.filter((e) => e.kind === 'remote' && !e.dead && !e.hidden && flatDist(e, player) < 16).sort((a, b) => flatDist(a, player) - flatDist(b, player))[0]) : null; if (s.ally && s.recipe && s.recipe.mech === 'mend' && !friend) { emit('toast', 'There is nobody near enough to mend.'); return false; }
+    const selfish = friend ? false : s.weapon ? false : n.tier === 'self' || !!s.self || n.kind === 'move' || (n.kind === 'heal' && !(s.ally && locked && locked.kind === 'remote')) || n.tier === 'field';
     let tgt = selfish ? (n.tier === 'field' ? locked : player) : null, chosen = true;
-    if (aimShot) { tgt = aimShot.e || null; chosen = false; } else if (!selfish) { if (auto) { if (!locked || locked.dead) { cycleTarget(true); chosen = false; } tgt = locked; } else { const q = gaze(s, n); seenAt = q.p || null; if (q.e) { if (q.e !== locked) setTarget(q.e); tgt = q.e; } else { tgt = null; chosen = false; } if (s.throw) s = Object.assign({}, s, { _bow: q }); } }
+    if (friend) tgt = friend; else if (aimShot) { tgt = aimShot.e || null; chosen = false; } else if (!selfish) { if (auto) { if (!locked || locked.dead) { cycleTarget(true); chosen = false; } tgt = locked; } else { const q = gaze(s, n); seenAt = q.p || null; if (q.e) { if (q.e !== locked) setTarget(q.e); tgt = q.e; } else { tgt = null; chosen = false; } if (s.throw) s = Object.assign({}, s, { _bow: q }); } }
     if (!s.weapon && !selfish && n.tier === 'touch' && (!tgt || flatDist(tgt, player) - (tgt.r || 0.5) > touchR(s) + 0.3)) { const q = postNear(touchR(s) + 0.4); if (q) tgt = q; }
     if (s.weapon && (!tgt || flatDist(tgt, player) - (tgt.r || 0.5) > s.reach)) { const q = postNear(s.reach + 0.3); if (q) tgt = q; }
     if (!selfish && !tgt && n.kind !== 'strike' && !s.weapon && !s.recipe) { emit('toast', 'Look at something first.'); return false; }
@@ -1344,9 +1346,11 @@ export function createWorld(opt) {
     let toP = new THREE.Vector3(player.pos.x - e.pos.x, 0, player.pos.z - e.pos.z), d = toP.length();
     const engaged = enc && enc.foe === e, fam = e.fam, sp = (FAM_SPEED[fam] ?? 5) * CAMP.speedK(e) * (e.status.slow > 0 || e.status.shock > 0 ? 0.6 : 1) * (e.status.freeze > 0 ? 0 : 1), range = fam === 'humanoid' ? (e.closeIn ? 2.2 : Math.min(e.stands ? 7 : 14, PHYS().reach(e.src) * 0.85)) : (FAM_RANGE[fam] || 3);
     if (HABIT) HABIT.tick(e, dt, engaged); const appetite = e.spawn && e.spawn.king ? 1 : HABIT ? HABIT.aggro(e) : 1;
-    const knows = d < 60 && perceives(e, d, engaged ? 45 : (AGGRO[e.type] || 18) * CAMP.aggroK(e)), unseen = false;
+    const fake = engaged ? fooled(e, d, dt) : null; e.fool = fake ? { x: fake.x, z: fake.z } : null;
+    const knows = !fake && d < 60 && perceives(e, d, engaged ? 45 : (AGGRO[e.type] || 18) * CAMP.aggroK(e)), unseen = false;
     if (engaged) { // it goes for where it last knew you to be; lost, it casts about and strikes at sounds that are not there
       if (knows) { e.last = { x: player.pos.x, z: player.pos.z }; e.lostT = 0; }
+      else if (fake) { e.last = { x: fake.x, z: fake.z }; e.castT = 1; e.lostT = 0; toP = new THREE.Vector3(fake.x - e.pos.x, 0, fake.z - e.pos.z); d = toP.length(); }
       else { e.lostT = (e.lostT || 0) + dt; e.castT = (e.castT || 0) - dt; const near = !e.last || Math.hypot(e.last.x - e.pos.x, e.last.z - e.pos.z) < 1.6; if (near && e.castT <= 0) { const a = e.yaw + (Math.random() - 0.5) * 3.4, r = 2.5 + Math.random() * 4; e.last = { x: e.pos.x + Math.sin(a) * r, z: e.pos.z + Math.cos(a) * r }; e.castT = 1.1; }
         const real = d; toP = new THREE.Vector3(e.last.x - e.pos.x, 0, e.last.z - e.pos.z); d = toP.length(); if (e.lostT > 1 && e.lostT - dt <= 1) emit('float', { text: 'it has lost you', pos: e.pos.clone().setY(e.pos.y + (e.H || 1.6) + 0.5), col: '#9fd0ff' }); if (real > 25 && e.lostT > 8) { finish('flee'); return; } }
     }
@@ -1422,7 +1426,7 @@ export function createWorld(opt) {
     if (e.fam === 'vines') { MF.thrown(from, player, 'thorn', 0.05, 32, land); return; }
     if (e.fam === 'serpents') { MF.thrown(from, player, 'glob', 0.08, 15, (ent, v, m) => { const r = land(ent, v, m); if (r && r.landed) MF.toxin(player, 0.4); }); return; }
     if (e.fam === 'wyverns') { MF.thrown(from, player, 'glob', 0.2, 20, (ent, v, m) => { const r = land(ent, v, m); if (r && r.landed) MF.heat(player, 650); }); return; }
-    if (MATT && /^(Thermal|Electromagnetic|Kinetic)$/.test(sc)) setTimeout(() => { if (!player.dead && enc && enc.foe === e) MATT.foeCast({ Thermal: 'heat', Electromagnetic: 'current', Kinetic: 'launch' }[sc], E * 0.5, e); }, 260); // their magic is bound by the same world
+    if (MATT && /^(Thermal|Electromagnetic|Kinetic)$/.test(sc)) setTimeout(() => { if (!player.dead && enc && enc.foe === e) MATT.foeCast({ Thermal: 'heat', Electromagnetic: EMK(e), Kinetic: 'launch' }[sc], E * 0.5, e); }, 260); // their magic is bound by the same world
     switch (sc) {
       case 'Electromagnetic': MF.arc(e, player, E); land(); return;
       case 'Thermal': { const r = land(); if (r && r.landed) MF.heat(player, 300 + Math.min(900, E / (0.05 * 3500))); return; }
@@ -1452,9 +1456,9 @@ export function createWorld(opt) {
     throwAt(e, a, kind, b) { // what is thrown goes where the ground said, not after you
       const sc = e.fam === 'serpents' ? 'Chemistry' : a.s.school, E = blowJ(a.s) * (a.heavy ? 1.6 : 1), spot = { pos: new THREE.Vector3(b.t === 'line' ? player.pos.x : b.x, 0, b.t === 'line' ? player.pos.z : b.z), H: 1.6, r: 0.4, vel: new THREE.Vector3(), status: {}, ghost: true }; if (b.t === 'line') { const L = clamp(flatDist(e, player), 2, b.L); spot.pos.x = e.pos.x + Math.sin(b.y) * L; spot.pos.z = e.pos.z + Math.cos(b.y) * L; } spot.pos.y = groundAt(spot.pos.x, spot.pos.z);
       const from = MF.hand(e, new THREE.Vector3()), T = Math.max(0.12, b.at), D0 = Math.max(1, from.distanceTo(spot.pos)); if (kind === 'fall') { from.copy(spot.pos).setY(spot.pos.y + 9); }
-      if (kind === 'fall' && FORMS3) { FORMS3.bolt({ Thermal: 'heat', Electromagnetic: 'current', Kinetic: 'launch', Chemistry: 'react', Antimatter: 'annihilate', Manipulation: 'disrupt' }[sc] || 'launch', from, spot.pos, 1.7); }
-      else if (FORMS3) FORMS3.bolt({ Thermal: 'heat', Electromagnetic: 'current', Kinetic: 'launch', Chemistry: 'react', Antimatter: 'annihilate', Manipulation: 'disrupt' }[sc] || 'launch', from, MF.center(spot, new THREE.Vector3()), 1, T);
-      if (MATT && /^(Thermal|Electromagnetic|Kinetic)$/.test(sc)) setTimeout(() => { if (!player.dead && enc && enc.foe === e) MATT.foeCast({ Thermal: 'heat', Electromagnetic: 'current', Kinetic: 'launch' }[sc], E * 0.5, e, spot.pos); }, T * 1000);
+      if (kind === 'fall' && FORMS3) { FORMS3.bolt({ Thermal: 'heat', Electromagnetic: EMK(e), Kinetic: 'launch', Chemistry: 'react', Antimatter: 'annihilate', Manipulation: 'disrupt' }[sc] || 'launch', from, spot.pos, 1.7); }
+      else if (FORMS3) FORMS3.bolt({ Thermal: 'heat', Electromagnetic: EMK(e), Kinetic: 'launch', Chemistry: 'react', Antimatter: 'annihilate', Manipulation: 'disrupt' }[sc] || 'launch', from, MF.center(spot, new THREE.Vector3()), 1, T);
+      if (MATT && /^(Thermal|Electromagnetic|Kinetic)$/.test(sc)) setTimeout(() => { if (!player.dead && enc && enc.foe === e) MATT.foeCast({ Thermal: 'heat', Electromagnetic: EMK(e), Kinetic: 'launch' }[sc], E * 0.5, e, spot.pos); }, T * 1000);
     } });
   /* the ground under a coming blow: a red wedge that fills as the wind-up runs out */
   const tellG = new THREE.CircleGeometry(1, 28, Math.PI / 2 - 1.3, 2.6).rotateX(-Math.PI / 2).rotateY(Math.PI), tellM = [0.16, 0.34].map((o) => new THREE.MeshBasicMaterial({ color: '#ff3b2e', transparent: true, opacity: o, depthWrite: false, depthTest: false, fog: false })), tell = tellM.map((m) => { const q = new THREE.Mesh(tellG, m); q.visible = false; q.renderOrder = 5; scene.add(q); return q; });
@@ -1513,14 +1517,14 @@ export function createWorld(opt) {
   const CAMP = createCamp({ scene, G, player, me, inter: INTER, emit, dig: DIG, combat: () => !!enc, bodies: () => { const o = []; for (const r of remotes.values()) o.push(r.pos); if (pet) o.push(pet.pos); return o; } });
   const HABIT = createHabits({ player, me, emit, MF, entities, flatDist, ground: groundAt, shake: (v) => { shake = Math.max(shake, v); }, rain: () => (MATT ? MATT.rain : 0), sensing: () => sensed.size > 0, cancel: (e) => ATTK.cancel(e) }), BUILT = SIZE2;
   /* v14: the matter of the world. What it does to a body, whoever set it going. */
-  const MATT = window.ELY_MATTER ? createMatter({ scene, G, player, me, HQ, ground: groundAt, solidAt, entities, emit, mark: (m) => REALM && !boarded() && REALM.leave(m), MF, trees: TREES, camera, active: () => enc, hurt: worldHurt }) : null; if (MATT && MATT.loose.rise) HEAP = MATT.loose.rise;
+  const MATT = window.ELY_MATTER ? createMatter({ scene, G, player, me, HQ, soulOf: (e, at, E, live, R) => SOULS && SOULS.manifest(e, at, E, { R, live, key: 'tie' + e.id, T: 0.4 }), ground: groundAt, solidAt, entities, emit, mark: (m) => REALM && !boarded() && REALM.leave(m), MF, trees: TREES, camera, active: () => enc, hurt: worldHurt }) : null; if (MATT && MATT.loose.rise) HEAP = MATT.loose.rise;
   /* v34: a handful of something real has met somebody */
   function touched(e, h, d, top) {
     if (e.fam === 'swarms' && h.dv) h.dv *= 0.2; // it closes up again behind whatever went through it
     if (e.studio && h.k === 'eyes') STUDIO.saw && STUDIO.saw(h);
     const M0 = window.ELY_WORK.M[h.m] || {}, far = e === player ? 0 : flatDist(e, player), say = (t, col) => { if (far < 40) emit('float', { text: t, pos: top, col: col || '#e8dcc4' }); }, once = (k, ms) => { const q = e.told = e.told || {}; if (gms - (q[k] || -1e9) < ms) return false; q[k] = gms; return true; };
     if (h.k === 'eyes') { let s = h.s; if ((e.st.guard || 0) > 0.5) s *= 0.2; if (s < 0.25) return true; const was = Math.max(0, e.status.blind || 0); e.status.blind = Math.min(6, Math.sqrt(was * was + s * s)); if (e.status.blind > 0.7 && once('eyes', 900)) { say((M0.name || 'dirt') + ' in ' + (e === player ? 'your' : 'its') + ' eyes · ' + e.status.blind.toFixed(1) + ' s', '#ffe3a0'); emit('sound', { k: 'hurt', pos: e.pos, fam: e.fam }); if (e !== player && e.status.blind > 1.2) { ATTK.cancel(e); e.windup = null; e.st.windup = 0; e.lostT = Math.max(e.lostT || 0, 0.01); MF.stagger(e, 0.5); } emit('did', 'world:eyes'); } if (e === player) emit('grit', { s: e.status.blind, col: M0.col }); return true; }
-    if (h.k !== 'eyes' && !(e.practice && !e.studio)) { const kn = { flame: { mech: 'heat', boom: 1 }, ice: { mech: 'launch', made: 'ice' }, snow: { mech: 'launch', made: 'ice' }, water: { mech: 'launch', made: 'water' }, iron: { mech: 'launch', made: 'iron' }, glass: { mech: 'launch', made: 'glass' }, sand: { mech: 'launch', made: 'sand' }, stone: { mech: 'launch' } }[h.m] || (h.k === 'burnt' ? { mech: 'heat' } : h.k === 'wet' ? { mech: 'launch', made: 'water' } : null); if (kn && once('met' + h.m, 350)) met(e, { recipe: kn }); } // hot on cold, wet on hot: what they do to each other they do however they got there
+    if (h.k !== 'eyes' && !(e.practice && !e.studio)) { const kn = { flame: { mech: 'heat', boom: 1 }, light: { mech: 'light' }, ice: { mech: 'launch', made: 'ice' }, snow: { mech: 'launch', made: 'ice' }, water: { mech: 'launch', made: 'water' }, iron: { mech: 'launch', made: 'iron' }, glass: { mech: 'launch', made: 'glass' }, sand: { mech: 'launch', made: 'sand' }, stone: { mech: 'launch' } }[h.m] || (h.k === 'burnt' ? { mech: 'heat' } : h.k === 'wet' ? { mech: 'launch', made: 'water' } : null); if (kn && once('met' + h.m, 350)) met(e, { recipe: kn }); } // hot on cold, wet on hot: what they do to each other they do however they got there
     if (h.k === 'gust') { if (h.dv > 0.3) knock(e, _q.set(h.nx, 0, h.nz), Math.min(8, h.dv), h.dv > 4 ? 0.6 : 0); return true; }
     if (h.k === 'wet') { (e.mt = e.mt || {}).wet = gms; return true; } if (h.k === 'stuck') return true;
     if (h.k === 'choke') { if (e === player) return true; if (h.v > 0.45) { e.status.slow = Math.max(e.status.slow || 0, 0.5); if (once('choke', 4000)) say('it cannot breathe in that', '#cfc6b4'); } return true; }
@@ -1531,8 +1535,34 @@ export function createWorld(opt) {
     const pile = e.piled = e.piled || { d: 0 }; pile.d += h.d; if (pile.d < 0.5) return true; h.d = pile.d; pile.d = 0; h.label = h.k === 'burnt' ? (h.fire ? 'burned' : 'scorched') + ' · ' + fmtJ(h.J) : (M0.name || 'matter') + (h.zone === 'head' || h.zone === 'eyes' ? ' to the head' : h.zone === 'legs' ? ' to the legs' : '') + ' · ' + fmtJ(h.J); h.dv = 0; if (h.zone === 'legs' && h.d > 6) e.status.slow = Math.max(e.status.slow || 0, 1.5);
     worldHurt(e, { k: 'told', d: h.d, J: h.J, label: h.label }); return true;
   }
+  /* v35: what potential, force, acid and a hand on the soul do to a body (elysium-field.js worked it out) */
+  function done(e, h, top) {
+    const mine = h.own === player.id, once = (k, ms) => { const q = e.told = e.told || {}; if (gms - (q[k] || -1e9) < ms) return false; q[k] = gms; return true; }, say = (t, col) => { if (e === player || flatDist(e, player) < 40) emit('float', { text: t, pos: top, col: col || '#e8dcc4' }); };
+    const stop = (all) => { if (e === player) { if (castState && castState.s.recipe) { castState = null; say('your cast falls apart', '#c6a8ff'); } return; } const w = e.windup || e.act; if (w && (all || !(w.s && w.s.phys))) { ATTK.cancel(e); e.windup = null; e.st.windup = 0; if (once('stop', 900)) { say('interrupted', '#ffd98a'); emit('did', 'interrupt'); } } };
+    const pile = (d, label, gap) => { const q = e.piles = e.piles || {}, z = q[h.k] = q[h.k] || { d: 0, t: -1e9 }; z.d += d; const go = () => { z.q = 0; if (z.d < 0.5 || e.dead) return; z.t = gms; const n = z.d; z.d = 0; worldHurt(e, { k: 'told', d: n, J: h.J, label }); }; if (!gap || gms - z.t >= gap && z.t > 0) return go(); if (!z.t || z.t < 0) z.t = 1; if (!z.q) { z.q = 1; setTimeout(go, gap); } };
+    if (!e.practice || e.studio) { const kn = { volt: { mech: 'current' }, acid: { mech: 'react' }, venom: { mech: 'toxin' }, shove: h.back || !(h.dv > 2) ? null : { mech: 'press', dir: h.pin > 0.4 ? 'down' : 'away' } }[h.k]; if (kn && once('met' + h.k, 500)) met(e, { recipe: kn }); }
+    if (h.k === 'volt') { if (h.lock > 0.12) { e.status.stun = Math.max(e.status.stun || 0, h.lock); stop(true); MF.stagger(e, Math.min(1, h.lock)); } if (e === player) { shake = Math.max(shake, 0.3); MF.screenFlash(0.2); } pile(h.d, 'lightning' + (h.wet > 0.4 ? ', and wet' : '') + ' · ' + fmtJ(h.J)); return; }
+    if (h.k === 'shove') { if (h.back) { knock(player, _q.set(h.nx, 0, h.nz), h.dv, 0); if (h.dv > 1.5 && once('back', 4000)) say('it pushes back', '#cfd8e6'); return; } if (h.dv > 0.05 || h.up > 0.05) { knock(e, _q.set(h.nx, 0, h.nz), Math.max(0.001, h.dv), Math.max(0, h.up)); if (h.v > 4) { MF.stagger(e, 0.7); stop(true); } } if (h.pin > 0.25) { e.vel.x *= 1 - h.pin * 0.8; e.vel.z *= 1 - h.pin * 0.8; e.status.slow = Math.max(e.status.slow || 0, 0.25); if (h.pin > 0.6) { e.status.stun = Math.max(e.status.stun || 0, 0.22); stop(true); if (once('pin', 2500)) say('it cannot move', '#cfd8e6'); } } pile(h.d, 'force · ' + fmtJ(h.J), 260); return; }
+    if (h.k === 'acid') { if (h.on) { if (once('acid', 2500)) { say('it eats', '#c6ff5a'); emit('sound', { k: 'hurt', pos: e.pos, fam: e.fam }); } e.status.corrode = Math.max(e.status.corrode || 0, 4); return; } pile(h.d, 'acid', 420); return; }
+    if (h.k === 'venom') { if (h.on) { if (once('venom', 3000)) say('it is in the blood', '#c8a0ff'); return; } if (h.left > 0) e.status.slow = Math.max(e.status.slow || 0, 0.3); pile(h.d, 'poison', 700); return; }
+    if (h.k === 'soul') {
+      if (h.out > 0 && e.maxMp > 0) { const q = Math.min(e.mp || 0, e.maxMp * h.out); e.mp = (e.mp || 0) - q; if (mine && e !== player) player.mp = Math.min(player.maxMp, player.mp + q * 0.6); if (e !== player && once('drain', 900)) say('its mana comes away', '#9fdcff'); }
+      if (h.in > 0 && e === player && h.mine) player.mp = Math.min(player.maxMp, player.mp); if (h.shake > 0.12 || h.full > 0.2) { if (once('shake', 1600)) { MF.snuff(e); stop(true); if (h.shake > 0.4 || h.full > 0.5) e.status.stun = Math.max(e.status.stun || 0, 0.6); } } if (h.still > 0.3) { stop(false); if (once('still', 3000)) say(e === player ? 'something holds your soul' : 'its soul is held', '#c6a8ff'); }
+      if (h.slack > 0.1) { e.status.weaken = Math.max(e.status.weaken || 0, 1); e.status.slow = Math.max(e.status.slow || 0, 0.4); if (h.slack > 0.45 && once('slack', 6000)) { e.status.stun = Math.max(e.status.stun || 0, 1.4); stop(true); MF.stagger(e, 1); say('its body goes slack', '#c6a8ff'); } } if (h.d > 0) pile(h.d, 'the soul · ' + fmtJ(h.J), 260); return;
+    }
+    // mend: the body goes back to the shape the soul remembers, and the flesh for it comes from somewhere
+    if (e.kind === 'remote') { const q = e.sent = (e.sent || 0) + h.hp; if (q > 0.5 && once('sendheal', 300)) { emit('pvp', { k: 'mend', to: e.id, hp: +q.toFixed(1) }); e.sent = 0; } if (once('mended', 1200)) say('mending', '#7affc7'); return; }
+    const k = e === player ? Math.min(1, 0.35 + player.stamina / Math.max(1, player.maxSta)) : 1, got = Math.min(h.hp * k, Math.max(0, e.maxHp - e.hp)); e.hp = Math.min(e.maxHp, e.hp + h.hp * k); if (e === player) { player.stamina = Math.max(0, player.stamina - 45 * h.hp / Math.max(1, player.maxHp)); const W0 = player.wounds, wk = Object.keys(W0).filter((q) => W0[q] > 0), own = h.part && wk.includes(h.part) ? [h.part] : wk; own.forEach((q) => { W0[q] = Math.max(0, W0[q] - 160 * h.hp / Math.max(1, player.maxHp) / own.length * h.clear); }); player.crook = (player.crook || 0) + h.bad; if (player.crook > player.maxHp * 0.05) { player.crook = 0; const q = h.part && h.part in W0 ? h.part : 'ribs'; W0[q] = Math.max(W0[q] || 0, 14); say('it heals crooked: keep still', '#ffb56b'); } else if (h.clear < 0.5 && once('blur', 2500)) say('you are moving: the shape blurs', '#ffe3a0'); }
+    const z = e.healed = e.healed || { d: 0 }; z.d += got; if (z.d >= 1 && once('hpup', 600)) { emit('float', { text: '+' + Math.round(z.d), pos: top, col: '#6bffb8' }); z.d = 0; }
+  }
+  /* a picture made of light: whatever hunts by sight goes for it, until it has bitten nothing */
+  function fooled(e, d, dt) {
+    const F = MATT && MATT.field && MATT.field.figures; if (!F || !F.length || e.fam === 'wolves' || e.fam === 'ents' || e.fam === 'vines' || e.fam === 'swarms' || e.status.blind > 0 || d < 1.6 + (e.r || 0.5) || d < (NOSE[e.fam] || 0) || d < (FEELS[e.fam] || 0)) return null;
+    let b = null, bd = 24; for (const f of F) { if (e.wise === f.w.id) continue; const q = Math.hypot(f.x - e.pos.x, f.z - e.pos.z); if (q < bd) { bd = q; b = f; } } if (!b) return null; if (bd < (e.r || 0.5) + 1.6) { e.near = (e.near || 0) + dt; if (e.near > 2.2) { e.near = 0; e.wise = b.w.id; emit('float', { text: 'there is nothing there', pos: e.pos.clone().setY(e.pos.y + (e.H || 1.6) + 0.5), col: '#ffe9a0' }); return null; } } return b;
+  }
   function worldHurt(e, h) {
     const d = Math.max(0, Math.round(h.d)), top = e.pos.clone().setY(e.pos.y + (e.H || 1.6) + 0.2); if (e === player && SYS().isOwner(me)) return;
+    if (/^(volt|shove|acid|venom|soul|mend)$/.test(h.k)) return done(e, h, top);
     if (/^(eyes|gust|wet|stuck|choke|chill|matter|burnt)$/.test(h.k) && touched(e, h, d, top)) return;
     if (h.dv) { knock(e, _q.set(h.nx, 0, h.nz), Math.min(9, h.dv), h.dv > 2 ? 1 : 0); MF.stagger(e, 0.7); if (h.dv > 1.5) e.status.stun = Math.max(e.status.stun || 0, 0.7); emit('sound', { k: 'hit', pos: e.pos, heavy: 1 }); }
     if (h.k === 'shock' && h.J > 20) { e.status.stun = Math.max(e.status.stun || 0, Math.min(1.6, 0.5 + h.J / 200)); if (e.windup) { e.windup = null; e.st.windup = 0; } }
@@ -1590,6 +1620,7 @@ export function createWorld(opt) {
     if (m.k === 'work') { if (MATT && !boarded() && m.r && typeof m.r === 'object') MATT.show(m, r); return; }
     if (m.k === 'lay') { if (LAYS && m.r && typeof m.r === 'object' && window.ELY_LAY.el(m.r) && !boarded()) { const q = window.ELY_LAY.keep(m.r, { mech: m.r.mech, energy: clamp(+m.r.energy || 1, 1, 1e7), lasts: +m.r.lasts }); if (/^#[0-9a-f]{6}$/i.test(m.r.col || '')) q.col = m.r.col; if (q.at !== 'me' && q.at !== 'blade') LAYS.begin(q, q.energy, r); } return; }
     if (m.to !== me.id) return;
+    if (m.k === 'mend') { if (!player.dead && flatDist(r, player) < 30 && gms - (r.mendT || -1e9) > 250) { r.mendT = gms; const q = clamp(+m.hp || 0, 0, player.maxHp * 0.06); player.hp = Math.min(player.maxHp, player.hp + q); if (gms - (r.mendS || -1e9) > 1500) { r.mendS = gms; emit('float', { text: r.name + ' is mending you', pos: player.pos.clone().setY(player.pos.y + 2.1), col: '#6bffb8' }); } } return; }
     if (m.k === 'hit') {
       const now = performance.now(); if (boarded() || player.dead || now - lastPvp < 110 || Math.abs((r.level || 1) - (me.level || 1)) >= 20 || flatDist(r, player) > 60) return; lastPvp = now; if (paused) emit('attacked', r);
       if (enc && enc.foe.kind !== 'remote') finish('flee'); if (!enc) { if (!r.engaging) emit('toast', r.name + ' attacks you.'); engage(r); } if (player.rollT > 0) { emit('float', { text: 'dodged', pos: player.pos.clone().setY(player.pos.y + 1.9), col: '#9fe0ff' }); return; }

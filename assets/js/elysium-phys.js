@@ -37,6 +37,12 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
       E: function (r) { var b = r.speed / C; if (b < 1e-4) return 0.5 * r.mass * r.speed * r.speed; return (1 / Math.sqrt(1 - b * b) - 1) * r.mass * C * C; } },
     work: { name: 'Move matter', schools: ['Kinetic'], fields: [], work: 1, phys: 1, law: 'lift it, grind it, shape it, heat it and throw it: m·g·h + ½·m·v² + the rest', E: function (r) { return root.ELY_WORK ? root.ELY_WORK.energy(r) : 0; } },
     fire: { name: 'Throw fire', schools: ['Thermal'], fields: [], work: 1, law: 'E = m · c · ΔT, in a gas at 1200 °C', E: function (r) { return root.ELY_WORK ? root.ELY_WORK.energy(r) : 0; } },
+    brew: { name: 'Make acid, venom or poison gas', schools: ['Chemistry'], fields: [], work: 1, law: 'E = m · how strong it is · what it takes to make, and then the throw', E: function (r) { return root.ELY_WORK ? root.ELY_WORK.energy(r) : 0; } },
+    volt: { name: 'Pull charge apart', schools: ['Electromagnetic'], fields: [], work: 1, law: 'E = ½ · Q · V, and a gap of d needs V = 500 kV × d', E: function (r) { return root.ELY_WORK.energy(r); } },
+    ray: { name: 'Send out light', schools: ['Electromagnetic'], fields: [], work: 1, law: 'E = P · t', E: function (r) { return root.ELY_WORK.energy(r); } },
+    push: { name: 'Set a force in a place', schools: ['Kinetic'], fields: [], work: 1, phys: 1, law: 'I = F · t, E = I² ÷ 2m', E: function (r) { return root.ELY_WORK.energy(r); } },
+    soul: { name: 'Take hold of a soul', schools: ['Manipulation'], fields: [], work: 1, law: 'E = the mana that moves, and what it takes to hold the soul', E: function (r) { return root.ELY_WORK.energy(r); } },
+    mend: { name: 'Draw a soul into its body', schools: ['Healing'], fields: [], work: 1, law: 'E = the mana that runs through, and what it takes to hold the soul', E: function (r) { return root.ELY_WORK.energy(r); } },
     press: { name: 'Crush or press', schools: ['Kinetic'], fields: ['force', 'travel'], law: 'E = F · d', phys: 1, E: function (r) { return r.force * r.travel; } },
     haste: { name: 'Speed up your own body', schools: ['Kinetic'], fields: ['speed'], self: 1, law: 'E = ½ · m · v² × 6 strides (your body, 70 kg)', E: function (r) { return 0.5 * 70 * r.speed * r.speed * (r.leap ? 1 : 6); } },
     current: { name: 'Drive a current through them', schools: ['Electromagnetic'], fields: ['power', 'duration'], law: 'E = P · t', E: function (r) { return r.power * r.duration; } },
@@ -170,7 +176,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
   /* a sensible recipe for a mechanism that uses about `frac` of this soul's cast */
   function defaults(c, mech, frac) {
     if (M[mech] && M[mech].lay) return root.ELY_LAY.make(c, { el: M[mech].lay, at: 'me', lasts: 6 });
-    if (M[mech] && M[mech].work) return root.ELY_WORK.from(c, 'I throw earth at them', {});
+    if (root.ELY_FIELD && root.ELY_FIELD.SCHOOL[mech]) return root.ELY_FIELD.from(c, '', { distance: 6 }, { volt: 'current', ray: 'light', push: 'press', soul: 'mana', mend: 'heal' }[mech]); if (mech === 'brew') return root.ELY_WORK.from(c, 'I throw acid at them', { brew: 'acid' }); if (M[mech] && M[mech].work) return root.ELY_WORK.from(c, 'I throw earth at them', {});
     var m = M[mech], sc = m.schools[0], B = budget(c, sc), r = { mech: mech, shape: m.self ? 'touch' : 'bolt', distance: m.self ? 0 : 3 };
     // by default, just enough energy to reach the power your mastery allows: no mana wasted
     if (frac == null) { var pc = PCAP[cxCap(c, sc) - 1]; frac = Math.min(0.3, Math.pow((pc - 6) / 54, 2) / (m.self ? 1 : 0.83)); }
@@ -284,17 +290,18 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
   var EXAMPLES = {
     Kinetic: ['hurl a 50 g stone at 300 m/s', 'crush them with 20 kN over 10 cm', 'a ward that soaks up 5 kJ', 'speed myself up to 9 m/s'],
     Thermal: ['set them alight: heat 20 g of skin by 150 degrees', 'freeze 30 g of their blood by 60 degrees', 'a scalding wave of steam releasing 8 kJ'],
-    Electromagnetic: ['a lightning bolt of 100 kW for 0.1 s', 'a laser beam of 50 kW for 0.2 s', 'a ward that soaks up 5 kJ'],
-    Chemistry: ['corrode their armour with 5 g of acid', 'a nerve toxin of 0.2 g', 'an explosive reaction releasing 9 kJ'],
+    Electromagnetic: ['a flash of white light at their eyes', 'a thin beam of blue light', 'a picture of me stands to my left', 'a ward that soaks up 5 kJ'],
+    Charge: ['lightning from my hand to them', 'lightning that jumps from one to the next', 'a fence of lightning between us', 'a flash of white light at their eyes'],
+    Chemistry: ['I spit acid in their face', 'a cloud of poison gas round them', 'I throw strong venom at them'],
     Antimatter: ['annihilate a speck of antimatter releasing 12 kJ', 'erase them with antimatter releasing 6 kJ at 8 m'],
-    Healing: ['heal 0.5 g of my torn flesh', 'regenerate 0.4 g of flesh slowly over 10 s'],
-    Manipulation: ['disrupt 30% of their mana', 'drain 20% of their mana', 'a ward that soaks up 5 kJ'],
+    Healing: ['I draw my soul down into my body and hold it still', 'I mend my legs', 'I mend my friend'],
+    Manipulation: ['I shake their soul', 'I draw the mana out of their soul', 'I pull their soul away from their body', 'a ward that soaks up 5 kJ'],
     Demon: ['a pact: pay 10% of my life to tear them apart']
   };
   function examples(c) {
     var mine = sys() ? sys().schoolsOf(c) : [], out = [];
-    if (isOwner(c)) mine = Object.keys(EXAMPLES); if (turned(c)) return { Thermal: ['I pull the heat out of them', 'freeze their legs', 'my sword drinks the heat out of what it cuts', 'the air around me goes cold'], Kinetic: ['I take the motion out of them', 'I still their legs', 'I stop them where they stand', 'I still their heart'], Electromagnetic: ['I drink the current out of their nerves', 'I take the light out of the space around me', 'no light leaves my body until my mana is full', 'I quiet their brain'] }[turned(c)];
-    mine.forEach(function (s) { (EXAMPLES[s] || []).forEach(function (e) { if (out.indexOf(e) < 0) out.push(e); }); });
+    if (isOwner(c)) mine = Object.keys(EXAMPLES).filter(function (k) { return k !== 'Charge'; }); if (turned(c)) return { Thermal: ['I pull the heat out of them', 'freeze their legs', 'my sword drinks the heat out of what it cuts', 'the air around me goes cold'], Kinetic: ['I take the motion out of them', 'I still their legs', 'I stop them where they stand', 'I still their heart'], Electromagnetic: ['I drink the current out of their nerves', 'I take the light out of the space around me', 'no light leaves my body until my mana is full', 'I quiet their brain'] }[turned(c)];
+    mine.forEach(function (s) { (EXAMPLES[s === 'Electromagnetic' && root.ELY_FIELD && root.ELY_FIELD.charged(c) ? 'Charge' : s] || []).forEach(function (e) { if (out.indexOf(e) < 0) out.push(e); }); });
     return out.slice(0, 6);
   }
 
@@ -314,7 +321,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     if (m) m.fields.forEach(function (k) { r[k] = recipe[k]; }); if (recipe.mech === 'haste' && /^(to|away|up|on)$/.test(recipe.leap || '')) r.leap = recipe.leap;
     if (m && !m.self && BODY() && BODY().ORGAN_NEED[recipe.organ] != null) r.organ = recipe.organ;
     if (!m) return { ok: false, why: ['Pick what your soul does.'], facts: facts };
-    if (m.work) { r = root.ELY_WORK.keep(c, Object.assign({}, recipe, recipe.mech === 'fire' ? { m: 'flame' } : recipe.m === 'flame' ? { m: 'ground' } : {}), { mech: recipe.mech }); if (r.m === 'ground' || MATTER() && MATTER().MAT[r.m]) { var wk = r.m === 'ground' ? 9 : MATTER().know(c, r.m); if (wk < 1 && !/^(stone|loam|water|sand|wood)$/.test(r.m)) facts.push('You have never looked closely at ' + root.ELY_WORK.M[r.m].name + ': some of the push is lost in it.'); } if (r.dT && !opened(c, 'Thermal').ok && mineHas(c, 'Thermal') === false) why.push('You cannot heat it: nobody has shown you how heat is put into a thing.'); }
+    if (m.work) { r = root.ELY_WORK.keep(c, Object.assign({}, recipe, recipe.mech === 'fire' ? { m: 'flame' } : recipe.mech === 'brew' ? (/^(acid|venom|fume)$/.test(recipe.m) ? {} : { m: 'acid' }) : recipe.mech === 'work' && /^(flame|acid|venom|fume)$/.test(recipe.m) ? { m: 'ground' } : {}), { mech: recipe.mech }); if (recipe.mech === 'work' && r.m === 'ground' || MATTER() && MATTER().MAT[r.m]) { var wk = r.m === 'ground' ? 9 : MATTER().know(c, r.m); if (wk < 1 && !/^(stone|loam|water|sand|wood)$/.test(r.m)) facts.push('You have never looked closely at ' + root.ELY_WORK.M[r.m].name + ': some of the push is lost in it.'); } if (r.dT && !opened(c, 'Thermal').ok && mineHas(c, 'Thermal') === false) why.push('You cannot heat it: nobody has shown you how heat is put into a thing.'); }
     if (m.lay) LAY.keep(recipe, r); // v24: energy that is put somewhere and kept there
     if (MATTER() && ACTS.test(r.mech)) { if (ON.test(recipe.on || '')) { r.on = recipe.on; if (recipe.brk && r.on === 'stone') r.brk = 1; delete r.organ; } else if (r.mech === 'launch' && OF.test(recipe.of || '')) r.of = recipe.of; }
     // v7: any soul can do anything physics allows; outside its leaning it converts a quarter as much per cast (OFF)
@@ -335,6 +342,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     if (/^(still|quiet)$/.test(r.mech) && !canTake(c, r.mech)) why.push('Only a deviant soul can take ' + (r.mech === 'still' ? 'the motion' : 'the current') + ' out of a thing. Yours puts energy in' + (r.mech === 'still' ? ': “I hold them in place”.' : ': “lightning in them”.'));
     if (r.mech === 'cool' && !canTake(c, 'cool')) why.push('Only a deviant soul can take the heat out of a thing. Yours puts energy in. You can still throw ice (“three spears of ice”) or stop them moving (“I hold them in place”).');
     if (m.lay && LAY.EL[m.lay].dev && !canTake(c, r.mech)) why.push(m.lay === 'dark' ? 'Only a deviant soul can take light in. Yours can only give it out: “a flash of light all around me”.' : 'Only a deviant soul can keep heat out of something. Yours can only put its own energy into the world.');
+    if (/^(volt|current|l_volt)$/.test(r.mech) && root.ELY_FIELD && !root.ELY_FIELD.charged(c)) return { ok: false, uncharged: 1, why: ['Only the mer-folk have souls that can pull charge apart, and there is no lightning without that.' + (mine.indexOf('Electromagnetic') >= 0 ? ' Yours makes the same field shake, and that is light: “a beam of blue light at their eyes”.' : '')], facts: [], recipe: r };
     if (sys() && mine.indexOf(school) < 0 && !m.schools.some(function (s) { return opened(c, s).ok; }) && !(r.mech === 'l_mana' && r.at === 'me' && opened(c, 'Manipulation').training)) return { ok: false, closed: m.schools[0], why: [opened(c, m.schools[0]).say], facts: [], recipe: r }; // v31
     if (r.mech === 'cool' && r.dT >= ROOM) why.push('Nothing gets colder than absolute zero: from 20 °C you can take away at most 293 K.');
     if (r.mech === 'haste' && r.speed > 60) why.push('A body pushed past 60 m/s tears itself apart. Your soul will not do that to you.');
@@ -409,7 +417,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     if (charge) facts.push('While it gathers you are open: a hit can break it.');
     facts.push('Costs ' + (r.mech === 'pact' ? r.soul + '% of your life' : gain ? 'nothing, and gives ' + gain + ' mana' : mp + ' mana') + ' · power ' + (p || '—'));
     return { ok: true, why: [], facts: facts, recipe: tidy(r), E: E, delivered: del, budget: B, school: school,
-      spell: { q: sh.q * Math.sqrt(gr.eff), dT: sh.dT == null ? undefined : sh.dT, castMs: Math.round(Math.max(120, gather * 1000)), p: p, mp: mp, gain: gain || undefined, fx: fx, self: m.self ? 1 : 0, heal: r.mech === 'heal' || r.mech === 'regen' ? 1 : 0, charge: charge, phys: m.phys ? 1 : 0, mul: m.mul || 1, soul: r.mech === 'pact' ? r.soul / 100 : 0, school: school } };
+      spell: { q: sh.q * Math.sqrt(gr.eff), dT: sh.dT == null ? undefined : sh.dT, castMs: Math.round(Math.max(120, gather * 1000)), p: p, mp: mp, gain: gain || undefined, fx: fx, self: m.self || (r.mech === 'mend' || r.mech === 'soul') && r.who === 'me' ? 1 : 0, heal: r.mech === 'heal' || r.mech === 'regen' || r.mech === 'mend' ? 1 : 0, ally: r.mech === 'mend' && r.who === 'them' ? 1 : undefined, charge: charge, phys: m.phys ? 1 : 0, mul: m.mul || 1, soul: r.mech === 'pact' ? r.soul / 100 : 0, school: school } };
   }
   /* bind a checked recipe into a spell the fight engine understands */
   function toSpell(name, text, res) {

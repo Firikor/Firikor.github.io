@@ -20,7 +20,7 @@
   ], BY = {}; MEET.forEach(function (m) { BY[m.id] = m; });
   /* which halves a thing you cast leaves on what it touches */
   function halves(r) {
-    if (!r) return []; switch (r.mech) { case 'heat': case 'l_warm': return ['heat']; case 'cool': case 'l_chill': return ['cold', 'ice']; case 'current': case 'l_volt': return ['current']; case 'light': case 'l_glow': return ['light']; case 'react': case 'l_sour': return ['acid']; case 'toxin': case 'l_venom': return ['poison']; case 'press': case 'l_force': return r.dir === 'down' || r.dir === 'hold' ? ['stone'] : ['wind'];
+    if (!r) return []; switch (r.mech) { case 'heat': case 'l_warm': return ['heat']; case 'cool': case 'l_chill': return ['cold', 'ice']; case 'volt': case 'current': case 'l_volt': return ['current']; case 'ray': return r.lam > 750 ? ['heat'] : ['light']; case 'push': return (r.el || 0) < -50 || (r.rad || 0) < -0.5 ? ['stone'] : ['wind']; case 'brew': return r.m === 'acid' ? ['acid'] : ['poison']; case 'light': case 'l_glow': return ['light']; case 'react': case 'l_sour': return ['acid']; case 'toxin': case 'l_venom': return ['poison']; case 'press': case 'l_force': return r.dir === 'down' || r.dir === 'hold' ? ['stone'] : ['wind'];
       case 'launch': return r.of === 'water' || r.made === 'water' ? ['wet'] : ({ ice: ['cold', 'ice'], iron: ['iron', 'stone'], sand: ['sand'], air: ['wind'] })[r.made] || ['stone']; } return [];
   }
   /* what meets, given what is on them already (half → how fresh, 0 to 1) and what has just arrived */

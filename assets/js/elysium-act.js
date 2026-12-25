@@ -46,7 +46,7 @@
       xp: 0, gold: 20, manicules: 20, prana: 0, wins: 0, losses: 0, masteries: {},
       skills: [], // v5: no starting spells; techniques live in kit.tech
       stats: { hp: j(sp.s.hp, 2), mp: j(sp.s.mp, 5), str: j(sp.s.str, 9), int: j(sp.s.int, 13), agi: j(sp.s.agi, 17) }, level: 1 };
-    var k = SYS.kit(c); k.look = cleanLook(pick.look, c, true);
+    var k = SYS.kit(c); k.b = 35; k.look = cleanLook(pick.look, c, true);
     k.tech = { punch: { lv: 1, xp: 0 } }; // the only thing anyone starts with
     return c;
   }

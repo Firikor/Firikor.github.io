@@ -258,6 +258,7 @@
     if (!t) return { ok: false, why: 'There is no such technique.' };
     if (knows(c, id)) return { ok: false, why: 'You already know ' + t.name + '.' };
     if (!schoolOk(c, t)) return { ok: false, why: t.name + ' is ' + aSchool(t.school) + ' technique; your soul converts ' + mine(c).join(' and ') + '.' };
+    if (t.mech === 'current' && root.ELY_FIELD && !root.ELY_FIELD.charged(c)) return { ok: false, why: t.name + ' needs charge pulled apart, and only mer-folk souls can do that. Yours makes light.' };
     var miss = needsList(c, t).filter(function (n) { return n.have < n.lv; });
     if (miss.length) return { ok: false, why: t.name + ' needs ' + missText(miss) + '.', need: miss };
     return { ok: true, why: '' };

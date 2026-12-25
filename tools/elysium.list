@@ -11,6 +11,7 @@ elysium-trade.js
 elysium-dig.js
 elysium-matter.js
 elysium-work.js
+elysium-field.js
 elysium-lay.js
 elysium-weave.js
 elysium-meet.js
@@ -26,6 +27,7 @@ elysium-act.js
 elysium-look.js
 elysium-mirror.js
 elysium-bench.js
+elysium-bench2.js
 elysium.js
 elysium-sound.js
 elysium-pics.js
