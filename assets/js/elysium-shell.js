@@ -84,9 +84,13 @@
   function openServers() {
     var word = h('input', { maxlength: 24, placeholder: 'a word you have agreed on', 'aria-label': 'The word for a private server', onkeydown: function (e) { e.stopPropagation(); } }), slug = function (t) { return t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); };
     var row = function (id, name) { var n = headcount(id), on = srv === id, dots = h('span', { class: 'srv-dots', 'aria-hidden': 'true' }); for (var i = 0; i < 10; i++) dots.append(h('i', { class: i < Math.ceil(n / ROOM * 10) || i === 0 && on ? 'on' : '' })); return h('li', { class: on ? 'on' : '' }, PIC('lamp', 26), h('b', null, name), dots, h('small', null, n + (on ? 1 : 0) ? (n + (on ? 1 : 0)) + (n + (on ? 1 : 0) === 1 ? ' person' : ' people') + (on ? ', with you' : '') : 'nobody yet'), on ? h('span', { class: 'chip ok' }, 'you are here') : h('button', { class: 'btn', disabled: n >= ROOM, onclick: function () { if (W && W.encounter && W.encounter.foe.kind === 'remote') return toast('Not in the middle of a fight with somebody.', 'bad'); join(id); toast('You are on ' + srvName(id) + '.'); } }, n >= ROOM ? 'full' : 'Join')); };
-    openPanel('servers', 'Servers', null, null, h('div', { class: 'stack' }, h('section', { class: 'card' }, h('p', { class: 'note' }, 'The same valley, with different people in it. Your character, and what everybody has built or broken, are the same on all of them.'), h('ul', { class: 'srv' }, SERVERS.map(function (x) { return row(x[0], x[1]); }).concat(/^p-/.test(srv || '') ? [row(srv, srvName(srv))] : []))),
+    openPanel('servers', 'Servers', null, null, h('div', { class: 'stack' }, h('section', { class: 'card' }, h('p', { class: 'note' }, 'The same island, with different people on it. Your character, and what everybody has built or broken, are the same on all of them.'), h('ul', { class: 'srv' }, SERVERS.map(function (x) { return row(x[0], x[1]); }).concat(/^p-/.test(srv || '') ? [row(srv, srvName(srv))] : []))),
       h('section', { class: 'card' }, h('h3', null, 'A place of your own'), h('p', { class: 'note' }, 'Agree on a word with your friends. Whoever types the same one ends up in the same place, and nobody else can see it.'), h('form', { class: 'row', onsubmit: function (e) { e.preventDefault(); var t = slug(word.value); if (t.length < 3) return toast('Three letters at least.', 'bad'); join('p-' + t); toast('You are on ' + srvName(srv) + '.'); } }, word, h('button', { class: 'btn' }, 'Go there')))));
   }
+  /* v33: far from home, you wake where you lay down. In the valley you still wake at the well */
+  function atKey() { return 'ely.at.' + (me() ? me().id : ''); }
+  function backWhere() { try { var a = JSON.parse(localStorage.getItem(atKey()) || 'null'); if (a && isFinite(a.x) && isFinite(a.z) && !GEO.isHome(a.x, a.z) && Math.max(Math.abs(a.x), Math.abs(a.z)) < GEO.LIMIT && GEO.height(a.x, a.z) > -0.5) W.place(a.x, a.z, a.yaw || 0); } catch (e) { /* the well, then */ } }
+  setInterval(function () { if (!W || !me() || !W.state || W.player.dead || !document.documentElement.classList.contains('in-world')) return; var s = W.state; if (!isFinite(s.x)) return; try { localStorage.setItem(atKey(), JSON.stringify({ x: Math.round(s.x), z: Math.round(s.z), yaw: +(W.player.yaw || 0).toFixed(2) })); } catch (e) { /* full */ } }, 6000);
   async function start() {
     var first = window.ELY_SAGA && window.ELY_SAGA.should(), again = !!W; document.documentElement.classList.add('entering'); await Promise.all([load(), curtainDown(first ? 'Something has called your name.' : (SYS.kit(me()).tut >= 1 ? 'The world has kept your place, ' : 'Come in, ') + me().alias + '.')]);
     if (W) { W.dispose(); W = null; }
@@ -94,7 +98,7 @@
     document.documentElement.classList.add('in-world'); document.documentElement.classList.remove('flying');
     var k = SYS.kit(me());
     W = mod.createWorld({ container: worldEl, me: me(), mode: 'play', quality: localStorage.getItem('ely.q') || (phone ? 'low' : 'high'), spawnAt: k.tut >= 1 ? 'well' : 'arrival', hooks: hooks });
-    buildHud();
+    buildHud(); backWhere();
     if (X.realm().worldRoom) enterServer();
     if (window.ELY_SAGA && window.ELY_SAGA.should()) window.ELY_SAGA.begin(W); else if (window.ELY_STORYUI && window.ELY_STORYUI.pending()) window.ELY_STORYUI.resume(W); else tutorial.show();
     if (!first && W.arrive && !calm) W.arrive(3600);
@@ -258,7 +262,7 @@
   }
   setInterval(function () { // as you travel, the forest fills in around you
     if (!W || !scoutAt || combatOn) return; var s = W.state; if (!s.zone || s.zone === 'city' || s.zone !== scoutAt.zone) return;
-    if (Math.hypot(s.x - scoutAt.x, s.z - scoutAt.z) > 200 || Date.now() - scoutAt.t > 5 * 60e3) scout(s.zone);
+    if (Math.hypot(s.x - scoutAt.x, s.z - scoutAt.z) > (W.ride && W.ride.on ? 420 : 200) || Date.now() - scoutAt.t > 5 * 60e3) scout(s.zone);
   }, 4000);
   function titleCard(t) { // a title earned: a slow moment and a card in gold
     var BS = window.ELY_BEASTS, worth = BS ? BS.worth(t) : '', why = BS && BS.WHY[t.id];
