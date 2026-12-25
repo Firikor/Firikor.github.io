@@ -68,6 +68,7 @@ export function createDig(o) {
   const SEG = tparams ? tparams.widthSegments : 300, SIZE = tparams ? tparams.width : G.SIZE, S = SIZE / SEG;
   const vh = (i, j) => G.height(-SIZE / 2 + i * S, -SIZE / 2 + j * S);
   function drawnGround(x, z, outN) { // the height of the drawn triangle under (x, z), and its normal
+    if (G.drawn && !G.isHome(x, z)) { const y = G.drawn(x, z); if (outN) outN.set(-(G.drawn(x + 1, z) - G.drawn(x - 1, z)) / 2, 1, -(G.drawn(x, z + 1) - G.drawn(x, z - 1)) / 2).normalize(); return y; }
     const fi = (x + SIZE / 2) / S, fj = (z + SIZE / 2) / S, i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j;
     const ha = vh(i, j), hb = vh(i, j + 1), hc = vh(i + 1, j + 1), hd = vh(i + 1, j);
     let y;

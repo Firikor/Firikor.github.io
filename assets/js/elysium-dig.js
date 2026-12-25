@@ -50,6 +50,8 @@
     grove: [[0.4, 'loam'], [1.2, 'clay'], [9, 'gravel']],
     heart: [[0.6, 'loam'], [1.4, 'clay'], [9, 'gravel']],
     hollows: [[0.4, 'scree'], [9, 'rock']],
+    downs: [[0.5, 'loam'], [1.4, 'clay'], [9, 'gravel']], steppe: [[0.7, 'loam'], [9, 'clay']], pine: [[0.3, 'peat'], [1.0, 'loam'], [9, 'gravel']], crag: [[0.3, 'scree'], [9, 'rock']],
+    snow: [[0.5, 'scree'], [9, 'rock']], marsh: [[1.6, 'peat'], [9, 'clay']], dunes: [[4, 'sand'], [9, 'gravel']], wilds: [[0.9, 'peat'], [9, 'clay']], glass: [[0.6, 'sand'], [9, 'clay']], ash: [[1.1, 'gravel'], [9, 'rock']], sea: [[2, 'sand'], [9, 'clay']],
     yard: [[0.4, 'yard'], [9, 'rock']]            // the City's only earth: the training yard
   };
   /* tools: how well each bites each class of ground (a share of a good spade on soft earth) */
@@ -102,8 +104,8 @@
   function cellOf(x, z) { var i = Math.floor(x / CELL), j = Math.floor(z / CELL); return { i: i, j: j, key: i + ',' + j }; }
   function ground(x, z) {
     var g = GEO(); if (!g) return { ok: false, why: 'The world has not loaded.' };
-    if (!isFinite(x) || !isFinite(z) || Math.abs(x) > g.SIZE / 2 || Math.abs(z) > g.SIZE / 2) return { ok: false, why: 'There is no ground there.' };
-    if (Math.max(Math.abs(x), Math.abs(z)) > g.EDGE - 30) return { ok: false, why: 'These are the mountains’ roots: solid rock, and no end to it.' };
+    if (!isFinite(x) || !isFinite(z) || Math.abs(x) > (g.LIMIT || g.SIZE / 2) || Math.abs(z) > (g.LIMIT || g.SIZE / 2)) return { ok: false, why: 'There is no ground there.' };
+    if (Math.max(Math.abs(x), Math.abs(z)) > g.EDGE - 30 && g.isHome && g.isHome(x, z) && !(g.passAt(x, z) > 0.4)) return { ok: false, why: 'These are the mountains’ roots: solid rock, and no end to it.' };
     var zone = g.zoneAt(x, z), h = g.height(x, z), prof;
     if (h < 0.15) return { ok: false, why: 'Water. You cannot dig a hole in a river.' };
     if (g.onStair && g.onStair(x, z)) return { ok: false, why: 'This is the great stair. It is all stone, and somebody would notice.' };
@@ -177,17 +179,17 @@
     var add = function (id, w, min, kind) { if (step + 1 >= min && w > 0) out.push({ id: id, w: w * (1 + 0.35 * (step + 1 - min)), kind: kind || 'find' }); };
     add('nothing', 34 - 2 * step, 0, 'none');
     if (['clay', 'sand', 'loam', 'peat', 'gravel'].indexOf(soil) >= 0) add('sample', 22, 0, 'sample');
-    if (/edge|grove|heart/.test(zone) && /loam|clay|gravel|path/.test(soil)) add('flint', 9, 1);
+    if (/edge|grove|heart|downs|steppe|pine/.test(zone) && /loam|clay|gravel|path/.test(soil)) add('flint', 9, 1);
     if (/scree|rock|yard/.test(soil)) add('basalt', soil === 'yard' ? 6 : 22, 0, 'mat');
     if (soil === 'rock') add('obsidian', 6, 3, 'mat');
     if (soft) add('bone', 7, 1, 'mat');
     if (soil === 'peat') add('iron-ore', 9, 1); else if (soil === 'rock') add('iron-ore', 8, 2); else if (soil === 'clay') add('iron-ore', 3, 3);
-    if (/hollows|grove|heart/.test(zone) && /rock|gravel/.test(soil)) add('copper-ore', 5, 3);
+    if (/hollows|grove|heart|crag|snow|ash|dunes/.test(zone) && /rock|gravel/.test(soil)) add('copper-ore', 5, 3);
     if (/clay|rock/.test(soil)) add('fossil', 4, 3);
-    if (/grove|heart|jungle/.test(zone) && /peat|loam|clay/.test(soil)) add('amber', 3, 2);
+    if (/grove|heart|jungle|pine|marsh|wilds/.test(zone) && /peat|loam|clay/.test(soil)) add('amber', 3, 2);
     if (soft || soil === 'path') add('coins', gr.path ? 10 : 5, 1, 'coin');
     add('relic', 2.5, 4, 'relic');
-    if (zone !== 'city') add('crystal', /heart|hollows/.test(zone) ? 2 : 1, 5);
+    if (zone !== 'city') add('crystal', /heart|hollows|snow|crag/.test(zone) ? 2 : zone === 'glass' ? 6 : 1, 5);
     // the old spade: bare hands that keep at it turn one up sooner or later
     if (tool === 'hands' && !toolsOf({ kit: k }).spade && (k.dig.bare || 0) >= 7) add('old-spade', (k.dig.bare - 6) * 6, 0, 'tool');
     return out;
@@ -329,7 +331,7 @@
     // you cannot be in two places faster than legs carry you (waking at a well is the exception)
     if (!owner && d.last && d.last.t) {
       var dist = Math.hypot(x - d.last.x, z - d.last.z), dt = Math.max(0, now - d.last.t) / 1000, g = GEO();
-      var nearWell = g && g.allPlaces().some(function (p) { return p.kind === 'well' && Math.hypot(p.x - x, p.z - z) < 120; });
+      var nearWell = g && (g.isHome && !g.isHome(x, z) ? g.placesNear(x, z, 120) : g.allPlaces()).some(function (p) { return p.kind === 'well' && Math.hypot(p.x - x, p.z - z) < 120; });
       if (dist > TRAVEL * dt + 40 && !nearWell) fail('You could not have walked there since your last dig.');
     }
     prune(d, now);

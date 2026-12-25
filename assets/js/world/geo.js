@@ -1,5 +1,6 @@
 /* Elysium's ground: where everything is. Pure maths, no drawing, so the server can use it too.
    Units are metres. +x runs east (towards the Heart), +z runs south, y is up. Water lies at y = 0. */
+import { widen } from './atlas.js';
 const G = {};
 
 /* ───── noise ───── */
@@ -45,6 +46,7 @@ G.BONES = { x: -30, z: -300 };                          // the ribs of something
 G.ZONES = ['city', 'edge', 'hollows', 'jungle', 'grove', 'heart'];
 function cityDist(x, z) { return Math.hypot(x - G.CITY.x, z - G.CITY.z); }
 G.zoneAt = function (x, z) {
+  if (Math.abs(x) >= 850 || Math.abs(z) >= 850) return G.landAt(x, z).biome; // out of the valley
   if (cityDist(x, z) < G.CITY.r + 14) return 'city';
   if (x < -170) return 'edge';
   if (x < 160) return z < 0 ? 'hollows' : 'jungle';
@@ -76,6 +78,7 @@ function zoneHeight(zone, x, z) {
   return 0;
 }
 const HCACHE = new Map();
+G.homeBase = function (x, z) { const w = weights(x, z); let h = 0; for (const k in w) if (w[k] > 0.001) h += w[k] * zoneHeight(k, x, z); return h; };
 function rawHeight(x, z) {
   // the world wall
   const e = Math.max(Math.abs(x), Math.abs(z));
@@ -107,15 +110,18 @@ function rawHeight(x, z) {
     } }
   // the world-tree's mound
   // mountains at the world's edge
-  h += Math.pow(sst(G.EDGE - 80, G.EDGE + 60, e), 2) * 140 * (0.7 + 0.3 * fbm(x * 0.01, z * 0.01, 3));
+  h += Math.pow(sst(G.EDGE - 80, G.EDGE + 60, e), 2) * 140 * (0.7 + 0.3 * fbm(x * 0.01, z * 0.01, 3)) * (1 - G.passAt(x, z)); // and four ways through them (v33)
+  if (e > 600) { const p = G.passAt(x, z); if (p > 0 && h < 6) h = lerp(h, 6, p); }
   return h;
 }
+widen(G, { hash2, vnoise, fbm, ridged, sst, lerp }); // everything beyond the mountains (v33): atlas.js
 /* levelled ground (v22): the hamlet of Lastlight, where the story begins, and the old ent's glade by the Sapling shrine */
 G.LASTLIGHT = { x: -212, z: 128, r: 24 }; G.GLADE = { x: -276, z: -124, r: 17 };
 G.MILL = { x: -304, z: 238, r: 20 }; G.GATE = { x: -372, z: 312, r: 17 }; G.GAP = { x: -236, z: 292, L: 62, w: 7.5, d: 9 }; // Underfold (v25): a drowned mill, a shut granary, and a cut where a bridge was
 const FLAT = [G.LASTLIGHT, G.GLADE, G.MILL, G.GATE];
 G.height = function (x, z) { return G.onStair(x, z) ? G.rampY(x) : G.onClimb(x, z) ? G.climbY(z) : G.bed(x, z); };
 G.bed = function (x, z) { // the earth itself, without the stone laid on it
+  if (Math.abs(x) >= 850 || Math.abs(z) >= 850) return G.outerBed(x, z);
   let h = rawHeight(x, z);
   for (const f of FLAT) { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r + 12) { if (f.y == null) f.y = Math.max(3, rawHeight(f.x, f.z)); h = lerp(h, f.y + fbm(x * 0.09, z * 0.09, 2) * 0.12, 1 - sst(f.r, f.r + 12, d)); } }
   { const c = G.GAP, dx = Math.abs(x - c.x), dz = Math.abs(z - c.z); if (dx < c.L && dz < c.w + 2) h -= c.d * (1 - sst(c.w - 4, c.w, dz)) * (1 - sst(c.L - 14, c.L, dx)); }
@@ -173,7 +179,9 @@ G.PATHS = [
   [[-240, 40], [-228, 84], [-214, 112]], [[-214, 144], [-230, 196], [-236, 282]], [[-230, 196], [-286, 226]], [[-286, 226], [-336, 268], [-364, 298]], [[-200, -60], [-244, -92], [-268, -116]],
   [[30, 120], [160, 80], [292, 48]],
   [[292, 48], [280, -30]],
-  [[292, 48], [420, 60], [516, 70], [600, 20]]
+  [[292, 48], [420, 60], [516, 70], [600, 20]],
+  /* v33: and one to each of the four passes */
+  [[-10, -224], [-34, -400], [-24, -620], [-20, -850], [-20, -912]], [[516, 70], [640, 84], [760, 74], [850, 70], [912, 70]], [[30, 120], [52, 330], [58, 560], [60, 850], [60, 912]], [[-364, 298], [-470, 326], [-650, 332], [-850, 330], [-912, 330]]
 ];
 /* v27: the way from here to there along what is actually walkable: the streets of the City, the great stair and the worn paths, as one graph.
    Off the path costs more than on it, so the way joins the path early and leaves it late. Returns [[x, z, inTheWild], …] ending at the goal. */
@@ -185,7 +193,12 @@ function ways() {
   const L = G.LASTLIGHT; line([-214, 112], [L.x - 6, L.z]); line([L.x - 6, L.z], [-214, 144]); // round the fire
   return (WAYS = { N, E });
 }
-G.way = function (ax, az, bx, bz) {
+G.way = function (ax, az, bx, bz) { // v33: over the mountains, it goes by whichever pass is shorter
+  const ha = G.isHome(ax, az), hb = G.isHome(bx, bz); if (ha && hb) return homeWay(ax, az, bx, bz); const len = (x, z, L) => { let d = 0; for (const p of L) { d += Math.hypot(p[0] - x, p[1] - z); x = p[0]; z = p[1]; } return d; }, out = (a, b, c, d) => (G.outerWay(a, b, c, d) || [[c, d]]).map((p) => [p[0], p[1], 1]);
+  if (!ha && !hb) return out(ax, az, bx, bz); let best = null, bd = 1e12;
+  for (const p of G.PASSES) { const x = p.x + p.dx * 62, z = p.z + p.dz * 62, rough = Math.hypot(ax - x, az - z) + Math.hypot(bx - x, bz - z); if (rough > bd) continue; const L = ha ? homeWay(ax, az, x, z).concat(out(x, z, bx, bz)) : out(ax, az, x, z).concat(homeWay(x, z, bx, bz)), d = len(ax, az, L); if (d < bd) { bd = d; best = L; } } return best;
+};
+const homeWay = function (ax, az, bx, bz) {
   const { N, E } = ways(), far = Math.hypot(bx - ax, bz - az), side = (x, z) => G.onStair(x, z) ? 1 : G.zoneAt(x, z) === 'city' ? 0 : 2, sa = side(ax, az), sb = side(bx, bz), end = [bx, bz, sb === 2 ? 1 : 0]; if (far < 16) return [end];
   const OFF = 2.4, ok = (s, n) => Math.abs(s - n) < 2, n = N.length, D = new Float64Array(n), P = new Int32Array(n).fill(-1), done = new Uint8Array(n); let best = ok(sa, sb) ? far * OFF : 1e9, last = -1;
   for (let i = 0; i < n; i++) D[i] = ok(sa, N[i][2]) ? Math.hypot(N[i][0] - ax, N[i][1] - az) * OFF : 1e9;
@@ -193,6 +206,7 @@ G.way = function (ax, az, bx, bz) {
   const out = [end]; for (let u = last; u >= 0; u = P[u]) out.unshift([N[u][0], N[u][1], N[u][2] === 2 ? 1 : 0]); return out;
 };
 G.pathDist = function (x, z) {
+  if (Math.abs(x) >= 850 || Math.abs(z) >= 850) return G.outerPathDist(x, z);
   let best = Math.max(0, Math.min(Math.hypot(x - G.LASTLIGHT.x, z - G.LASTLIGHT.z) - 15, Math.hypot(x - G.GLADE.x, z - G.GLADE.z) - 6)); // feet have worn the hamlet bare
   for (const pl of G.PATHS) for (let i = 0; i < pl.length - 1; i++) {
     const [ax, az] = pl[i], [bx, bz] = pl[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
@@ -245,7 +259,7 @@ G.pointIn = function (zone, r) {
     n++;
   }
 })();
-G.place = function (id) { return G.CITY_PLACES.concat(G.WORLD_PLACES).find((p) => p.id === id) || null; };
+G.place = function (id) { return G.CITY_PLACES.concat(G.WORLD_PLACES).find((p) => p.id === id) || G.outerPlace(id); };
 G.allPlaces = function () { return G.CITY_PLACES.concat(G.WORLD_PLACES); };
 
 /* ───── bodies ───── */

@@ -93,7 +93,7 @@
   /* ───── the position track ───── */
   function fix(c, x, z, now) {
     var k = kit(c); x = +x; z = +z;
-    if (!isFinite(x) || !isFinite(z) || Math.abs(x) > 2000 || Math.abs(z) > 2000) return false;
+    if (!isFinite(x) || !isFinite(z) || Math.abs(x) > 17000 || Math.abs(z) > 17000) return false;
     var tr = k.ppos = Array.isArray(k.ppos) ? k.ppos : [], last = tr[tr.length - 1];
     if (last && now - last.at < FIX_MS - 600) return false;
     if (last && Math.hypot(x - last.x, z - last.z) / Math.max(0.5, (now - last.at) / 1000) > JUMP) tr.length = 0; // not a walk: start again

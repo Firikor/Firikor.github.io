@@ -272,7 +272,7 @@
     return { mat: d[0], n: d[1] * (boss ? 3 : 1) };
   }
   // caches in each zone hold something for the smithy too
-  var CACHE = { edge: [['oak', 2, 3]], hollows: [['obsidian', 1, 2], ['basalt', 2, 3]], jungle: [['bone', 1, 2]], grove: [['heartwood', 1, 2]], heart: [['stormglass', 1, 1], ['heartwood', 1, 2]] };
+  var CACHE = { edge: [['oak', 2, 3]], hollows: [['obsidian', 1, 2], ['basalt', 2, 3]], jungle: [['bone', 1, 2]], grove: [['heartwood', 1, 2]], heart: [['stormglass', 1, 1], ['heartwood', 1, 2]], downs: [['oak', 2, 4]], steppe: [['bone', 1, 3], ['oak', 1, 2]], pine: [['oak', 3, 5]], crag: [['basalt', 2, 4], ['obsidian', 1, 2]], snow: [['bone', 2, 3], ['obsidian', 1, 2]], marsh: [['bone', 2, 3]], dunes: [['stormglass', 1, 1], ['bone', 1, 3]], wilds: [['heartwood', 1, 2]], glass: [['stormglass', 1, 2]], ash: [['obsidian', 2, 4]] };
   function cacheFind(zone, rnd) {
     var l = CACHE[zone]; if (!l) return null;
     var e = l[Math.floor(rnd() * l.length) % l.length];

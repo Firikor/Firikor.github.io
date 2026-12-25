@@ -346,16 +346,16 @@
         if (!zd || zd.safe) fail('Nothing roams here.');
         cool(c, 'scout', now);
         var sc = k.scout;
-        var ax = +a.x, az = +a.z, near = isFinite(ax) && isFinite(az);
+        var ax = +a.x, az = +a.z, near = isFinite(ax) && isFinite(az), WL = root.ELY_LANDS, lvz = zd.lv; if (zd.wide) { if (!near || !WL || GEO().zoneAt(ax, az) !== zid) fail('Nothing roams here.'); lvz = WL.levels(ax, az) || zd.lv; } /* v33: the wide world. The land decides how hard it is */
         var far = sc && near && sc.cx != null && Math.hypot(ax - sc.cx, az - sc.cz) > 220;
         if (!sc || sc.zone !== zid || now - sc.at > SCOUT_MS || far || sc.list.filter(function (x) { return !x.used; }).length < 3) {
-          var count = { edge: 11, hollows: 10, jungle: 10, grove: 8, heart: 7 }[zid] || 7 /* v10: rarer, about two thirds */, list = [];
+          var count = { edge: 11, hollows: 10, jungle: 10, grove: 8, heart: 7, sea: 3 }[zid] || 8 /* v10: rarer, about two thirds */, list = [];
           for (var q = 0; q < count; q++) {
             var roll = rnd(), ty = roll < 0.06 ? 'micro' : roll < 0.06 + zd.boss ? 'boss' : 'normal';
             var pool = zd.monsters.filter(function (m) { return m.type === ty; }); if (!pool.length) { ty = 'normal'; pool = zd.monsters.filter(function (m) { return m.type === 'normal'; }); }
-            var md = pool[Math.floor(rnd() * pool.length)], L0 = owner ? zd.lv[1] : c.level, ML = Math.max(zd.lv[0], Math.min(zd.lv[1], L0 + Math.floor(rnd() * 6) - 2));
+            var md = pool[Math.floor(rnd() * pool.length)], L0 = owner ? lvz[1] : c.level, ML = Math.max(lvz[0], Math.min(lvz[1], L0 + Math.floor(rnd() * 6) - 2));
             var pt = null;
-            if (near) for (var tries = 0; tries < 30 && !pt; tries++) { var ang = rnd() * 6.283, rad = 35 + rnd() * 150, px = ax + Math.cos(ang) * rad, pz = az + Math.sin(ang) * rad; if (GEO().zoneAt(px, pz) === zid && !GEO().water(px, pz) && Math.max(Math.abs(px), Math.abs(pz)) < GEO().EDGE - 60) pt = { x: px, z: pz }; }
+            if (near) for (var tries = 0; tries < 30 && !pt; tries++) { var ang = rnd() * 6.283, rad = 35 + rnd() * 150, px = ax + Math.cos(ang) * rad, pz = az + Math.sin(ang) * rad; if (GEO().zoneAt(px, pz) === zid && !GEO().water(px, pz) && (zd.wide ? !GEO().isHome(px, pz) && !GEO().placesNear(px, pz, 95).some(function (q) { return q.kind === 'town' || q.sight === 'lair'; }) : Math.max(Math.abs(px), Math.abs(pz)) < GEO().EDGE - 60)) pt = { x: px, z: pz }; } if (!pt && zd.wide) continue;
             if (!pt) pt = GEO().pointIn(zid, function () { return rnd(); }); if (!pt) continue;
             list.push({ id: zid + '-' + now.toString(36) + '-' + q, n: md.name, t: ty, L: ML, x: Math.round(pt.x), z: Math.round(pt.z) });
           }
@@ -376,6 +376,7 @@
         else if (kind === 'duel') { var fr = ctx.foe; if (!fr || String(fr.id) === String(c.id)) fail('No one to duel.'); if (Math.abs((fr.level || 1) - (c.level || 1)) >= DRAGON_GAP) { res = { dragon: { foe: fr.id, weaker: (fr.level || 1) < (c.level || 1) ? fr.id : c.id } }; break; } // the king does not allow it
           foe = { id: fr.id, alias: fr.alias, level: fr.level, species: fr.species, affinity: fr.affinity, school2: fr.school2, stats: fr.stats, skills: fr.skills, masteries: fr.masteries, kit: { look: fr.kit.look, habits: fr.kit.habits, sk: fr.kit.sk, alloc: fr.kit.alloc, flesh: fr.kit.flesh, bodySP: fr.kit.bodySP, forged: fr.kit.forged, titles: fr.kit.titles, spirit: fr.kit.spirit, tamed: [], prof: {}, tech: fr.kit.tech, items: fr.kit.items, eq: fr.kit.eq } }; ez = 'city'; }
         else if (kind === 'storm') { if (owner) fail('Storms bend around you.'); if (k.stormSeen != null && k.stormSeen >= world.count) fail('No storm is raging.'); foe = SYS.stormBeast(c, world.count); ez = 'city'; }
+        else if (kind === 'king') { var KN = root.ELY_LANDS && root.ELY_LANDS.king(String(a.land || '')); if (!KN) fail('There is no king there.'); if (!root.ELY_LANDS.kingUp(k, KN.land, now)) fail('It is dead. Give the rumour half an hour.'); foe = SYS.monster(KN.def, KN.L, 'boss', world.count); foe.king = KN.land; ez = GEO().landById(KN.land).biome; } // v33
         else if (kind === 'law') { if (!((k.wanted || 0) >= 1)) fail('Nobody is after you.'); foe = root.ELY_REALM.hunter(c, k, !!a.city, monkAt, D); ez = a.city ? 'city' : 'edge'; } // v31: the Quiet Rope, or the watch
         else fail('Engage what?');
         k.enc = { id: now.toString(36) + Math.floor(rnd() * 1e6).toString(36), kind: kind, at: now, foe: foe, zone: ez }; if (kind === 'duel' && a.live) k.enc.live = 1;
@@ -398,11 +399,12 @@
         var out2 = { result: result, A: { used: chk.used, schoolUse: chk.schoolUse, prof: k.prof } }, r3 = { xp: 0 };
         if (result === 'tamed') { k.prof.tame = (k.prof.tame || 0) + 1; if (e.foe.monster === 'boss' || rnd() > 0.3 + k.prof.tame * 0.02 + 0.15) { out2.result = result = 'win'; res.tameFailed = true; } }
         var stt = SYS.stats(c), gr = result === 'win' || result === 'tamed' ? grade(clamp(+a.taken || 0, 0, 1e9) / Math.max(1, stt.hp), dur, e.foe) : null; if (gr) res.grade = gr;
-        if (e.kind === 'hunt') {
+        if (e.kind === 'hunt' || e.kind === 'king') {
           r3 = owner ? { xp: 0 } : SYS.afterHunt(c, out2, e.foe);
           if (gr && !owner && r3.xp > 0 && GRADE[gr] > 1) { var more = SYS.addXp(c, Math.round(r3.xp * (GRADE[gr] - 1))); r3.xp += more.gained; }
           if (gr) { r3.coin = Math.round((4 + e.foe.level * 1.2) * GRADE[gr]); c.manicules = (c.manicules || 0) + r3.coin; }
           if (result === 'win' && !owner) dropFrom(c, e.foe, rnd, r3);
+          if (e.kind === 'king' && (result === 'win' || result === 'tamed')) { k.kings = k.kings || {}; var kf = k.kings[e.foe.king], nk = !kf; k.kings[e.foe.king] = { at: now, n: (kf ? kf.n : 0) + 1 }; res.king = { land: e.foe.king, first: nk, n: Object.keys(k.kings).length }; if (nk && !owner) { var kx = SYS.addXp(c, Math.max(r3.xp, SYS.needAt(c.level) * 0.35)); r3.xp += kx.gained; var kc = 60 + e.foe.level * 6; r3.coin = (r3.coin || 0) + kc; c.manicules = (c.manicules || 0) + kc; } }
           c.last_venture = new Date(now).toISOString();
         } else if (e.kind === 'spar') {
           if (result === 'win' || result === 'lose' && dur > 5000) k.sparBouts = (k.sparBouts || 0) + 1; // walking away does not count
@@ -422,6 +424,7 @@
       case 'discover': {
         var pl = GEO().place(String(a.id || '')); if (!pl) fail('Nothing there.');
         cool(c, 'discover', now);
+        if (pl.land) { var px3 = +a.x, pz3 = +a.z; if (!owner && !(Math.hypot(px3 - pl.x, pz3 - pl.z) < 40 + (pl.clear || 0))) fail('You are not there.'); if (root.ELY_CAMP) { root.ELY_CAMP.travel(k, px3, pz3, now, owner, fail); root.ELY_CAMP.mark(k, px3, pz3, now); } k.told = (k.told || []).filter(function (q) { return q !== pl.id; }); if (pl.sight === 'lair') pl = Object.assign({}, pl, { name: (root.ELY_LANDS.king(pl.land) || {}).name }); }
         k.found = k.found || []; k.wells = k.wells || []; k.lore = k.lore || []; k.caches = k.caches || {};
         var first = k.found.indexOf(pl.id) < 0; res = { id: pl.id, kind: pl.kind, first: first };
         if (pl.kind === 'well' && k.wells.indexOf(pl.id) < 0) k.wells.push(pl.id);
@@ -431,7 +434,7 @@
           if (k.caches[pl.id] && now - k.caches[pl.id] < 20 * 60e3) fail('Already gathered. It grows back in ' + Math.ceil((20 * 60e3 - (now - k.caches[pl.id])) / 60e3) + ' min.');
           k.caches[pl.id] = now;
           var zd2 = D.region.zones.filter(function (z) { return z.id === pl.zone; })[0], fam2 = D.families[(zd2.monsters.filter(function (m) { return m.type === 'normal'; })[0] || {}).name] || 'wolves';
-          var mat = D.materials[fam2], nn = 2 + Math.floor(rnd() * 3); k.mats[mat] = (k.mats[mat] || 0) + nn; res.mat = mat; res.n = nn;
+          if (pl.land && zd2) fam2 = D.families[zd2.monsters.filter(function (m) { return m.type === 'normal'; })[Math.floor(rnd() * 3)].name] || fam2; var mat = D.materials[fam2], nn = 2 + Math.floor(rnd() * 3); k.mats[mat] = (k.mats[mat] || 0) + nn; res.mat = mat; res.n = nn;
           var ff = ITEMS() && ITEMS().cacheFind(pl.zone, rnd); if (ff) { k.mats[ff.mat] = (k.mats[ff.mat] || 0) + ff.n; res.forge = ff; }
           SYS.bountyTick(c, 'explore');
         }

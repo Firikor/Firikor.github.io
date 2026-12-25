@@ -14,8 +14,8 @@ const C = {
   SKIN_GLOW: col('#fff3dc'), ARC: col('#cfe0ff'), BEAM: col('#fff7ea'), BEAM_OUT: col('#ffd9a0'), RING: col('#ece6da'), WARD: col('#cfe6ff'),
   ICE: col('#cfe6f2'), DEBRIS: col('#4a4553'), GLOB: col('#55702a'), THORN: col('#2a2a1c'), SPECK: col('#222222')
 };
-const DUST = { city: col('#5e5962'), edge: col('#4d4838'), hollows: col('#58505a'), jungle: col('#3a3226'), grove: col('#40392c'), heart: col('#36423a') };
-const ROCKC = { city: col('#4a4553'), edge: col('#4b4640'), hollows: col('#4d4752'), jungle: col('#3e3a30'), grove: col('#433d33'), heart: col('#3c4642') };
+const DUST = { city: col('#5e5962'), edge: col('#4d4838'), hollows: col('#58505a'), jungle: col('#3a3226'), grove: col('#40392c'), heart: col('#36423a'), downs: col('#5a5236'), steppe: col('#7a6a44'), pine: col('#4a3e30'), crag: col('#6a645c'), snow: col('#e4ebf2'), marsh: col('#3a3626'), dunes: col('#c9a263'), wilds: col('#42382a'), glass: col('#d6cfda'), ash: col('#2c2628'), sea: col('#5e6a70') };
+const ROCKC = { city: col('#4a4553'), edge: col('#4b4640'), hollows: col('#4d4752'), jungle: col('#3e3a30'), grove: col('#433d33'), heart: col('#3c4642'), downs: col('#6d695c'), steppe: col('#776c52'), pine: col('#5a5d56'), crag: col('#6a625a'), snow: col('#8b96a2'), marsh: col('#4d5244'), dunes: col('#b0884e'), wilds: col('#555c4b'), glass: col('#cfc6d2'), ash: col('#352e30'), sea: col('#5a6266') };
 
 /* black-body colour (Tanner Helland's fit), written into `out` */
 function blackbody(T, out) {
@@ -51,7 +51,7 @@ export function createManifest(o) {
   const dummy = new THREE.Object3D();
   const all = []; // every pooled object, for the shader warm-up
   const zone = (x, z) => G.zoneAt(x, z);
-  const ground = (x, z) => G.height(x, z);
+  const ground = (x, z) => (G.drawn && !G.isHome(x, z) ? G.drawn(x, z) : G.height(x, z));
 
   /* ───── particles: one draw for all dust, smoke, steam, blood (normal blending); one for flame and molten drips (additive) ───── */
   function particles(cap, additive, boost) {

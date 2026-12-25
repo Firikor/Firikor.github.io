@@ -18,6 +18,7 @@ import { createHabits, SPEED as SPEED2, RANGE as RANGE2, SIZE as SIZE2 } from '.
 import { createGesture } from './gesture3d.js';
 import { createAttacks } from './attacks3d.js';
 import { createDragon } from './dragon3d.js';
+import { createLands } from './lands.js'; // v33: everything beyond the mountains
 import { createHamlet } from './hamlet.js'; // v22: Lastlight, where the story begins
 import { createArts } from './arts3d.js'; // v21: weapon arts, and what is thrown
 import { createStudio } from './studio3d.js';
@@ -42,7 +43,7 @@ export function createWorld(opt) {
   const hooks = opt.hooks || {}, emit = (k, v) => { if (hooks[k]) try { return hooks[k](v); } catch (e) { console.error(e); } };
   const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
   const Q = opt.quality || (phone ? 'low' : 'high');
-  const HQ = Q === 'high';
+  const HQ = Q === 'high'; let LANDS = null;
   const container = opt.container;
   const renderer = new THREE.WebGLRenderer({ antialias: HQ, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, HQ ? 1.75 : 1));
@@ -438,9 +439,10 @@ export function createWorld(opt) {
   const npcs = [];
   function npc(id, name, look, species, x, z, yaw, talk) {
     const e = makeEntity({ id, kind: 'npc', name, model: M.humanoid(look, species), mass: 70, talk });
-    e.pos.set(x, G.height(x, z), z); e.yaw = yaw; e.home = { x, z }; npcs.push(e); if (id !== 'guide') addCollider({ x, z, r: 0.5, npc: e });
+    e.pos.set(x, LANDS && !G.isHome(x, z) ? groundAt(x, z) : G.height(x, z), z); e.yaw = yaw; e.home = { x, z }; npcs.push(e); if (id !== 'guide') { e.col = { x, z, r: 0.5, npc: e }; addCollider(e.col); }
     e.model.userData.ent = e; e.model.traverse((m) => { m.userData.ent = e; }); return e;
   }
+  function dropNpc(e) { let i = npcs.indexOf(e); if (i >= 0) npcs.splice(i, 1); i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); i = INTER.indexOf(e.inter); if (i >= 0) INTER.splice(i, 1); if (e.col) removeCollider(e.col); if (locked === e) setTarget(null); freeModel(e.model); }
   const D0 = DATA();
   npc('guide', 'Brother Ilo', { skin: '#c98d5e', hair: 'none', outfit: 'monk', outCol: '#7a3b22', trim: '#e9b65c', eyes: 'sleepy' }, 'Human', G.place('arrival').x - 6, G.place('arrival').z + 3, -Math.PI / 2, 'guide');
   npc('strategist', 'Strategist Veyl', { skin: '#e6c3a0', hair: 'long', hairCol: '#c8c8d8', outfit: 'scholar', outCol: '#2a2f55', trim: '#e9b65c', eyes: 'narrow', acc: 'circlet' }, 'Elf-kin', G.place('guild').door[0] + 4, G.place('guild').door[1] + 3, Math.PI, 'strategist');
@@ -603,7 +605,7 @@ export function createWorld(opt) {
   function groundAt(x, z) {
     if (BOARD && BOARD.on) { const b = BOARD.ground(x, z); if (b != null) return b; }
     if (G.onStair(x, z)) return G.rampY(x); if (REALM) { const b = REALM.floor(x, z, player.pos.y); if (b != null) return b; }
-    if (G.onClimb(x, z)) return G.climbY(z);
+    if (LANDS && !G.isHome(x, z)) return LANDS.groundAt(x, z); if (G.onClimb(x, z)) return G.climbY(z);
     const fi = (x + G.SIZE / 2) / GS, fj = (z + G.SIZE / 2) / GS, i = Math.floor(fi), j = Math.floor(fj); if (i < 0 || j < 0 || i >= SEG || j >= SEG) return G.height(x, z);
     const u = fi - i, v = fj - j, k = j * GW + i, hb = tp.getY(k + GW), hd = tp.getY(k + 1);
     if (u + v <= 1) { const ha = tp.getY(k); return ha + u * (hd - ha) + v * (hb - ha); }
@@ -646,7 +648,7 @@ export function createWorld(opt) {
     else { e.pos.x = nx; e.pos.z = nz; }
     e.pos.y += (o.fly ? e.vel.y : (oy + e.vel.y) / 2) * dt;
     if (!(BOARD && (BOARD.on || BOARD.falling) && e === player)) { const bx = e.pos.x, bz = e.pos.z; collide(e.pos, e.r || 0.45); const cx = e.pos.x - bx, cz = e.pos.z - bz, cl = Math.hypot(cx, cz); if (cl > 1e-4 && cl < 3) { const ux = cx / cl, uz = cz / cl, into = -(e.vel.x * ux + e.vel.z * uz); if (into > 0) { e.vel.x += ux * into; e.vel.z += uz * into; if (into > 4.5 && e.slide > 0 && !(e === player && player.rollT > 0)) slam(e, into, ux, uz); } } if (e.slide > 0) shoulder(e); if (MATT) MATT.push(e); if (FORMS3) FORMS3.push(e); }
-    const gy = groundAt(e.pos.x, e.pos.z), lim = G.EDGE + 40;
+    const gy = groundAt(e.pos.x, e.pos.z), lim = LANDS ? G.LIMIT : G.EDGE + 40;
     e.pos.x = clamp(e.pos.x, -lim, lim); e.pos.z = clamp(e.pos.z, -lim, lim);
     e.swim = gy < -0.6 && e.pos.y < 0.2;
     if (e.swim) { e.pos.y = Math.max(e.pos.y, -0.9); if (e.vel.y < 0) e.vel.y *= 0.5; e.onGround = false; return 0; }
@@ -894,7 +896,7 @@ export function createWorld(opt) {
   async function engage(t) {
     if (enc || t.engaging || t.dead || (t.kind !== 'remote' && gms < person)) return; if (t.kind === 'remote') person = gms + 2500; // beasts wait their turn
     t.engaging = true; if (settling) { try { await settling; } catch (e) { /* it was refused; go on */ } if (enc) { t.engaging = false; return false; } }
-    const r = await emit('engage', t.spawn ? { kind: 'hunt', spawn: t.spawn.id, fed: t.fed || undefined } : t.engageArgs);
+    const r = await emit('engage', t.spawn && t.spawn.king ? { kind: 'king', land: t.spawn.king } : t.spawn ? { kind: 'hunt', spawn: t.spawn.id, fed: t.fed || undefined } : t.engageArgs);
     t.engaging = false;
     if (r && r.dragon) { t.cool = 6; wrath(t); return false; }
     if (!r || !r.foe) { t.cool = 6; return false; }
@@ -1258,12 +1260,12 @@ export function createWorld(opt) {
     if (r && r.me) { Object.assign(me, r.me); refreshSkills(); refreshPet(); }
   }
   function respawn(at) {
-    const p = at || CAMP.home() || nearestWell(); player.pos.set(p.x, G.height(p.x, p.z) + 1, p.z + 3); player.vel.set(0, 0, 0);
+    const p = at || CAMP.home() || nearestWell(); if (LANDS && !G.isHome(p.x, p.z)) LANDS.prime(p.x, p.z + 3); player.pos.set(p.x, G.height(p.x, p.z + 3) + 1, p.z + 3); player.vel.set(0, 0, 0);
     player.dead = false; player.st.dead = false; player.hp = Math.max(1, Math.round(player.maxHp * 0.3)); player.mp = fresh() * 0.5; locked = null; emit('target', null);
   }
   function nearestWell() {
     const known = (me.kit && me.kit.wells) || [];
-    const wells = [G.place('well')].concat(G.WORLD_PLACES.filter((p) => p.kind === 'well' && known.includes(p.id)));
+    const wells = [G.place('well')].concat(G.WORLD_PLACES.concat(G.OUTER_PLACES).filter((p) => p.kind === 'well' && known.includes(p.id)));
     return wells.sort((a, b) => Math.hypot(a.x - player.pos.x, a.z - player.pos.z) - Math.hypot(b.x - player.pos.x, b.z - player.pos.z))[0];
   }
 
@@ -1272,7 +1274,7 @@ export function createWorld(opt) {
   function addMonster(sp) {
     if (monsters.has(sp.id)) return;
     const zone = DATA().region.zones.find((z) => (z.monsters || []).some((m) => m.name === sp.n));
-    const md = zone && zone.monsters.find((m) => m.name === sp.n); if (!md) return;
+    const md = sp.md || zone && zone.monsters.find((m) => m.name === sp.n); if (!md) return;
     const fam = DATA().families[sp.n] || 'beasts';
     const src = SYS().monster(md, sp.L, sp.t, 0);
     const e = makeEntity({ id: sp.id, kind: 'monster', name: sp.n, level: sp.L, type: sp.t, fam, spawn: sp, src, model: fam === 'humanoid' ? M.humanoid(me.kit && me.kit.look, me.species) : M.beast(sp.n, fam, md.c, sp.t), r: SIZE2[fam] ? SIZE2[fam][0] : fam === 'humanoid' ? 0.5 : (fam === 'ents' ? 1.1 : fam === 'wolves' ? 0.8 : 0.6) * (sp.t === 'boss' ? 2.2 : sp.t === 'micro' ? 0.5 : 1), H: SIZE2[fam] ? SIZE2[fam][1] : fam === 'humanoid' ? 1.8 : (fam === 'ents' ? 4.5 : 1.6) * (sp.t === 'boss' ? 2.3 : sp.t === 'micro' ? 0.5 : 1) });
@@ -1280,7 +1282,7 @@ export function createWorld(opt) {
     const kg = fam !== 'humanoid' && window.ELY_MATTER && window.ELY_MATTER.KG[fam]; if (!kg) e.mass = 70; else e.mass = kg * Math.pow(sp.t === 'boss' ? 2.3 : sp.t === 'micro' ? 0.5 : 1, 3);
     e.pos.set(sp.x, G.height(sp.x, sp.z), sp.z); e.home = { x: sp.x, z: sp.z }; e.wander = { x: sp.x, z: sp.z, t: 0 };
     e.model.userData.ent = e; e.model.traverse((m) => { m.userData.ent = e; });
-    monsters.set(sp.id, e);
+    monsters.set(sp.id, e); return e;
   }
   function clearMonsters(keep) { for (const [id, e] of monsters) { if (keep && keep(e)) continue; if (locked === e) setTarget(null); freeModel(e.model); entities.splice(entities.indexOf(e), 1); monsters.delete(id); } }
   function freeModel(o) { if (!o) return; scene.remove(o); o.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
@@ -1502,6 +1504,11 @@ export function createWorld(opt) {
   if (window.ELY_REALM && opt.mode === 'play') REALM = createRealm({ scene, G, player, me, ground: groundAt, emit, npc, addCollider, removeCollider, INTER, makeEntity, MF, entities, knock, DIG, MATT, trees: TREES, sneak: () => sneaking, lays: () => LAYS, foe: () => enc ? { enc: enc.id, foe: enc.foe } : null,
     dropEntity(e, keep) { if (locked === e) setTarget(null); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); if (!keep) freeModel(e.model); }, hurtMe(n, why) { if (player.dead || SYS().isOwner(me)) return; player.hp -= n; emit('hurt', n); emit('float', { text: '−' + n + ' ' + why, pos: player.pos.clone().setY(player.pos.y + 2), col: '#ff6b6b' }); if (player.hp <= 0) die(); },
     call: (a, o, q) => Promise.resolve(emit('realmCall', [a, o, q])), land: (rev) => Promise.resolve(emit('realmLand', rev)) });
+  if (opt.mode === 'play') LANDS = createLands({ scene, G, HQ, player, emit, terrainMat, VCOL, addCollider, removeCollider, TREES, PROPS, INTER, dropNpc, kit: () => me.kit || {}, view: () => viewFar, light: () => daylight, wind: (x, z) => { const M2 = window.ELY_MATTER; return M2 && M2.wind ? M2.wind(x, z, Date.now()).U : 2.5; },
+    npc: (...q) => { const e = npc(...q); e.inter = { kind: 'npc', ent: e, x: e.pos.x, z: e.pos.z, r: 3.2, label: 'Talk to ' + e.name, act: () => emit('talk', e.talk) }; INTER.push(e.inter); return e; },
+    regrown: (L) => { if (REALM && REALM.felled) REALM.felled(L); },
+    king: { on(st) { const L = window.ELY_LANDS, K = L && L.king(st.p.land); if (st.king && entities.includes(st.king) || !K || !L.kingUp(me.kit || {}, K.land, Date.now())) return; st.king = addMonster({ id: 'king:' + K.land, n: K.name, L: K.L, t: 'boss', x: K.x, z: K.z, king: K.land, md: K.def }); if (st.king && !st.said) { st.said = 1; emit('king', K); } }, off(st) { const e = st.king; if (!e || e.engaged) return; st.king = null; st.said = 0; if (monsters.get(e.id) === e) { if (locked === e) setTarget(null); freeModel(e.model); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); monsters.delete(e.id); } } } });
+  G.drawn = LANDS ? groundAt : null;
   const LIFE = createLife({ scene, G, player, HQ, ground: groundAt, inter: INTER, emit, combat: () => !!enc, light: () => daylight });
   function fmtKg(kg) { return kg >= 1000 ? (kg / 1000) + ' t' : kg + ' kg'; }
   function interact() { if (promptFor && promptFor.act) promptFor.act(); }
@@ -1656,10 +1663,11 @@ export function createWorld(opt) {
   function clock() { const ph = dayPhase(), mins = Math.floor(((ph * 24 + 6) % 24) * 60); return { day: Math.floor(Date.now() / DAY_MS) % 10000, h: Math.floor(mins / 60), m: mins % 60, light: daylight }; }
   let cullT = 0, viewFar = 1e9;
   function cull() {
-    const dd = clamp(2.25 / scene.fog.density, 300, 1400);
-    if (Math.abs(dd - viewFar) > viewFar * 0.04) { viewFar = dd; camera.far = dd + 60; camera.updateProjectionMatrix(); sky.scale.setScalar(dd * 0.92 / 3000); }
+    const wild = LANDS && !G.isHome(player.pos.x, player.pos.z), dd = clamp(2.25 / scene.fog.density, 300, wild ? LANDS.VIEW : 1400);
+    if (Math.abs(dd - viewFar) > viewFar * 0.04) { viewFar = dd; camera.near = wild ? 0.12 : 0.06; camera.far = dd + 60; camera.updateProjectionMatrix(); sky.scale.setScalar(dd * 0.92 / 3000); }
     const cx = camera.position.x, cz = camera.position.z;
-    for (const v of vegChunks) v.mesh.visible = Math.hypot(v.c.x - cx, v.c.z - cz) - v.r < Math.min(v.far, dd);
+    for (const v of vegChunks) v.mesh.visible = Math.hypot(v.c.x - cx, v.c.z - cz) - v.r < Math.min(v.far, wild ? 700 : dd);
+    { const w = wild ? dd * 2.1 / G.SIZE : 1; water.scale.set(w, 1, w); water.position.x = wild ? Math.round(cx / 40) * 40 : 0; water.position.z = wild ? Math.round(cz / 40) * 40 : 0; }
     for (const e of entities) if (e.model && e !== player) { e.far = Math.hypot(e.pos.x - cx, e.pos.z - cz) > Math.min(160, dd); e.model.visible = !e.far && !e.hidden; }
   }
   let last = performance.now(), raf = 0, hudT = 0, zone = null, presenceT = 0, regenT = 0, fps = 60, alive = true;
@@ -1814,7 +1822,8 @@ export function createWorld(opt) {
     for (const p of G.WORLD_PLACES) if (p.kind === 'well' && !known.has(p.id) && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 7) { known.add(p.id); emit('discover', p); }
     // the air changes with the land
     const zn0 = G.zoneAt(player.pos.x, player.pos.z), airC = AIR[zn0] || AIR.city;
-    scene.fog.color.lerp(_sunC.copy(FOG_NOW).lerp(airC.c, zn0 === 'city' ? 0 : 0.3), Math.min(1, dt * 0.6)); // each land tints it scene.fog.density += ((HQ ? airC.d : airC.d * 1.35) * (MATT ? 1 + MATT.rain * 1.6 + MATT.smokeHere * 14 : 1) - scene.fog.density) * Math.min(1, dt * 0.6);
+    scene.fog.color.lerp(_sunC.copy(FOG_NOW).lerp(airC.c, zn0 === 'city' ? 0 : 0.3), Math.min(1, dt * 0.6)); // each land tints it
+    scene.fog.density += ((HQ ? airC.d : airC.d * (G.isHome(player.pos.x, player.pos.z) ? 1.35 : 2)) * (MATT ? 1 + MATT.rain * 1.6 + MATT.smokeHere * 14 : 1) - scene.fog.density) * Math.min(1, dt * 0.6);
     // zones
     const zn = G.zoneAt(player.pos.x, player.pos.z);
     if (zn !== zone) { zone = zn; emit('zone', zn); }
@@ -1872,7 +1881,8 @@ export function createWorld(opt) {
       clock: clock(), threats: threats(), focus: foc ? 2 : CTL.focus ? 1 : 0, target: locked ? targetInfo(locked) : null, combat: !!enc, objective: (() => { const o = objPos(); return o ? { label: objective.label || '', x: o.x, z: o.z, d: Math.hypot(o.x - player.pos.x, o.z - player.pos.z), way, len: wayLen, next: wayNext } : null; })(), fps: Math.round(fps), status: Object.keys(player.status).filter((k) => player.status[k] > 0), shield: player.shield || 0
     };
   }
-  const AIR = { city: { c: new THREE.Color('#2a2143'), d: 0.0022 }, edge: { c: new THREE.Color('#25283a'), d: 0.0032 }, hollows: { c: new THREE.Color('#2c2433'), d: 0.0042 }, jungle: { c: new THREE.Color('#14302c'), d: 0.0055 }, grove: { c: new THREE.Color('#1d2b24'), d: 0.0045 }, heart: { c: new THREE.Color('#123236'), d: 0.0036 } };
+  const AIR = { city: { c: new THREE.Color('#2a2143'), d: 0.0022 }, edge: { c: new THREE.Color('#25283a'), d: 0.0032 }, hollows: { c: new THREE.Color('#2c2433'), d: 0.0042 }, jungle: { c: new THREE.Color('#14302c'), d: 0.0055 }, grove: { c: new THREE.Color('#1d2b24'), d: 0.0045 }, heart: { c: new THREE.Color('#123236'), d: 0.0036 },
+    /* v33: out there you can see for miles */ downs: { c: new THREE.Color('#33475a'), d: 0.00092 }, steppe: { c: new THREE.Color('#5a5438'), d: 0.00086 }, pine: { c: new THREE.Color('#2a3e46'), d: 0.0013 }, crag: { c: new THREE.Color('#4a4a58'), d: 0.0009 }, snow: { c: new THREE.Color('#7f93a8'), d: 0.0011 }, marsh: { c: new THREE.Color('#3f4a3c'), d: 0.0022 }, dunes: { c: new THREE.Color('#8a6a48'), d: 0.001 }, wilds: { c: new THREE.Color('#2a4a3a'), d: 0.0017 }, glass: { c: new THREE.Color('#7a7488'), d: 0.00088 }, ash: { c: new THREE.Color('#4a332c'), d: 0.0014 }, sea: { c: new THREE.Color('#33505e'), d: 0.001 } };
   const angDiff = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2; return d; };
   const lerpAngle = (a, b, t) => a + angDiff(a, b) * t;
   // compile the shaders a first fight will need now, so the first spell does not stutter
@@ -1908,7 +1918,7 @@ export function createWorld(opt) {
     setControls(o) { Object.assign(CTL, o || {}); try { localStorage.setItem('ely.ctl', JSON.stringify(CTL)); } catch (e) {} },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
     jump, roll, interact, cast, focus: focusKey, get eyes() { return camL === 0; }, zoomTo: setView, swapView() { setView(camL ? 0 : camWas); }, cycleTarget() { cycleTarget(); if (phone && locked && !CTL.focus) faceTo(locked); }, tame, strike: () => bowed() ? (drawBow(true), drawBow(false)) : strikeKey(), bow: drawBow, lookBy(dx, dy) { turn(dx * 0.006 * sens, dy * 0.005 * sens); }, get bowed() { return bowed(); }, get hotbar() { return skills; },
-    get _scene() { return scene; }, get bodies() { return entities; }, get story() { return HAMLET; }, pvp, wrath, get dragon() { return DRG.on; }, azarius: DRG, sky: SKY, place(x, z, yaw) { player.pos.set(x, G.height(x, z) + 0.1, z); player.vel.set(0, 0, 0); if (yaw != null) { player.yaw = yaw; yawCam = yaw + Math.PI; } },
+    get _scene() { return scene; }, get bodies() { return entities; }, get story() { return HAMLET; }, pvp, wrath, get dragon() { return DRG.on; }, azarius: DRG, sky: SKY, place(x, z, yaw) { if (LANDS && !G.isHome(x, z)) LANDS.prime(x, z); player.pos.set(x, G.height(x, z) + 0.1, z); player.vel.set(0, 0, 0); if (yaw != null) { player.yaw = yaw; yawCam = yaw + Math.PI; } },
     stats() { const i = renderer.info; return { lvl, viewFar: Math.round(viewFar), fps: Math.round(fps), tickMs: +perf.tick.toFixed(2), renderMs: +perf.render.toFixed(2), frameMs: +perf.frame.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs ? i.programs.length : 0, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }; },
 
     castSpell(spell) { const J = JSON.stringify(spell.recipe), own = spell.recipe && allSk.find((x) => x.forged && JSON.stringify(x.recipe) === J); if (own) return cast(-1, false, own); // one you have kept counts like any other
@@ -1926,10 +1936,10 @@ export function createWorld(opt) {
       const had = new Set(((me.kit && me.kit.titles) || []).map((t) => t.id)), got = ((m && m.kit && m.kit.titles) || []).filter((t) => !had.has(t.id) && !/r$/.test(t.id));
       if (had.size || (me.kit && me.kit.titles)) for (const t of got) { slowUntil = performance.now() + 2600; emit('title', t); }
       const up = m && m.level > me.level; Object.assign(me, m); CAMP.refresh(); const s = meSys(); player.maxHp = s.hp; player.maxMp = s.mp; player.maxSta = s.sta || 100; if (up && !player.dead) { player.hp = player.maxHp; if (!backwards()) player.mp = player.maxMp; player.stamina = player.maxSta; Object.keys(player.wounds || {}).forEach((w) => { if (typeof player.wounds[w] === 'number') player.wounds[w] = 0; }); } refreshSkills(); refreshPet(); },
-    setSpawns(list) { clearMonsters((e) => e.engaged || list.some((s) => s.id === e.id)); list.forEach((s) => { if (HAMLET && HAMLET.step && s.x > -350 && Math.abs(s.z) < 240) return; /* the story has its own beasts */ if (!s.used && !CAMP.nearFire(s.x, s.z, 30)) addMonster(s); }); }, // v6-camp: nothing settles near a fire
+    setSpawns(list) { clearMonsters((e) => e.engaged || e.spawn && e.spawn.king || list.some((s) => s.id === e.id)); list.forEach((s) => { if (HAMLET && HAMLET.step && s.x > -350 && Math.abs(s.z) < 240) return; /* the story has its own beasts */ if (!s.used && !CAMP.nearFire(s.x, s.z, 30)) addMonster(s); }); }, // v6-camp: nothing settles near a fire
     spawnFoe(src, kind, args) { const e = spawnFoe(src, kind, args); return e; }, endFoe: endBout, startBout, engageFoe: bout, cycleAim, get aim() { return aimSel; }, letGo, npc: (id) => npcs.find((x) => x.id === id) || null, get wounds() { return player.wounds; },
     removeFoe(e) { if (!e || e.gone) return; if (e.stands) return endBout(e); freeModel(e.model); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); },
-    respawn, nearestWell, setRemote, dropRemote, setTarget, hop(d) { keys.Space = !!d; }, get lays() { return LAYS; }, get souls() { return SOULS; }, get realm() { return REALM; }, G, landChanged() { emit('pvp', { k: 'realm' }); }, holdStart, holdEnd, perceives, present(ids) { here = new Set(ids); },
+    get lands() { return LANDS; }, respawn, nearestWell, setRemote, dropRemote, setTarget, hop(d) { keys.Space = !!d; }, get lays() { return LAYS; }, get souls() { return SOULS; }, get realm() { return REALM; }, G, landChanged() { emit('pvp', { k: 'realm' }); }, holdStart, holdEnd, perceives, present(ids) { here = new Set(ids); },
     sit(v) { seated = !!v; }, setView(y, p) { yawCam = y; pitch = clamp(p * 0.4, -1.4, 1.4); }, look(y, p) { yawCam = y; pitch = p; }, get view() { return { yaw: yawCam, pitch, locked: isLocked() }; }, arrive(T) { arr = { t: 0, T }; },
     teleportTo(id) { const p = G.place(id); if (p) { player.pos.set(p.x, G.height(p.x, p.z) + 0.5, p.z); player.vel.set(0, 0, 0); } },
     stormLevel(v) { skyMat.uniforms.uStorm.value = v; },

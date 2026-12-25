@@ -29,8 +29,8 @@
   function h2(a, b) { return G().hash2(a, b); }
   function noise(x, z, s) { x = x / s; z = z / s; var i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
     var o = Math.round(s * 977); return (h2(i + o, j) * (1 - u) + h2(i + 1 + o, j) * u) * (1 - v) + (h2(i + o, j + 1) * (1 - u) + h2(i + 1 + o, j + 1) * u) * v; }
-  var GROW = { edge: [0.55, 0.45, 0.06], grove: [0.6, 0.45, 0.08], heart: [0.4, 0.5, 0.1], hollows: [0.3, 0.68, 0.04], jungle: [0.7, 0.55, 0.6] }; // kg/m², how patchy, water per kg
-  var SOAK = { edge: 0.76, grove: 0.77, heart: 0.76, hollows: 0.84, jungle: 0.62 }; // where noise passes this, water stands
+  var GROW = { edge: [0.55, 0.45, 0.06], grove: [0.6, 0.45, 0.08], heart: [0.4, 0.5, 0.1], hollows: [0.3, 0.68, 0.04], jungle: [0.7, 0.55, 0.6], downs: [0.6, 0.42, 0.09], steppe: [0.8, 0.28, 0.04], pine: [0.35, 0.55, 0.1], crag: [0.2, 0.75, 0.05], marsh: [0.7, 0.45, 0.8], wilds: [0.8, 0.4, 0.6], dunes: [0.2, 0.9, 0.03], ash: [0.15, 0.85, 0.02], snow: [0.15, 0.85, 0.3] }; // kg/m², how patchy, water per kg
+  var SOAK = { edge: 0.76, grove: 0.77, heart: 0.76, hollows: 0.84, jungle: 0.62, downs: 0.8, steppe: 0.88, pine: 0.78, crag: 0.86, marsh: 0.42, wilds: 0.64, dunes: 2, glass: 0.7, ash: 0.95, snow: 0.9 }; // where noise passes this, water stands
   /* the untouched world at one square metre: a pure function of the place */
   function base(i, j) {
     var x = i + 0.5, z = j + 0.5, zone = G().zoneAt(x, z), y = G().height(x, z), o = { soil: 'stone', y: y, W: 0, ice: 0, F: 0, F0: 0, fuel: 'grass', wet: 0, fi: 0, H: 0, dug: 0, T: T0, ash: 0, paved: 0 };
@@ -52,10 +52,10 @@
   function damp(now) { var w = 0; for (var k = 0; k < 9; k++) w += rain(now - k * 3e5) * Math.exp(-k / 3.5) * 0.16; return Math.min(0.9, w); } // kg of water in a kg of dead grass: it dries again in half an hour
   /* one fallen log to some squares of 14 m, one loose rock to some squares of 11 m */
   function log(a, b) { if (h2(a * 7 + 5, b * 13 + 1) > 0.3) return null; var x = a * 14 + 3 + Math.floor(h2(a, b * 3) * 8), z = b * 14 + 3 + Math.floor(h2(a * 3, b) * 8), zone = G().zoneAt(x, z); if (zone === 'city' || zone === 'hollows' || G().height(x, z) < 0.6 || G().pathDist(x, z) < 4 || (G().onStair && G().onStair(x, z))) return null; return { x: x, z: z, kg: 25 + 60 * h2(a + 9, b), rot: h2(a, b + 4) * 6.283 }; }
-  var RP = { hollows: 0.62, edge: 0.3, grove: 0.24, heart: 0.26, jungle: 0.12 };
+  var RP = { hollows: 0.62, edge: 0.3, grove: 0.24, heart: 0.26, jungle: 0.12, downs: 0.2, steppe: 0.1, pine: 0.24, crag: 0.66, snow: 0.3, marsh: 0.08, dunes: 0.08, wilds: 0.14, glass: 0.2, ash: 0.6 };
   function rockAt(a, b) {
-    var x = a * 11 + 1.5 + h2(a * 5 + 2, b) * 8, z = b * 11 + 1.5 + h2(a, b * 5 + 2) * 8, zone = G().zoneAt(x, z); if (!(h2(a * 11 + 3, b * 17 + 7) < (RP[zone] || 0)) || G().height(x, z) < 0.4 || Math.max(Math.abs(x), Math.abs(z)) > 740) return null;
-    if (G().pathDist(x, z) < 3.5 || (G().onStair && G().onStair(x, z)) || G().allPlaces().some(function (p) { return Math.hypot(p.x - x, p.z - z) < 11; })) return null;
+    var x = a * 11 + 1.5 + h2(a * 5 + 2, b) * 8, z = b * 11 + 1.5 + h2(a, b * 5 + 2) * 8, zone = G().zoneAt(x, z); if (!(h2(a * 11 + 3, b * 17 + 7) < (RP[zone] || 0)) || G().height(x, z) < 0.4 || (G().isHome ? G().isHome(x, z) && Math.max(Math.abs(x), Math.abs(z)) > 740 && !(G().passAt(x, z) > 0.5) : Math.max(Math.abs(x), Math.abs(z)) > 740)) return null;
+    if (G().pathDist(x, z) < 3.5 || (G().onStair && G().onStair(x, z)) || (G().isHome && !G().isHome(x, z) ? G().placesNear(x, z, 80).some(function (p) { return Math.hypot(p.x - x, p.z - z) < (p.clear || 11); }) : G().allPlaces().some(function (p) { return Math.hypot(p.x - x, p.z - z) < 11; }))) return null;
     var r = 0.17 + 0.6 * Math.pow(h2(a + 31, b - 17), 2.4), crack = Math.pow(h2(a - 5, b + 77), 2) * 0.85;
     return { id: a + ',' + b, x: x, z: z, y: G().height(x, z), r: r, m: 4 / 3 * Math.PI * r * r * r * MAT.stone.rho, vx: 0, vz: 0, vy: 0, seat: r * (0.03 + 0.12 * h2(a, b + 200)), crack: crack, live: 0, hit: {} };
   }
@@ -63,7 +63,7 @@
 
   function World(o) {
     o = o || {}; var cells = new Map(), act = new Set(), rocks = new Map(), rolling = [], S = { n: 0, now: o.now || 0, damp: 0, W: { x: 0, z: 0, U: 0 }, trees: new Map(), cells: cells, rocks: rocks, act: act, ev: [], blocked: o.blocked || null };
-    var K = function (i, j) { return (i + 2048) * 4096 + j + 2048; };
+    var K = function (i, j) { return (i + 20000) * 40000 + j + 20000; };
     function cell(i, j) { var k = K(i, j), c = cells.get(k); if (!c) { c = base(i, j); c.i = i; c.j = j; c.k = k; cells.set(k, c); } return c; }
     var at = function (x, z) { return cell(Math.floor(x), Math.floor(z)); };
     function rocksNear(x, z, R) { var out = []; for (var a = Math.floor((x - R) / 11); a <= Math.floor((x + R) / 11); a++) for (var b = Math.floor((z - R) / 11); b <= Math.floor((z + R) / 11); b++) { var id = a + ',' + b; if (!rocks.has(id)) rocks.set(id, rockAt(a, b)); }

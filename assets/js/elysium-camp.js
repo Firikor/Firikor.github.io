@@ -39,7 +39,19 @@
     hollows: { mean: 7, amp: 9, wind: 5, note: 'High scree and bare ridges. Clear nights, hard wind.' },
     jungle:  { mean: 25, amp: 4, wind: 0.8, note: 'The mire: warm, wet and still. Even its nights are mild.' },
     grove:   { mean: 14, amp: 5, wind: 1.2, note: 'Old trees keep the wind out and some of the day in.' },
-    heart:   { mean: 4, amp: 6, wind: 1.5, note: 'The world-tree drinks the warmth of the ground. Nights here freeze.' }
+    heart:   { mean: 4, amp: 6, wind: 1.5, note: 'The world-tree drinks the warmth of the ground. Nights here freeze.' },
+    /* the wide world (v33) */
+    downs:   { mean: 13, amp: 6, wind: 4, note: 'Open hills. There is always some wind and nowhere to be out of it.' },
+    steppe:  { mean: 14, amp: 10, wind: 5.5, note: 'Nothing between you and the weather. Hot noons, cold nights.' },
+    pine:    { mean: 6, amp: 5, wind: 1.2, note: 'The trees stop the wind. They stop the sun as well.' },
+    crag:    { mean: 6, amp: 8, wind: 7, note: 'Bare rock and height. The wind has had a long run at you.' },
+    snow:    { mean: -8, amp: 6, wind: 4.5, note: 'It does not thaw. Cloth, fire, and not standing still.' },
+    marsh:   { mean: 11, amp: 4, wind: 2, note: 'Damp gets into everything. Wet clothes keep nobody warm.' },
+    dunes:   { mean: 27, amp: 15, wind: 3.5, note: 'Sand holds no heat. It bakes you by day and forgets you by night.' },
+    wilds:   { mean: 27, amp: 4, wind: 0.6, note: 'Still, wet, hot air. You cannot sweat into it.' },
+    glass:   { mean: 19, amp: 15, wind: 4, note: 'White ground throws the sun back at you from below.' },
+    ash:     { mean: 23, amp: 5, wind: 3, note: 'The ground is warm. It is not a comfort.' },
+    sea:     { mean: 10, amp: 2, wind: 8, note: 'Wind off open water.' }
   };
   var LAPSE = 0.0065; // K per metre of height
   function zoneOf(x, z) { var g = GEO(); return g ? g.zoneAt(x, z) : 'edge'; }
@@ -184,9 +196,9 @@
   /* ───────────── what the forest floor holds ─────────────
      Deadfall lies in 8 m cells: whether a cell has any, and how much, comes from the ground's own dice. It grows back
      (wind brings more down) in two hours. Forage (fruit, roots) the same, back in half an hour. */
-  var WCELL = 8, WOOD_REGROW = 2 * 3600e3, FORAGE_REGROW = 30 * 60e3, WOOD_DAY = 200, FORAGE_DAY = 60, TRAVEL = 12;
-  var WOODY = { edge: [0.25, 3, 9], grove: [0.32, 4, 12], jungle: [0.22, 2, 8], heart: [0.3, 4, 14], hollows: [0.08, 2, 4] }; // v8: thinner, so wood takes finding // [share of cells, kg min, kg max]
-  var FORAGE = { jungle: ['wild fruit', 0.28, 2], grove: ['wild fruit', 0.2, 1], edge: ['roots', 0.22, 1], heart: ['roots', 0.15, 1], hollows: ['roots', 0.06, 1] };
+  var WCELL = 8, WOOD_REGROW = 2 * 3600e3, FORAGE_REGROW = 30 * 60e3, WOOD_DAY = 200, FORAGE_DAY = 60, TRAVEL = 26; /* v33: some people ride */
+  var WOODY = { edge: [0.25, 3, 9], grove: [0.32, 4, 12], jungle: [0.22, 2, 8], heart: [0.3, 4, 14], hollows: [0.08, 2, 4], downs: [0.1, 2, 7], steppe: [0.03, 1, 3], pine: [0.36, 4, 14], crag: [0.05, 2, 4], snow: [0.08, 2, 6], marsh: [0.14, 2, 6], dunes: [0.02, 1, 3], wilds: [0.3, 3, 11], ash: [0.09, 2, 6], sea: [0.05, 1, 4] }; // v8: thinner, so wood takes finding // [share of cells, kg min, kg max]
+  var FORAGE = { jungle: ['wild fruit', 0.28, 2], grove: ['wild fruit', 0.2, 1], edge: ['roots', 0.22, 1], heart: ['roots', 0.15, 1], hollows: ['roots', 0.06, 1], downs: ['roots', 0.22, 1], steppe: ['roots', 0.16, 1], pine: ['roots', 0.18, 1], crag: ['roots', 0.05, 1], snow: ['roots', 0.03, 1], marsh: ['roots', 0.2, 1], dunes: ['wild fruit', 0.02, 1], wilds: ['wild fruit', 0.34, 2] };
   function hash(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function u01(str) { return hash(str) / 4294967296; }
   function wcell(x, z) { var i = Math.floor(x / WCELL), j = Math.floor(z / WCELL); return { i: i, j: j, key: i + ',' + j, cx: (i + 0.5) * WCELL, cz: (j + 0.5) * WCELL }; }
@@ -295,9 +307,10 @@
   function travel(k, x, z, now, owner, fail) { // nobody runs faster than legs carry them between two acts on the ground
     var g = k.gather = k.gather || {}; if (owner || !g.last) return;
     var dist = Math.hypot(x - g.last.x, z - g.last.z), dt = Math.max(0, now - g.last.t) / 1000, G = GEO();
-    var nearWell = G && G.allPlaces().some(function (p) { return p.kind === 'well' && Math.hypot(p.x - x, p.z - z) < 120; });
+    var nearWell = G && placesBy(G, x, z, 120).some(function (p) { return p.kind === 'well'; });
     if (dist > TRAVEL * dt + 40 && !nearWell) fail('You could not have walked there since.');
   }
+  function placesBy(G, x, z, r) { return G.isHome && !G.isHome(x, z) ? G.placesNear(x, z, r) : G.allPlaces().filter(function (p) { return Math.hypot(p.x - x, p.z - z) < r; }); }
   function mark(k, x, z, now) { var g = k.gather = k.gather || {}; g.last = { x: Math.round(x), z: Math.round(z), t: now }; }
   function canLight(c, k, how, owner) {
     if (owner) return { ok: true, how: 'will' };
@@ -323,7 +336,7 @@
       var p = xz(a, fail), G = GEO(), zn = zoneOf(p.x, p.z);
       if (zn === 'city') fail('No fires in the City’s streets. Camp in the forest.');
       if (G && G.height(p.x, p.z) < 0.15) fail('Too wet to hold a fire.');
-      if (G && G.allPlaces().some(function (pl) { return Math.hypot(pl.x - p.x, pl.z - p.z) < 6; })) fail('Too close to something that should not burn. Move a few paces.');
+      if (G && placesBy(G, p.x, p.z, 60).some(function (pl) { return pl.kind === 'town' || Math.hypot(pl.x - p.x, pl.z - p.z) < 6; })) fail('Too close to something that should not burn. Move a few paces.');
       var kg = a.kg == null ? 3 : +a.kg; if (!(kg >= FIRE.minKg)) fail('A fire needs at least ' + FIRE.minKg + ' kg of wood to catch.');
       if (!owner && fuelHave(k) < kg - 1e-6) fail('You have ' + r1(fuelHave(k)) + ' kg of wood; that fire needs ' + r1(kg) + ' kg.');
       var lit = canLight(c, k, String(a.how || ''), owner); if (!lit.ok) fail(lit.why);
@@ -507,7 +520,7 @@
   EXT.bodySync = syncAct; COOL.bodySync = 15;
   (root.ELY_ACT_SPOILS = root.ELY_ACT_SPOILS || []).push(spoils);
 
-  root.ELY_CAMP = {
+  root.ELY_CAMP = { travel: travel, mark: mark, placesBy: placesBy,
     CLIMATE: CLIMATE, CLOTHES: CLOTHES, FIRE: FIRE, SHELTER: SHELTER, FOOD: FOOD, GEAR: GEAR, MAKE: MAKE, MEAT: MEAT, FUEL: FUEL,
     STORE_CAP: STORE_CAP, STORE0: STORE0, BASAL: BASAL, P_MAX: P_MAX, CAMP_MS: CAMP_MS, SITE_COOL: SITE_COOL, WCELL: WCELL, WOOD_REGROW: WOOD_REGROW,
     SHELTER_R: SHELTER_R, WARM_R: WARM_R, CAMP_R: CAMP_R, REST_R: REST_R, REST_RATE: REST_RATE, CORE0: CORE0, NOCTURNAL: NOCTURNAL, DIURNAL: DIURNAL,

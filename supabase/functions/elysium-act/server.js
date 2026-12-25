@@ -32,6 +32,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-folk.js"; // who lives here (v31)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-realm.js"; // what everyone shares (v25)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-beasts.js"; // new creatures and odd titles (v26)
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-lands.js"; // the wide world: its beasts, kings and people (v33)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-act.js";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
