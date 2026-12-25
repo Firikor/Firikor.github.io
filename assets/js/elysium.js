@@ -95,24 +95,20 @@
     this.gift = async function (target, gift) { var q = await sb.rpc('elysium_gift', { target: target, gift: gift }); err(q.error); };
     this.token = async function () { var r = await sb.auth.getSession(); return r.data.session && r.data.session.access_token; };
     /* v32: many servers. Each is a channel of its own; the lobby is one more, that only knows who is on which. The first keeps the old name */
-    this.lobby = function (me, cb) {
-      var ch = sb.channel('elysium-lobby', { config: { presence: { key: me.id } } }), at = null, up = false;
-      ch.on('presence', { event: 'sync' }, function () { var st = ch.presenceState(), L = []; for (var k in st) if (st[k].length) { var p = st[k][st[k].length - 1]; L.push({ id: p.id, alias: p.alias, s: p.s }); } cb(L); });
+    this.lobby = function (me, cb, hear) {
+      var ch = sb.channel('elysium-lobby', { config: { presence: { key: me.id }, broadcast: { self: false } } }), at = null, up = false; ['say', 'party'].forEach(function (ev) { ch.on('broadcast', { event: ev }, function (m) { if (hear) hear(ev, m.payload); }); });
+      ch.on('presence', { event: 'sync' }, function () { var st = ch.presenceState(), L = []; for (var k in st) if (st[k].length) { var p = st[k][st[k].length - 1]; L.push({ id: p.id, alias: p.alias, level: p.level, s: p.s, l: p.l }); } cb(L); });
       ch.subscribe(function (status) { if (status === 'SUBSCRIBED') { up = true; if (at) ch.track(at); else cb([]); } });
-      return { at: function (s) { at = { id: me.id, alias: me.alias, s: s }; if (up) ch.track(at); }, leave: function () { sb.removeChannel(ch); } };
+      return { at: function (s, l) { at = { id: me.id, alias: me.alias, level: me.level, s: s, l: l }; if (up) ch.track(at); }, send: function (ev, m) { if (up) ch.send({ type: 'broadcast', event: ev, payload: Object.assign({ id: me.id, alias: me.alias }, m) }); }, leave: function () { sb.removeChannel(ch); } };
     };
-    this.worldRoom = function (me, cb, srv) { // everyone walking the world: who is here (presence), where they are and what they say (broadcast)
-      var ch = sb.channel('elysium-world' + (srv && srv !== 'lantern' ? ':' + srv : ''), { config: { presence: { key: me.id }, broadcast: { self: false } } });
-      var ident = { id: me.id, alias: me.alias, species: me.species, level: me.level, look: lookOf(me), affinity: me.affinity };
-      ch.on('presence', { event: 'sync' }, function () { var st = ch.presenceState(), list = []; for (var k in st) if (st[k].length) list.push(st[k][st[k].length - 1]); cb.onSync(list); });
-      ch.on('broadcast', { event: 'pos' }, function (m) { cb.onPos(m.payload); });
-      ch.on('broadcast', { event: 'say' }, function (m) { cb.onSay(m.payload); });
-      ch.on('broadcast', { event: 'pvp' }, function (m) { if (cb.onPvp) cb.onPvp(m.payload); }); // people fighting people (v22)
-      ch.on('broadcast', { event: 'party' }, function (m) { if (cb.onParty) cb.onParty(m.payload); }); // parties (elysium-party-ui.js): display only
-      ch.subscribe(function (status) { if (status === 'SUBSCRIBED') ch.track(ident); });
-      return { pvp: function (m) { ch.send({ type: 'broadcast', event: 'pvp', payload: Object.assign({}, m, { id: me.id }) }); }, pos: function (p) { ch.send({ type: 'broadcast', event: 'pos', payload: Object.assign({ id: me.id, alias: me.alias, species: me.species, level: me.level, look: ident.look }, p) }); },
-        party: function (m) { ch.send({ type: 'broadcast', event: 'party', payload: Object.assign({ id: me.id, alias: me.alias }, m) }); },
-        say: function (t) { var m = { id: me.id, alias: me.alias, text: t }; ch.send({ type: 'broadcast', event: 'say', payload: m }); cb.onSay(m); }, leave: function () { sb.removeChannel(ch); } };
+    this.worldRoom = function (me, cb, srv) { // v33: areaRoom, over Supabase Realtime: one small channel for each square of land
+      return areaRoom(me, cb, function (key, ident, on) {
+        var ch = sb.channel('ely:' + (srv || 'lantern') + ':' + key, { config: { presence: { key: me.id }, broadcast: { self: false } } }), up = false;
+        ch.on('presence', { event: 'sync' }, function () { var st = ch.presenceState(), list = []; for (var k in st) if (st[k].length) list.push(st[k][st[k].length - 1]); on.list(list); });
+        ['pos', 'say', 'pvp'].forEach(function (ev) { ch.on('broadcast', { event: ev }, function (m) { on.got(ev, m.payload); }); });
+        ch.subscribe(function (status) { up = status === 'SUBSCRIBED'; if (up) ch.track(ident); });
+        return { send: function (ev, m) { if (up) ch.send({ type: 'broadcast', event: ev, payload: m }); }, close: function () { sb.removeChannel(ch); } };
+      });
     };
     this.room = function (me, cb) { // live presence + chat over Supabase Realtime; nothing is stored
       var ch = sb.channel('elysium-common-room', { config: { presence: { key: me.id }, broadcast: { self: true } } });
@@ -122,6 +118,29 @@
       ch.subscribe(function (status) { if (status === 'SUBSCRIBED') ch.track(info(cb.pos)); });
       cb.onSync([info(cb.pos)]);
       return { move: function (p) { ch.track(info(p)); }, say: function (t) { ch.send({ type: 'broadcast', event: 'say', payload: { id: me.id, alias: me.alias, text: t } }); }, leave: function () { sb.removeChannel(ch); } };
+    };
+  }
+
+  /* v33: the land is far too big for everybody to hear everybody. It is cut into squares 600 m across. You speak into the one you stand in, and listen to that and to any other within 170 m of you.
+     So what a person costs depends on who is near them, not on how many are playing; and with nobody near, nothing is sent at all. The more people close by, the less often each of them says where they are.
+     open(key, ident, on) joins one square: { send(event, message), close() }; it calls on.list(people) and on.got(event, message) */
+  var AREA = 600, EDGE = 170;
+  function areaRoom(me, cb, open) {
+    var subs = {}, here = null, last = 0, sig = '', ident = { id: me.id, alias: me.alias, species: me.species, level: me.level, look: lookOf(me), affinity: me.affinity }, gone = false;
+    function key(x, z) { return Math.floor(x / AREA) + '_' + Math.floor(z / AREA); }
+    function reach(x, z, m) { var o = {}; [-m, 0, m].forEach(function (a) { [-m, 0, m].forEach(function (b) { o[key(x + a, z + b)] = 1; }); }); return o; }
+    function people() { var o = {}; o[me.id] = ident; Object.keys(subs).forEach(function (k) { subs[k].list.forEach(function (p) { if (p && p.id && p.id !== me.id) o[p.id] = p; }); }); return o; }
+    function sync() { if (gone) return; var o = people(); cb.onSync(Object.keys(o).map(function (k) { return o[k]; })); }
+    function got(ev, m) { if (gone || !m || m.id === me.id) return; if (ev === 'pos') { var p = people()[m.id]; if (p) cb.onPos(Object.assign({}, p, m)); } else if (ev === 'say') cb.onSay(m); else if (ev === 'pvp' && cb.onPvp) cb.onPvp(m); }
+    function join(k) { var q = subs[k] = { list: [], ch: null }; q.ch = open(k, ident, { list: function (L) { if (subs[k] !== q) return; var n = q.list.length; q.list = L; if (L.length > n) sig = ''; sync(); }, got: got }); }
+    function walk(x, z) { var k; if (!isFinite(x) || !isFinite(z)) return; here = key(x, z); var want = reach(x, z, EDGE), keep = reach(x, z, EDGE + 90); for (k in want) if (!subs[k]) join(k); for (k in subs) if (!keep[k]) { subs[k].ch.close(); delete subs[k]; sync(); } }
+    function near() { return here && subs[here] ? subs[here].list.filter(function (p) { return p.id !== me.id; }).length : 0; }
+    function send(ev, m) { if (here && subs[here] && near()) subs[here].ch.send(ev, m); }
+    sync();
+    return {
+      pos: function (p) { walk(p.x, p.z); var n = near(); if (!n) return; var now = Date.now(), s2 = [p.x, p.y, p.z, p.yaw, p.anim, p.hp, p.g].join(), wait = p.fight ? 130 : n < 4 ? 230 : n < 9 ? 480 : n < 21 ? 950 : 1900; if (now - last < (s2 === sig ? 4000 : wait)) return; last = now; sig = s2; subs[here].ch.send('pos', Object.assign({ id: me.id }, p)); },
+      pvp: function (m) { send('pvp', Object.assign({}, m, { id: me.id })); }, say: function (t) { var m = { id: me.id, alias: me.alias, text: t }; send('say', m); cb.onSay(m); },
+      leave: function () { gone = true; Object.keys(subs).forEach(function (k) { subs[k].ch.close(); }); subs = {}; }, get squares() { return Object.keys(subs); }, get near() { return near(); }
     };
   }
 
@@ -193,18 +212,19 @@
       var cs = chars(), i = cs.findIndex(function (c) { return c.id === target; }); if (i < 0) throw new Error('No such soul.');
       var k = SYS.kit(cs[i]); if (gift === 'eden') k.gifts.eden = true; else k.gifts.godly = (k.gifts.godly || 0) + 1; store('chars', cs);
     };
-    this.lobby = function (me, cb) {
+    this.lobby = function (me, cb, hear) {
       var bc = 'BroadcastChannel' in window ? new BroadcastChannel('ely-lobby') : null, all = {}, at = null, tell = function () { if (bc && at) bc.postMessage(at); }, show = function () { var now = Date.now(); cb(Object.keys(all).filter(function (k) { return now - all[k].t < 7000; }).map(function (k) { return all[k]; })); };
-      if (bc) bc.onmessage = function (e) { var d = e.data || {}; if (d.ask) return tell(); if (d.id) { all[d.id] = Object.assign({ t: Date.now() }, d); show(); } }; if (bc) bc.postMessage({ ask: 1 }); var tm = setInterval(function () { if (at) all[me.id] = Object.assign({ t: Date.now() }, at); tell(); show(); }, 2500);
-      return { at: function (s) { at = { id: me.id, alias: me.alias, s: s }; all[me.id] = Object.assign({ t: Date.now() }, at); tell(); show(); }, leave: function () { clearInterval(tm); if (bc) bc.close(); } };
+      if (bc) bc.onmessage = function (e) { var d = e.data || {}; if (d.ask) return tell(); if (d.ev) { if (hear) hear(d.ev, d.m); return; } if (d.id) { all[d.id] = Object.assign({ t: Date.now() }, d); show(); } }; if (bc) bc.postMessage({ ask: 1 }); var tm = setInterval(function () { if (at) all[me.id] = Object.assign({ t: Date.now() }, at); tell(); show(); }, 2500);
+      return { send: function (ev, m) { if (bc) bc.postMessage({ ev: ev, m: Object.assign({ id: me.id, alias: me.alias }, m) }); }, at: function (s, l) { at = { id: me.id, alias: me.alias, level: me.level, s: s, l: l }; all[me.id] = Object.assign({ t: Date.now() }, at); tell(); show(); }, leave: function () { clearInterval(tm); if (bc) bc.close(); } };
     };
     this.worldRoom = function (me, cb, srv) { // offline: other tabs of this browser walk the same world
-      var bc = 'BroadcastChannel' in window ? new BroadcastChannel('ely-world' + (srv && srv !== 'lantern' ? ':' + srv : '')) : null, ident = { id: me.id, alias: me.alias, species: me.species, level: me.level, look: lookOf(me) };
-      if (bc) bc.onmessage = function (e) { var d = e.data || {}; if (d.t === 'pos') cb.onPos(d.p); else if (d.t === 'say') cb.onSay(d.m); else if (d.t === 'party' && cb.onParty) cb.onParty(d.m); else if (d.t === 'pvp' && cb.onPvp) cb.onPvp(d.m); };
-      cb.onSync([ident]);
-      return { pvp: function (m) { if (bc) bc.postMessage({ t: 'pvp', m: Object.assign({}, m, { id: me.id }) }); }, pos: function (p) { if (bc) bc.postMessage({ t: 'pos', p: Object.assign({}, ident, p) }); },
-        party: function (m) { if (bc) bc.postMessage({ t: 'party', m: Object.assign({ id: me.id, alias: me.alias }, m) }); },
-        say: function (t) { var m = { id: me.id, alias: me.alias, text: t }; cb.onSay(m); if (bc) bc.postMessage({ t: 'say', m: m }); }, leave: function () { if (bc) bc.close(); } };
+      return areaRoom(me, cb, function (key, ident, on) {
+        var bc = 'BroadcastChannel' in window ? new BroadcastChannel('ely:' + (srv || 'lantern') + ':' + key) : null, all = {}; if (!bc) { on.list([ident]); return { send: function () {}, close: function () {} }; }
+        var hi = function (ack) { bc.postMessage({ t: 'hi', p: ident, ack: ack }); }, show = function () { var now = Date.now(); on.list(Object.keys(all).filter(function (k) { return now - all[k].at < 12000; }).map(function (k) { return all[k].p; }).concat([ident])); };
+        bc.onmessage = function (e) { var d = e.data || {}; if (d.t === 'hi') { var fresh = !all[d.p.id]; all[d.p.id] = { p: d.p, at: Date.now() }; if (!d.ack) hi(1); if (fresh) show(); } else if (d.t === 'bye') { delete all[d.id]; show(); } else { if (all[(d.m || {}).id]) all[d.m.id].at = Date.now(); on.got(d.t, d.m); } };
+        hi(0); show(); var tm = setInterval(function () { hi(1); show(); }, 4000);
+        return { send: function (ev, m) { bc.postMessage({ t: ev, m: m }); }, close: function () { clearInterval(tm); bc.postMessage({ t: 'bye', id: me.id }); bc.close(); } };
+      });
     };
     this.room = function (me, cb) { // offline: other tabs of this browser share the room
       var bc = 'BroadcastChannel' in window ? new BroadcastChannel('ely-room') : null, peers = {};

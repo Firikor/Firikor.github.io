@@ -25,6 +25,7 @@ elysium-look.js
 elysium.js
 elysium-sound.js
 elysium-pics.js
+elysium-atlas-ui.js
 elysium-shell.js
 elysium-saga.js
 elysium-story-ui.js

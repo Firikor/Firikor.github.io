@@ -22,7 +22,7 @@ export function createLands(o) {
     for (let b = 0; b < NV; b++) {
       for (let a = 0; a < NV; a++) {
         const n = b * NV + a, k = (b + 1) * NG + a + 1, y = H[k], x = ox + a * s, z = oz + b * s, nx = (H[k - 1] - H[k + 1]) / (2 * s), nz = (H[k - NG] - H[k + NG]) / (2 * s), l = 1 / Math.sqrt(nx * nx + 1 + nz * nz); P[n * 3] = a * s; P[n * 3 + 1] = y; P[n * 3 + 2] = b * s; Q[n * 3] = nx * l; Q[n * 3 + 1] = l; Q[n * 3 + 2] = nz * l;
-        const m = G.mixAt(x, z), za = m.a.biome, zb = m.b.biome, kk = m.k; _c.copy(cols[za][0]); if (kk < 1) _c.lerp(cols[zb][0], (1 - kk)); const patch = G.fbm(x * 0.006, z * 0.006, 2) - 0.5, v = G.vnoise(x * 0.045, z * 0.045) - 0.5; _c.offsetHSL(patch * 0.035, patch * 0.12, patch * 0.09 + v * 0.045);
+        const m = G.mixAt(x, z), za = m.a.biome, zb = m.b.biome, kk = m.k; _c.copy(cols[za][0]); if (kk < 1) _c.lerp(cols[zb][0], (1 - kk)); const patch = G.fbm(x * 0.006, z * 0.006, 2) - 0.5, v = G.vnoise(x * 0.045, z * 0.045) - 0.5; _c.offsetHSL(patch * 0.05, patch * 0.1, 0).multiplyScalar(1 + patch * 0.55 + v * 0.28);
         const slope = 1 - l; if (za === 'snow' ? slope > 0.24 : slope > 0.16) _c.lerp(ROCK[za], clamp((slope - (za === 'snow' ? 0.24 : 0.16)) * 4.5, 0, 0.92)); if ((za === 'crag' || za === 'pine') && y > 130) _c.lerp(SNOW, clamp((y - 130 - v * 40) / 60, 0, 1) * clamp(1.3 - slope * 4, 0, 1));
         if (za === 'ash' && y > 250 && Math.hypot(x - m.a.x, z - m.a.z) < 110) _c.lerp(LAVA, 0.85); if (y < 3 && za !== 'marsh') _c.lerp(SAND, clamp((3 - y) / 2.4, 0, 0.8)); if (y < 0.4) _c.lerp(DEEP, clamp((0.4 - y) / 2, 0, 0.9));
         const pd = G.outerPathDist(x, z); if (pd < 5.5 && y > 0.3) _c.lerp(cols[za][1], clamp((5.5 - pd) / 2.6, 0, 0.92)); K[n * 3] = _c.r; K[n * 3 + 1] = _c.g; K[n * 3 + 2] = _c.b;
@@ -154,5 +154,5 @@ export function createLands(o) {
   /* you are about to be somewhere else: make what is there first */
   function prime(x, z, ms = 900) { const p = player.pos.clone(); player.pos.set(x, p.y, z); on = true; const end = performance.now() + ms; do { think(x, z); if (!work(60)) break; } while (performance.now() < end); player.pos.copy(p); }
   function clear() { queue.length = 0; job = null; for (const t of tiles.values()) if (t.mesh) { scene.remove(t.mesh); t.mesh.geometry.dispose(); } tiles.clear(); for (const c of cells.values()) drop(c); cells.clear(); for (const st of sites.values()) { drop(st); leave(st); } sites.clear(); }
-  return { groundAt, tick, prime, clear, VIEW, get on() { return on; }, get stats() { return { tiles: tiles.size, shown: shown.size, cells: cells.size, sites: sites.size, queue: queue.length, trees: TREES.length }; }, sites, get busy() { return queue.length > 0; } };
+  return { groundAt, tick, prime, clear, VIEW, get on() { return on; }, get stats() { return { tiles: tiles.size, shown: shown.size, cells: cells.size, sites: sites.size, queue: queue.length, trees: TREES.length }; }, sites, get busy() { return queue.length > 0 || !!job; } };
 }

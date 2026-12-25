@@ -495,3 +495,8 @@ body:has(.sysw) .toast, body:has(.fk) .toast, body:has(.h-dialog:not([hidden])) 
 .hud.touch .h-tut.sysc .skips { grid-column: 1 / -1; } .hud.touch.fight .h-tut.sysc .skips { display: none; } .stakes span { white-space: nowrap; } .hud.touch .fl { font-size: 14px; max-width: 58vw; white-space: normal; text-align: center; }
 .h-prompt kbd, .h-prompt .pic { flex: none; } .hud.touch .h-prompt { font-size: 14px; } .hud.touch .h-prompt { white-space: normal; line-height: 1.15; }
 .skips { display: flex; gap: 16px; } .h-tut.sysc .skips .linkish + .linkish { margin-left: 0; } .hud.touch .stakes { gap: 1px; } .hud.touch .stakes span { font-size: 10.5px; }
+
+/* v33: the atlas of the wide world */
+.map-card { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 28px); padding: 9px 14px 9px 10px; background: #2a1712f2; color: #f3e6cb; border: 1px solid #b98a4a; border-radius: 12px; }
+.map-card[hidden] { display: none; } .map-card img { width: 46px; height: 46px; flex: none; } .map-card div { display: grid; min-width: 0; } .map-card b { font: 700 19px/1.1 "Cormorant Garamond", serif; } .map-card small { color: #d9c49c; font-size: 13px; } .map-card .btn { flex: none; }
+.map-dive { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; color: #e8dcc8; font-size: 15px; } .map-dive b { font: 700 18px "Cormorant Garamond", serif; color: #9fe6d4; }

@@ -50,8 +50,8 @@
     grove: [[0.4, 'loam'], [1.2, 'clay'], [9, 'gravel']],
     heart: [[0.6, 'loam'], [1.4, 'clay'], [9, 'gravel']],
     hollows: [[0.4, 'scree'], [9, 'rock']],
-    downs: [[0.5, 'loam'], [1.4, 'clay'], [9, 'gravel']], steppe: [[0.7, 'loam'], [9, 'clay']], pine: [[0.3, 'peat'], [1.0, 'loam'], [9, 'gravel']], crag: [[0.3, 'scree'], [9, 'rock']],
-    snow: [[0.5, 'scree'], [9, 'rock']], marsh: [[1.6, 'peat'], [9, 'clay']], dunes: [[4, 'sand'], [9, 'gravel']], wilds: [[0.9, 'peat'], [9, 'clay']], glass: [[0.6, 'sand'], [9, 'clay']], ash: [[1.1, 'gravel'], [9, 'rock']], sea: [[2, 'sand'], [9, 'clay']],
+    downs: [[0.5, 'loam'], [1.4, 'clay'], [9, 'gravel']], steppe: [[0.7, 'loam'], [9, 'clay']], pine: [[0.4, 'loam'], [1.0, 'peat'], [9, 'gravel']], crag: [[0.3, 'scree'], [9, 'rock']],
+    snow: [[0.5, 'scree'], [9, 'rock']], marsh: [[1.6, 'peat'], [9, 'clay']], dunes: [[4, 'sand'], [9, 'gravel']], wilds: [[0.4, 'loam'], [1.2, 'peat'], [9, 'clay']], glass: [[0.6, 'sand'], [9, 'clay']], ash: [[1.1, 'gravel'], [9, 'rock']], sea: [[2, 'sand'], [9, 'clay']],
     yard: [[0.4, 'yard'], [9, 'rock']]            // the City's only earth: the training yard
   };
   /* tools: how well each bites each class of ground (a share of a good spade on soft earth) */

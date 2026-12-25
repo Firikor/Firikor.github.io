@@ -347,22 +347,23 @@ export function createWorld(opt) {
   }
   lightRoute([]);
   let objective = null, objNode = null, objT = 0;
-  function objPos() { if (!objective) return null; if (objective.npc) { const n = npcs.find((x) => x.id === objective.npc); return n ? { x: n.pos.x, z: n.pos.z } : null; } if (objective.place) { const p = G.place(objective.place); return p ? { x: (p.door || [p.x])[0], z: p.door ? p.door[1] : p.z } : null; } return { x: objective.x, z: objective.z }; }
+  let marker = null; /* a place you picked on the map yourself (v33): it goes before what the story wants */
+  function objPos() { if (marker) return marker; if (!objective) return null; if (objective.npc) { const n = npcs.find((x) => x.id === objective.npc); return n ? { x: n.pos.x, z: n.pos.z } : null; } if (objective.place) { const p = G.place(objective.place); return p ? { x: (p.door || [p.x])[0], z: p.door ? p.door[1] : p.z } : null; } return { x: objective.x, z: objective.z }; }
   /* v27: outside the City the way is marked too: small lamps on stones, standing along the path from where you are to where you are going. They stay put as you walk; they only light and go out */
-  let way = [], wayLen = 0, wayNext = null; const LAMPS = 44, lampS = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.2, 0.9, 6).translate(0, 0.45, 0), M.mat(M.COLOURS.BASALT2), LAMPS), lampF = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.15, 0).scale(1, 1.5, 1).translate(0, 1.2, 0), M.glow('#ffc56a', 3.2, { fog: false }), LAMPS); [lampS, lampF].forEach((q) => { q.count = 0; q.frustumCulled = false; scene.add(q); });
+  let way = [], wayLen = 0, wayNext = null, wayOf = null; const LAMPS = 44, lampS = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.2, 0.9, 6).translate(0, 0.45, 0), M.mat(M.COLOURS.BASALT2), LAMPS), lampF = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.15, 0).scale(1, 1.5, 1).translate(0, 1.2, 0), M.glow('#ffc56a', 3.2, { fog: false }), LAMPS); [lampS, lampF].forEach((q) => { q.count = 0; q.frustumCulled = false; scene.add(q); });
   const goalMark = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.translate(32, 30); g.beginPath(); g.moveTo(0, 26); g.lineTo(-17, -2); g.lineTo(0, -22); g.lineTo(17, -2); g.closePath(); g.fillStyle = '#ffd98a'; g.strokeStyle = '#1a1208'; g.lineWidth = 5; g.stroke(); g.fill(); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), sizeAttenuation: false, depthTest: false, depthWrite: false, fog: false, transparent: true })); s.scale.setScalar(0.05); s.center.set(0.5, 0); s.renderOrder = 50; s.visible = false; scene.add(s); return s; })();
   // and a shaft of the same light standing on the place itself, so that it can be found from a hill
   const goalBeam = (() => { const g = new THREE.CylinderGeometry(0.55, 0.55, 46, 14, 1, true).translate(0, 23, 0), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uK: { value: 1 } }, vertexShader: 'varying float vH; void main(){ vH = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float vH; uniform float uK; void main(){ float a = pow(1. - vH, 1.5) * .62 * uK; gl_FragColor = vec4(1., .74, .26, a); }' }), b = new THREE.Mesh(g, m), r = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.05, 6, 36).rotateX(Math.PI / 2), M.glow('#ffc56a', 2.4, { fog: false })); b.frustumCulled = false; b.add(r); r.position.y = 0.12; b.visible = false; scene.add(b); return b; })();
   function updateWay() {
     const o = objPos(), px = player.pos.x, pz = player.pos.z, up = boarded() || !!(BOARD && BOARD.falling); goalMark.visible = goalBeam.visible = !!o && !up && Math.hypot(o.x - px, o.z - pz) > 5; if (!o || up) { way = []; wayNext = null; wayLen = 0; lampS.count = lampF.count = 0; return; }
-    way = G.way(px, pz, o.x, o.z); goalMark.position.set(o.x, Math.max(0, G.height(o.x, o.z)) + 3, o.z); goalBeam.position.copy(goalMark.position).setY(goalMark.position.y - 3); goalBeam.material.uniforms.uK.value = clamp((Math.hypot(o.x - px, o.z - pz) - 6) / 14, 0, 1); let x = px, z = pz, L = 0, n = 0; wayNext = null;
+    if (wayOf && wayOf.x === o.x && wayOf.z === o.z && Math.hypot(wayOf.px - px, wayOf.pz - pz) < 14 && way.length > 1) { while (way.length > 1 && Math.hypot(way[0][0] - px, way[0][1] - pz) < 9) way.shift(); } else { way = G.way(px, pz, o.x, o.z); wayOf = { x: o.x, z: o.z, px, pz }; } if (marker && Math.hypot(o.x - px, o.z - pz) < 24 + (marker.r || 0)) { emit('reached', marker); marker = null; wayOf = null; } goalMark.position.set(o.x, Math.max(0, G.height(o.x, o.z)) + 3, o.z); goalBeam.position.copy(goalMark.position).setY(goalMark.position.y - 3); goalBeam.material.uniforms.uK.value = clamp((Math.hypot(o.x - px, o.z - pz) - 6) / 14, 0, 1); let x = px, z = pz, L = 0, n = 0; wayNext = null;
     way.forEach((w, i) => { const d = Math.hypot(w[0] - x, w[1] - z); if (!wayNext && L + d >= 15) { const k = d ? (15 - L) / d : 1; wayNext = [x + (w[0] - x) * k, z + (w[1] - z) * k]; } L += d; x = w[0]; z = w[1]; if (!w[2] || i === way.length - 1 || n >= LAMPS) return; const q = way[i + 1], dx = q[0] - x, dz = q[1] - z, l = Math.hypot(dx, dz) || 1, s = (Math.round(x * 3 + z * 7) & 1 ? 1 : -1) * 2.1, lx = x + dz / l * s, lz = z - dx / l * s; if (Math.hypot(lx - G.LASTLIGHT.x, lz - G.LASTLIGHT.z) < 4) return; dummyObj.position.set(lx, G.height(lx, lz), lz); dummyObj.rotation.set(0, i, 0); dummyObj.scale.setScalar(1); dummyObj.updateMatrix(); lampS.setMatrixAt(n, dummyObj.matrix); lampF.setMatrixAt(n++, dummyObj.matrix); });
     if (!wayNext) wayNext = [o.x, o.z]; wayLen = L; lampS.count = lampF.count = n; lampS.instanceMatrix.needsUpdate = lampF.instanceMatrix.needsUpdate = true;
   }
   function updateRoute() {
     updateWay(); const o = objPos(); if (!o) { if (objNode !== null) { lightRoute([]); objNode = null; } return; }
     if (G.zoneAt(player.pos.x, player.pos.z) !== 'city') { if (objNode !== 'out') { lightRoute([]); objNode = 'out'; } return; }
-    const from = G.nearestNode(player.pos.x, player.pos.z), to = objective.place && G.PLACE_NODE[objective.place] ? G.PLACE_NODE[objective.place] : G.nearestNode(o.x, o.z), key = from + '>' + to;
+    const from = G.nearestNode(player.pos.x, player.pos.z), to = !marker && objective && objective.place && G.PLACE_NODE[objective.place] ? G.PLACE_NODE[objective.place] : G.nearestNode(o.x, o.z), key = from + '>' + to;
     if (key !== objNode) { objNode = key; lightRoute(from === to ? [] : G.route(from, to)); }
   }
   // houses of the monks round the rim, braziers at the plaza, trees in stone planters along the avenue
@@ -1461,8 +1462,9 @@ export function createWorld(opt) {
       else if (p.kind === 'tablet') out.push({ kind: 'tablet', place: p, x: p.x, z: p.z, r: 3.5, label: 'Read ' + p.name.toLowerCase(), act: () => emit('discover', p) });
       else if (p.kind === 'shrine') out.push({ kind: 'shrine', place: p, x: p.x, z: p.z, r: 4, label: 'Kneel at the ' + p.name, act: () => emit('discover', p) });
       else if (p.kind === 'cache') out.push({ kind: 'cache', place: p, x: p.x, z: p.z, r: 2.8, label: 'Gather', act: () => emit('discover', p) });
-      else if (p.kind === 'well') out.push({ kind: 'well', place: p, x: p.x, z: p.z, r: 4, label: 'Drink from the ' + p.name, act: () => emit('discover', p) });
+      else if (p.kind === 'well') out.push({ kind: 'well', place: p, x: p.x, z: p.z, r: 4, get label() { return known.has(p.id) ? 'Go down the well' : 'Drink from the ' + p.name; }, act: () => emit(known.has(p.id) ? 'well' : 'discover', p) });
     }
+    { const p = G.place('well'); out.push({ kind: 'well', place: p, x: p.x, z: p.z, r: 4, get label() { return ((me.kit || {}).wells || []).length ? 'Go down the well' : null; }, act: () => emit('well', p) }); }
     out.push({ kind: 'pagoda', x: G.PEAK.x, z: G.PEAK.z + 13, r: 6, label: 'Speak to Azarius', act: () => emit('talk', 'azarius') });
     return out;
   }
@@ -1555,6 +1557,7 @@ export function createWorld(opt) {
     if (p.id === me.id) return;
     let r = remotes.get(p.id);
     if (!r) { r = makeEntity({ id: p.id, kind: 'remote', name: p.alias, H: 1.8, mass: 75, engageArgs: { kind: 'duel', foe: p.id, live: 1 }, model: M.humanoid(p.look, p.species, { god: SYS().isOwner(p) }), target: new THREE.Vector3() }); r.model.traverse((m) => { m.userData.ent = r; }); r.model.userData.ent = r; remotes.set(p.id, r); r.pos.set(p.x, p.y, p.z); }
+    { const dtp = (performance.now() - (r.seen || 0)) / 1000, dx = p.x - (r.px != null ? r.px : p.x), dz = p.z - (r.pz != null ? r.pz : p.z), L = Math.hypot(dx, dz); r.px = p.x; r.pz = p.z; r.tv = p.anim !== 'idle' && dtp > 0.05 && dtp < 2.6 && L < 45 * dtp ? [dx / dtp, dz / dtp] : null; if (Math.hypot(p.x - r.pos.x, p.z - r.pos.z) > 60) r.pos.set(p.x, p.y, p.z); } // v33: they say where they are less often when there are many; between times they go on the way they were going
     r.target.set(p.x, p.y, p.z); r.yawT = p.yaw; r.level = p.level; r.affinity = p.affinity; r.species = p.species; r.anim = p.anim; r.seen = performance.now(); r.party = p.party || null; if (p.hp != null) { r.hpK = clamp(+p.hp || 0, 0, 1); if (r.maxHp) r.hp = Math.max(1, Math.round(r.maxHp * r.hpK)); } r.st.guard = p.g ? 1 : 0;
     const ak = JSON.stringify(p.arm || null); if (ak !== r.armK && ak.length < 400) { r.armK = ak; const ok = (q) => (q && window.ELY_ITEMS && window.ELY_ITEMS.FORMS[q.form] && window.ELY_ITEMS.MAT[q.mat] ? { form: q.form, mat: q.mat, L: clamp(+q.L || 1, 0.1, 4), w: clamp(+q.w || 0, 0, 0.4), t: clamp(+q.t || 0.01, 0.002, 0.2) } : null); try { I3.attach(r.model, ok((p.arm || [])[0]), ok((p.arm || [])[1])); } catch (e) { /* bare hands */ } }
   }
@@ -1670,7 +1673,7 @@ export function createWorld(opt) {
     { const w = wild ? dd * 2.1 / G.SIZE : 1; water.scale.set(w, 1, w); water.position.x = wild ? Math.round(cx / 40) * 40 : 0; water.position.z = wild ? Math.round(cz / 40) * 40 : 0; }
     for (const e of entities) if (e.model && e !== player) { e.far = Math.hypot(e.pos.x - cx, e.pos.z - cz) > Math.min(160, dd); e.model.visible = !e.far && !e.hidden; }
   }
-  let last = performance.now(), raf = 0, hudT = 0, zone = null, presenceT = 0, regenT = 0, fps = 60, alive = true;
+  let last = performance.now(), raf = 0, hudT = 0, zone = null, landK = null, presenceT = 0, regenT = 0, fps = 60, alive = true;
   function frame(now) {
     if (!alive) return;
     raf = requestAnimationFrame(frame);
@@ -1776,7 +1779,7 @@ export function createWorld(opt) {
       if (STUDIO.on && (e.kind === 'monster' || e.kind === 'pet')) continue;
       if ((e.kind === 'monster' || e.kind === 'foe') && !e.practice) ai(e, dt);
       else if (e.kind === 'pet') petTick(e, dt);
-      else if (e.kind === 'remote') { e.pos.lerp(e.target, 1 - Math.pow(0.02, dt)); e.yaw = lerpAngle(e.yaw, e.yawT || 0, 0.2); e.st.speed = e.anim === 'run' ? 5 : e.anim === 'walk' ? 2 : 0; if (e.cool > 0) e.cool -= dt; for (const q in e.status) if (e.status[q] > 0) e.status[q] -= dt; if (enc && enc.foe === e && tooFar(e)) finish('flee'); if (now - e.seen > 15000) dropRemote(e.id); }
+      else if (e.kind === 'remote') { if (e.tv && performance.now() - e.seen < 2300) { e.target.x += e.tv[0] * dt; e.target.z += e.tv[1] * dt; const gy = groundAt(e.target.x, e.target.z); if (Math.abs(gy - e.target.y) < 2.6) e.target.y = gy; } e.pos.lerp(e.target, 1 - Math.pow(0.02, dt)); e.yaw = lerpAngle(e.yaw, e.yawT || 0, 0.2); e.st.speed = e.anim === 'run' ? 5 : e.anim === 'walk' ? 2 : 0; if (e.cool > 0) e.cool -= dt; for (const q in e.status) if (e.status[q] > 0) e.status[q] -= dt; if (enc && enc.foe === e && tooFar(e)) finish('flee'); if (now - e.seen > 15000) dropRemote(e.id); }
       else if (e.kind === 'npc') {
         const d = e.pos.distanceTo(player.pos); e.st.speed = 0;
         if (e.path && e.path.length) {
@@ -1820,17 +1823,18 @@ export function createWorld(opt) {
     if (best !== promptFor) { promptFor = best; emit('prompt', best ? best.label : null); }
     // wells announce themselves as you pass
     for (const p of G.WORLD_PLACES) if (p.kind === 'well' && !known.has(p.id) && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 7) { known.add(p.id); emit('discover', p); }
+    if (LANDS) LANDS.tick(dt);
     // the air changes with the land
     const zn0 = G.zoneAt(player.pos.x, player.pos.z), airC = AIR[zn0] || AIR.city;
     scene.fog.color.lerp(_sunC.copy(FOG_NOW).lerp(airC.c, zn0 === 'city' ? 0 : 0.3), Math.min(1, dt * 0.6)); // each land tints it
     scene.fog.density += ((HQ ? airC.d : airC.d * (G.isHome(player.pos.x, player.pos.z) ? 1.35 : 2)) * (MATT ? 1 + MATT.rain * 1.6 + MATT.smokeHere * 14 : 1) - scene.fog.density) * Math.min(1, dt * 0.6);
     // zones
     const zn = G.zoneAt(player.pos.x, player.pos.z);
-    if (zn !== zone) { zone = zn; emit('zone', zn); }
+    const lk = G.isHome(player.pos.x, player.pos.z) ? zn : G.landAt(player.pos.x, player.pos.z).id; if (lk !== landK) { landK = lk; zone = zn; emit('zone', zn); } else zone = zn;
     objT -= dt; if (objT <= 0) { objT = 0.5; updateRoute(); }
     // the HUD, ten times a second
     hudT -= dt; if (hudT <= 0) { hudT = 0.1; emit('hud', hud()); }
-    presenceT -= dt; if (presenceT <= 0) { presenceT = enc && enc.foe.kind === 'remote' ? 0.14 : 0.25; for (const q of [...remotes.values()]) { const gone = performance.now() - q.seen; if (gone > (here.has(q.id) ? 60000 : 9000)) dropRemote(q.id); } emit('presence', { level: me.level, hp: +(player.hp / player.maxHp).toFixed(2), g: holding && holding.pose ? 1 : 0, party: me.kit && me.kit.party ? me.kit.party.id : undefined, arm: armLite(), x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), yaw: +player.yaw.toFixed(2), anim: player.st.speed > 4 ? 'run' : player.st.speed > 0.5 ? 'walk' : 'idle' }); }
+    presenceT -= dt; if (presenceT <= 0) { presenceT = enc && enc.foe.kind === 'remote' ? 0.14 : 0.25; for (const q of [...remotes.values()]) { const gone = performance.now() - q.seen; if (gone > (here.has(q.id) ? 60000 : 9000)) dropRemote(q.id); } emit('presence', { fight: enc && enc.foe.kind === 'remote' ? 1 : undefined, level: me.level, hp: +(player.hp / player.maxHp).toFixed(2), g: holding && holding.pose ? 1 : 0, party: me.kit && me.kit.party ? me.kit.party.id : undefined, arm: armLite(), x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), yaw: +player.yaw.toFixed(2), anim: player.st.speed > 4 ? 'run' : player.st.speed > 0.5 ? 'walk' : 'idle' }); }
   }
   function petTick(p, dt) {
     const tgt = enc && locked && !locked.dead ? locked : null;
@@ -1878,7 +1882,7 @@ export function createWorld(opt) {
       draw: drawing ? drawing.k : null, loose: !phone && !noLock && !paused && enabled && !isLocked(), gcd: Math.max(0, Math.max(ready.body, ready.soul) - gms), lanes: { body: Math.max(0, ready.body - gms), soul: Math.max(0, ready.soul - gms) }, maxSta: player.maxSta, casting: castState ? { name: castState.s.name, mech: (castState.s.recipe || castState.s).mech || null, made: (castState.s.recipe || {}).made || null, p: clamp((gms - castState.start) / Math.max(1, castState.until - castState.start), 0, 1), win: castState.weave && castState.q == null ? tr().window * (player.wounds.head > 0 ? 0.5 : 1) / Math.max(1, castState.until - castState.start) : 0 } : null, sneak: sneaking, senses: { blind: clamp(Math.max(player.wounds.eyes / 6, (player.status.blind || 0) / 2), 0, 1), deaf: clamp(player.wounds.ears / 5, 0, 1) }, near: entities.filter((e) => e.kind === 'monster' && !e.dead && flatDist(e, player) < 45), day: daylight, yaw: yawCam + Math.PI, laid: LAYS ? LAYS.list() : [], wounds: Object.keys(player.wounds).filter((w) => player.wounds[w] > 0),
       aim: (() => { const B = BODY(); if (!locked || !locked.src || !B || locked.dead) return null; const a = B.aim(me, locked.src, aimSel, null); return a.part ? { name: a.part.name, ch: Math.round(a.chance * 100), mult: a.mult } : { name: 'the body', ch: 0, n: aimables(locked).length }; })(),
       holding: holding ? { name: holding.s.name, tech: holding.s.tech || null, ms: Math.round(gms - holding.t0) } : null, guard: !!(holding && holding.pose), invisible: !!player.invis, sensing: !!MF.senseOn,
-      clock: clock(), threats: threats(), focus: foc ? 2 : CTL.focus ? 1 : 0, target: locked ? targetInfo(locked) : null, combat: !!enc, objective: (() => { const o = objPos(); return o ? { label: objective.label || '', x: o.x, z: o.z, d: Math.hypot(o.x - player.pos.x, o.z - player.pos.z), way, len: wayLen, next: wayNext } : null; })(), fps: Math.round(fps), status: Object.keys(player.status).filter((k) => player.status[k] > 0), shield: player.shield || 0
+      clock: clock(), threats: threats(), focus: foc ? 2 : CTL.focus ? 1 : 0, target: locked ? targetInfo(locked) : null, combat: !!enc, objective: (() => { const o = objPos(); return o ? { label: (marker || objective || {}).label || '', x: o.x, z: o.z, d: Math.hypot(o.x - player.pos.x, o.z - player.pos.z), way, len: wayLen, next: wayNext } : null; })(), fps: Math.round(fps), status: Object.keys(player.status).filter((k) => player.status[k] > 0), shield: player.shield || 0
     };
   }
   const AIR = { city: { c: new THREE.Color('#2a2143'), d: 0.0022 }, edge: { c: new THREE.Color('#25283a'), d: 0.0032 }, hollows: { c: new THREE.Color('#2c2433'), d: 0.0042 }, jungle: { c: new THREE.Color('#14302c'), d: 0.0055 }, grove: { c: new THREE.Color('#1d2b24'), d: 0.0045 }, heart: { c: new THREE.Color('#123236'), d: 0.0036 },
@@ -1904,6 +1908,7 @@ export function createWorld(opt) {
     pause(p) { paused = !!p; for (const k in keys) keys[k] = false; if (p) { holdEnd(); undraw(); unlock(true); } else if (wantLock) { wantLock = false; lock(); } },
     /* something on the screen has to be clicked: give the mouse back while it is there */
     cursor(on) { if (on) { if (isLocked()) { freed = true; unlock(); } } else if (freed) { freed = false; if (!paused) lock(); } },
+    get marker() { return marker; }, setMarker(p) { marker = p ? { x: p.x, z: p.z, r: p.clear || 0, label: p.label || p.name || 'There', id: p.id } : null; wayOf = null; objNode = undefined; updateRoute(); },
     setObjective(o) { objective = o || null; objNode = undefined; updateRoute(); },
     npcGoTo(id, placeOrXZ) {
       const e = npcs.find((x) => x.id === id); if (!e) return;

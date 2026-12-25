@@ -8,9 +8,9 @@ export function widen(G, { hash2, vnoise, fbm, ridged, sst, lerp }) {
   G.HOME = HOME; G.REACH = 1700 * 19 / 2; G.LIMIT = 16000;
   /* ───── countries ───── one to a square of a loose grid, each with its own weather, shape and people */
   G.BIOMES = {
-    downs: { name: 'downs', col: '#5b7a3c', path: '#7a6242', like: 'edge' }, steppe: { name: 'grassland', col: '#8f8a48', path: '#8a744c', like: 'grove' }, pine: { name: 'pine forest', col: '#33523c', path: '#5a4a38', like: 'edge' },
-    crag: { name: 'high crags', col: '#6d675f', path: '#6a5c50', like: 'hollows' }, snow: { name: 'snow', col: '#dfe6ee', path: '#a9adb5', like: 'hollows' }, marsh: { name: 'marsh', col: '#4d5a3a', path: '#6a5a3c', like: 'jungle' },
-    dunes: { name: 'desert', col: '#cfa766', path: '#b08a54', like: 'hollows' }, wilds: { name: 'deep jungle', col: '#2d6a42', path: '#6b5236', like: 'jungle' }, glass: { name: 'salt flats', col: '#c9c4cf', path: '#a89fa8', like: 'heart' }, ash: { name: 'ash fields', col: '#3a3336', path: '#4f443f', like: 'hollows' }, sea: { name: 'sea', col: '#2b3f4a', path: '#2b3f4a', like: 'jungle' }
+    downs: { name: 'downs', col: '#668a42', path: '#7a6242', like: 'edge' }, steppe: { name: 'grassland', col: '#a39a50', path: '#8a744c', like: 'grove' }, pine: { name: 'pine forest', col: '#4a6a48', path: '#5a4a38', like: 'edge' },
+    crag: { name: 'high crags', col: '#7a736a', path: '#6a5c50', like: 'hollows' }, snow: { name: 'snow', col: '#dfe6ee', path: '#a9adb5', like: 'hollows' }, marsh: { name: 'marsh', col: '#66724a', path: '#6a5a3c', like: 'jungle' },
+    dunes: { name: 'desert', col: '#cfa766', path: '#b08a54', like: 'hollows' }, wilds: { name: 'deep jungle', col: '#46844c', path: '#6b5236', like: 'jungle' }, glass: { name: 'salt flats', col: '#c9c4cf', path: '#a89fa8', like: 'heart' }, ash: { name: 'ash fields', col: '#4a4144', path: '#6a5a50', like: 'hollows' }, sea: { name: 'sea', col: '#2b3f4a', path: '#2b3f4a', like: 'jungle' }
   };
   const NAMES = {
     downs: ['The Skirts', 'Hollin', 'Barley Reach', 'Three Mothers', 'Sallow', 'Merrow Down', 'The Nibbled Hills', 'Oxlip', 'Tarrow', 'Penny Vale', 'Lark’s Turning', 'Ashwell'],
