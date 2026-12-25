@@ -129,7 +129,7 @@
     // v16: spells woven by hand in the fight: each description is checked again here, against your soul as it is
     Object.keys(woven || {}).slice(0, 16).forEach(function (id) { if (!/^r:[a-z0-9]{1,12}$/.test(id) || !woven[id] || typeof woven[id] !== 'object') return; var ck = PHYS.check(c, woven[id], ''); if (ck.ok) byId[id] = Object.assign({ id: id, woven: 1, lv: 1 }, PHYS.toSpell('Woven', '', ck)); });
     var st = SYS.stats(c), owner = isOwner(c), foe = e.foe, foeHp = foe.st ? foe.st.hp : SYS.stats(foe).hp;
-    var gate = SYS.RT.gate(st.agi, 0.82), mp = st.mp, back = PHYS.turned(c), low = 0, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, terrain = D.zoneTerrain[e.zone] || 'city', blows = {}, BD = root.ELY_BODY, aimed = 0, slack = 0;
+    var gate = SYS.RT.gate(st.agi, 0.82), mp = st.mp, back = PHYS.turned(c), low = 0, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, heldN = 0, terrain = D.zoneTerrain[e.zone] || 'city', blows = {}, BD = root.ELY_BODY, aimed = 0, slack = 0;
     var ART = root.ELY_ARTS, seq = { n: 0 }, arts = {}, LAY = root.ELY_LAY, laid = [];
     var bad = []; casts.forEach(function (x) { try { cast1(x); } catch (err) { if (!err.game) throw err; bad.push(err.message); } }); // v31: one cast that does not add up is left out. It no longer costs you the whole fight
     function cast1(x) {
@@ -145,6 +145,7 @@
       if (!s) fail('A cast in that fight is not one of your skills.');
       if (ART && (s.weapon || tid === 'punch')) { var ast = s.weapon ? ART.styleOf(s.form) : 'fist', as = ART.judge(c, s, ast, x, seq, +x.t || 0); if (!as) fail('Your ' + (s.name || 'weapon').toLowerCase() + ' had not come back to your hand.'); s = as; arts[ast] = (arts[ast] || 0) + 1; }
       var t = +x.t; if (!(t >= 0) || t > dur + 1000) fail('That fight’s timings do not add up.');
+      if (x.h) { if (!(s.recipe && s.recipe.when) || ++heldN > 3) fail('Nothing was waiting.'); used[s.id] = (used[s.id] || 0) + 1; dmg += SYS.expectedHit(c, s, foe, { terrain: terrain }) * 0.9; return; } // v33: set before the fight began, and paid for then
       var fl = gate(t, s); if (!fl) fail('You cannot move that fast.');
       if (last !== null) {
         var seep = (t - last) / 1000 * SYS.RT.mpRegen(st.mp), dk = LAY.drank(laid, last, t, st.mp); mp = Math.min(st.mp, mp + (back ? 0 : seep) + dk); low = clamp(low - seep + dk, 0, st.mp); // low: the least a soul that runs backwards can be holding
@@ -161,7 +162,7 @@
         dmg += h; best = Math.max(best, h); if ((s.fx || []).some(function (f) { return f === 'burn' || f === 'poison'; })) dmg += foeHp * 0.1; }
     }
     if (laid.dot) dmg += foeHp * 0.1; if (e.help) dmg += foeHp * e.help; // a beast you once let live
-    slam = clamp(+slam || 0, 0, foeHp * 0.3); dmg += slam; // v26: walls, trees and falls
+    slam = clamp(+slam || 0, 0, foeHp * 0.4); dmg += slam; // v26: walls, trees and falls
     var k = SYS.kit(c);
     if (pet && k.tamed.length && k.petOn) { var pp = SYS.petOf(c, k.tamed[Math.min(k.pet || 0, k.tamed.length - 1)]); if (pp) dmg += Math.floor(dur / 2000) * SYS.expectedHit(c, { p: pp.p, phys: 1, school: pp.school, fx: [] }, foe, { terrain: terrain }); }
     // v14: what the world did to them: the same casts run through the same matter (elysium-matter.js)

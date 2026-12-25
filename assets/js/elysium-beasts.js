@@ -69,6 +69,8 @@
     ['drum', 'Percussionist', 'Five toads. They heard you coming. Everyone heard you coming.', function (k) { return kills(k, 'Drum Toad') >= 5; }, { might: 0.03 }, 0],
     ['way', 'In The Way', 'Three Pilgrims set out. You have changed the ending.', function (k) { return kills(k, 'Pilgrim') >= 3; }, { vitality: 0.04 }, 0],
     ['glass', 'Seven Years', 'You broke three of them. That is twenty-one years, if anybody is counting.', function (k) { return kills(k, 'Glass Stag') >= 3; }, { might: 0.07, vitality: -0.04 }, 0],
+    ['met4', 'Two At Once', 'You have noticed four things that only happen when two other things do.', function (k) { return Object.keys(k.met || {}).length >= 4; }, { control: 0.04 }, 1],
+    ['met12', 'Knows How It Ends', 'Fire, water, iron, sand. You have introduced everybody to everybody.', function (k) { return Object.keys(k.met || {}).length >= 12; }, { control: 0.08, allXp: 0.03 }, 2],
     ['king1', 'Somebody Had To', 'You killed a king. A small one, in the scheme of things. Nobody in the scheme of things had tried.', function (k) { return Object.keys(k.kings || {}).length >= 1; }, { might: 0.03 }, 0],
     ['king5', 'Regicide, Casual', 'Five countries have had to change what they frighten their children with.', function (k) { return Object.keys(k.kings || {}).length >= 5; }, { might: 0.05, vitality: 0.03 }, 1],
     ['king20', 'The Vacancy', 'Twenty thrones, nobody in them. You keep meaning to sit down.', function (k) { return Object.keys(k.kings || {}).length >= 20; }, { might: 0.08, control: 0.05 }, 2],

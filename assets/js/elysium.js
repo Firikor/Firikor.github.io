@@ -51,7 +51,7 @@
     };
     this.world = async function () { var q = await sb.from('world').select('value').eq('key', 'storms').maybeSingle(); return (q.data && q.data.value) || { count: 0 }; };
     this.book = async function () { var q = await sb.from('world').select('value').like('key', 'skill:%').limit(500); return q.error ? [] : q.data.map(function (x) { return x.value; }); };
-    this.land = async function (rev) { if (rev != null) { var p = await sb.from('world').select('value->rev').eq('key', 'realm').maybeSingle(); if (!p.error && p.data && p.data.rev === rev) return null; } var q = await sb.from('world').select('value').eq('key', 'realm').maybeSingle(); return (q.data && q.data.value) || { rev: 0 }; };
+    this.land = async function (rev, id) { var page = id ? 'realm:' + id : 'realm'; if (rev != null) { var p = await sb.from('world').select('value->rev').eq('key', page).maybeSingle(); if (!p.error && p.data && p.data.rev === rev) return null; } var q = await sb.from('world').select('value').eq('key', page).maybeSingle(); return (q.data && q.data.value) || { rev: 0 }; };
     this.setWorld = async function (v) { var q = await sb.from('world').upsert({ key: 'storms', value: v }); err(q.error); };
     this.create = async function (id, alias, pick) {
       if (!pick.look) pick = Object.assign({}, pick, { look: LOOK.auto(alias, pick.species) });
@@ -159,7 +159,7 @@
     this.session = async function () { var id = load('session', null); return chars().find(function (c) { return c.id === id; }) || null; };
     this.world = async function () { return load('world', { count: 0 }); };
     this.setWorld = async function (v) { store('world', v); };
-    this.land = async function (rev) { var v = load('realm', { rev: 0 }); return rev != null && v.rev === rev ? null : v; };
+    this.land = async function (rev, id) { var v = load(id ? 'realm:' + id : 'realm', { rev: 0 }); return rev != null && v.rev === rev ? null : v; };
     this.book = async function () { return load('book', []); };
     this.signUp = async function (alias, pw, pick) {
       var cs = chars();
@@ -184,9 +184,9 @@
       var c = JSON.parse(JSON.stringify(cs[i])), foe = args && args.foe != null ? cs.filter(function (x) { return x.id === args.foe; })[0] : null;
       var rowsFn = window.ELY_ACT_ROWS && window.ELY_ACT_ROWS[action], rows = null; // other souls an action reads (elysium-party.js), read-only
       if (rowsFn) { rows = {}; rowsFn(c, args || {}).forEach(function (id) { var o = cs.filter(function (x) { return String(x.id) === String(id); })[0]; if (o) rows[o.id] = ACT.guard(JSON.parse(JSON.stringify(o))); }); }
-      var uses = window.ELY_REALM && window.ELY_REALM.USES[action], realm0 = uses ? load('realm', { rev: 0 }) : null, was = uses ? JSON.stringify(realm0) : '';
+      var uses = window.ELY_REALM && window.ELY_REALM.USES[action], page = uses ? window.ELY_REALM.sheet(action, args) : 'realm', realm0 = uses ? load(page, { rev: 0 }) : null, was = uses ? JSON.stringify(realm0) : '';
       var r = ACT.run(c, action, args, { now: Date.now(), world: load('world', { count: 0 }), roster: ACT.ACTIONS_WITH_ROSTER[action] ? cs : null, foe: foe, rows: rows, realm: uses ? realm0 : undefined });
-      if (uses) { var now2 = r.realm || realm0; if (JSON.stringify(now2) !== was) { now2.rev = (now2.rev || 0) + 1; store('realm', now2); r.res.land = now2; } }
+      if (uses) { var now2 = r.realm || realm0; if (JSON.stringify(now2) !== was) { now2.rev = (now2.rev || 0) + 1; store(page, now2); if (page === 'realm') r.res.land = now2; else r.res.sheet = { key: page, value: now2 }; } }
       if (!r.nosave) { cs[i] = r.me; store('chars', cs); }
       if ((action === 'bind' || action === 'attempt') && r.res && r.res.spell && r.res.spell.recipe && window.ELY_WEAVE) { var bk = load('book', []), old = window.ELY_WEAVE.inBook(bk, r.res.spell.recipe), pg = window.ELY_WEAVE.entry(old, r.me, r.res.spell); store('book', bk.filter(function (e) { return e.kind !== pg.kind; }).concat([pg])); r.res.page = pg; }
       return { me: r.me, res: r.res };

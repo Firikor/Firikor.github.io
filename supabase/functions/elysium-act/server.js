@@ -24,6 +24,7 @@ import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-dig.js"; // digging and the pack (v5): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-matter.js"; // what the world is made of (v14)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-lay.js"; // energy put somewhere and kept there (v24): load before elysium-weave.js
+import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-lay.js"; // energy put somewhere and kept there (v24): load before elysium-meet.js"; // where two kinds of magic meet (v33)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-weave.js"; // descriptions into parts (v16)
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-party.js"; // parties and the Rootwarden (v6): load before elysium-act.js
 import "https://cdn.jsdelivr.net/gh/Firikor/Firikor.github.io@3ad41dcd0eed46eb8a15b39d5fccaf1bf3ffebff/assets/js/elysium-moves.js"; // moves of your own design (v6): load before elysium-act.js
@@ -94,7 +95,7 @@ async function readWeave(sb, uid, text) {
   if (!Deno.env.get("LLM_API_KEY") || !(await aiAllowed(sb, uid))) return null;
   const o = await ask([{ role: "system", content: WV.teach() }, { role: "user", content: String(text).slice(0, 500) }], { json: true, max: 900, ms: 9000 });
   if (!o || !Array.isArray(o.parts)) return null;
-  const v = { parts: o.parts.slice(0, 6), means: clean(o.means, 200), note: clean(o.note, 200) }; READ.set(key, v); if (READ.size > 500) READ.delete(READ.keys().next().value);
+  const v = { parts: o.parts.slice(0, 6), when: WV.WHEN && WV.WHEN[o.when] ? o.when : undefined, means: clean(o.means, 200), note: clean(o.note, 200) }; READ.set(key, v); if (READ.size > 500) READ.delete(READ.keys().next().value);
   try { await sb.from("world").upsert({ key, value: v }); } catch (_) { /* it can be read again */ }
   return v;
 }
@@ -208,7 +209,7 @@ export async function handle(req, sb) {
 
     if (TRADE_ACTS[action]) ctx.tradeSalt = await tradeSalt();
     // v25: the shared record. Two people may change it at once, so it is written only if nobody else has since, and tried again if they have
-    const RL = globalThis.ELY_REALM, uses = RL && RL.USES[action];
+    const RL = globalThis.ELY_REALM, uses = RL && RL.USES[action], page = uses && RL.sheet ? RL.sheet(action, args) : "realm"; // v33: outside the valley, a sheet to a country
     let out = null, cur = rev, saved = null;
     const put = async (m) => { // your own row, only if nothing else of yours has changed it since
       m.kit.rev = (cur || 0) + 1; const patch = {}; for (const col of WRITABLE) if (col in m) patch[col] = m[col];
@@ -219,21 +220,21 @@ export async function handle(req, sb) {
     const orig = uses ? structuredClone(me) : null, undo = async () => { if (saved) await put(structuredClone(orig)); };
     for (let n = 0; ; n++) {
       let was = "", row = null;
-      if (uses) { const q = await sb.from("world").select("value").eq("key", "realm").maybeSingle(); if (q.error) throw new Error(q.error.message); row = q.data; ctx.realm = (row && row.value) || { rev: 0 }; was = JSON.stringify(ctx.realm); }
+      if (uses) { const q = await sb.from("world").select("value").eq("key", page).maybeSingle(); if (q.error) throw new Error(q.error.message); row = q.data; ctx.realm = (row && row.value) || { rev: 0 }; was = JSON.stringify(ctx.realm); }
       const before = ctx.realm && ctx.realm.rev || 0;
       try { out = ACT.run(uses ? structuredClone(orig) : me, action, args, ctx); } catch (e) { await undo(); throw e; }
       if (!uses || JSON.stringify(out.realm) === was) break;
       const mine = await put(out.me); if (!mine.data) return json({ error: "Something else changed your character a moment ago. Try again." }, 409, h); saved = mine;
       out.realm.rev = before + 1;
-      const w = row ? await sb.from("world").update({ value: out.realm }).eq("key", "realm").eq("value->>rev", String(before)).select("key") : await sb.from("world").insert({ key: "realm", value: out.realm }).select("key");
-      if (!w.error && w.data && w.data.length) { out.res.land = out.realm; break; }
+      const w = row ? await sb.from("world").update({ value: out.realm }).eq("key", page).eq("value->>rev", String(before)).select("key") : await sb.from("world").insert({ key: page, value: out.realm }).select("key");
+      if (!w.error && w.data && w.data.length) { if (page === "realm") out.res.land = out.realm; else out.res.sheet = { key: page, value: out.realm }; break; }
       if (w.error && w.error.code !== "23505") { console.error("the shared world was not saved:", w.error.message); out.res.alone = 1; break; } // what you did still happened to you: only the others do not see it
       if (n >= 4) { await undo(); return json({ error: "Everybody is doing something at once. Try again." }, 409, h); }
       await new Promise((r) => setTimeout(r, 40 + Math.random() * 120));
     }
     if (out.nosave) return json({ me, res: out.res }, 200, h);
 
-    if (!saved || uses && !out.res.land) saved = await put(out.me);
+    if (!saved || uses && !out.res.land && !out.res.sheet) saved = await put(out.me);
     if (!saved.data) return json({ error: "Something else changed your character a moment ago. Try again." }, 409, h);
     if ((action === "bind" || action === "attempt") && out.res?.spell?.recipe) { // the book of skills (v18): one row of the world table for each kind of skill
       try { const WV = globalThis.ELY_WEAVE, key = WV.bookKey(out.res.spell.recipe), p = await sb.from("world").select("value").eq("key", key).maybeSingle(); const page = WV.entry(p.data?.value, saved.data, out.res.spell), wr = await sb.from("world").upsert({ key, value: page }); if (wr.error) throw wr.error; out.res.page = page; } catch (e) { console.error("book", e); /* the skill is made either way */ }

@@ -106,7 +106,7 @@
   }
   /* what the world says back */
   var HOOK = { solved: solved, stall: stall, jobdone: function (r) { done(r); worked(r); }, spared: function (o) { ui().banner(o.name, 'It looks at you for a long moment, and goes. +' + ((o.got || {}).xp || 0) + ' xp', 'win'); }, friend: function (c) { ui().banner(c.name, 'It remembers you.', 'win'); }, held: function (r) { ui().banner(r.held, r.from ? 'It was ' + r.from + '’s. It is yours.' : 'Your colours are up.', 'win'); }, vow: vow,
-    realmCall: function (o) { return call(o[0], o[1], o[2]); }, realmLand: function (rev) { return X.realm().land(rev); } };
+    realmCall: function (o) { return call(o[0], o[1], o[2]); }, realmLand: function (q) { return X.realm().land(Array.isArray(q) ? q[0] : q, Array.isArray(q) ? q[1] : undefined); } };
   Object.assign(X.world3d.hooks, HOOK);
   window.ELY_REALMUI = { rob: rob, refused: refused, lawDone: lawDone, talk: talk, panel: panel, stall: stall, vow: vow, demon: demon, hooks: HOOK, _come: function () { var w = W(); if (w && !comes) come(w, Math.max(2, kit().wanted || 0)); }, get open() { return !!open; } };
 })();

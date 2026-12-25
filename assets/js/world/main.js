@@ -43,7 +43,7 @@ export function createWorld(opt) {
   const hooks = opt.hooks || {}, emit = (k, v) => { if (hooks[k]) try { return hooks[k](v); } catch (e) { console.error(e); } };
   const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
   const Q = opt.quality || (phone ? 'low' : 'high');
-  const HQ = Q === 'high'; let LANDS = null;
+  const HQ = Q === 'high'; let LANDS = null, FLOOR = null;
   const container = opt.container;
   const renderer = new THREE.WebGLRenderer({ antialias: HQ, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, HQ ? 1.75 : 1));
@@ -517,6 +517,7 @@ export function createWorld(opt) {
     else if (k === 'KeyH') { if (!e.repeat) throwKey(true); }
     else if (k === 'KeyY') emit('menu', 'arms');
     else if (k === 'KeyT') tame();
+    else if (k === 'Digit9' || k === 'Numpad9') { if (FORMS3) FORMS3.happen('call', locked) || emit('toast', 'Nothing of yours is waiting to be called.'); }
     else if (k === 'KeyR') { if (bowed()) { if (!e.repeat) drawBow(true); } else strikeKey(); }
     else if (k === 'KeyC') emit('menu', 'status');
     else if (k === 'KeyI') { if (window.ELY_INV) window.ELY_INV.toggle(); else emit('menu', 'status'); } // the pack (elysium-inventory-ui.js)
@@ -603,8 +604,9 @@ export function createWorld(opt) {
   // the ground your feet find is the ground you see: the drawn triangle, not the formula behind it (stairs keep their steps' height)
   const GS = G.SIZE / SEG, GW = SEG + 1;
   let BOARD = null; const boarded = () => !!(BOARD && BOARD.on);
-  function groundAt(x, z) {
+  function groundAt(x, z, bare) { // bare: without what somebody has built on it
     if (BOARD && BOARD.on) { const b = BOARD.ground(x, z); if (b != null) return b; }
+    if (FLOOR && bare !== 1) { const t = FLOOR(x, z, player.pos.y); if (t != null) { const h = groundAt(x, z, 1); return t > h ? t : h; } }
     if (G.onStair(x, z)) return G.rampY(x); if (REALM) { const b = REALM.floor(x, z, player.pos.y); if (b != null) return b; }
     if (LANDS && !G.isHome(x, z)) return LANDS.groundAt(x, z); if (G.onClimb(x, z)) return G.climbY(z);
     const fi = (x + G.SIZE / 2) / GS, fj = (z + G.SIZE / 2) / GS, i = Math.floor(fi), j = Math.floor(fj); if (i < 0 || j < 0 || i >= SEG || j >= SEG) return G.height(x, z);
@@ -1165,11 +1167,31 @@ export function createWorld(opt) {
     const d = clamp((s.recipe && s.recipe.distance) || 6, 1.5, 60), sc = PHYS() && PHYS().scatter ? PHYS().scatter(me, d) * Math.sqrt(Math.random()) : 0, sa = Math.random() * 6.283, x = player.pos.x + Math.sin(player.yaw) * d + Math.cos(sa) * sc, z = player.pos.z + Math.cos(player.yaw) * d + Math.sin(sa) * sc; // it lands within your scatter
     return { ghost: true, pos: new THREE.Vector3(x, G.height(x, z), z), vel: new THREE.Vector3(), status: {}, mass: 1e6, r: 0.4, H: 0.4, hp: 1, maxHp: 1 }; }
   function hitT(def, s, k, o) { if (def && def.ghost) return null; if (def && def !== player && s && !(o && o.tech === 'space') && SYS().RT.lane(s) === 'soul') soulAt(player, () => MF.center(def, _sv), (o && o.J) || 300, 'on' + (def.id || def.name)); else if (def && s && s.laid) soulAt(player, () => MF.center(def, _sv), 400, 'on' + (def.id || def.name)); if (s.carry) k *= s.carry; const r = applyHit(player, def, s, k, o); if (r && r.landed && o && o.J > 60 && !def.practice) stopUntil = performance.now() + clamp(25 + Math.sqrt(o.J) * 0.9, 35, 130); if (r && r.landed) emit('did', 'hit:' + ((o && o.tech) || s.tech || s.id)); return r; }
+  /* v33: what two kinds of magic do where they meet. A body carries what has touched it for a few seconds; the next thing to arrive finds it there (elysium-meet.js says what comes of it) */
+  function met(def, s) {
+    const T = window.ELY_MEET, r = s.recipe || (s.mech ? s : null); if (!T || !r || def === player || def.thing || !def.pos) return; const now = T.halves(r); if (!now.length && !s.weapon) return; if (s.weapon && !now.includes('stone')) now.push('stone');
+    const m = def.mt = def.mt || {}, on = {}; for (const h in m) if (gms - m[h] < (h === 'wet' || h === 'iron' || h === 'sand' ? 9000 : 5200)) on[h] = 1; if (def.status.freeze > 0) on.ice = 1; if (def.glass > gms) on.glassy = 1; if (MATT && (MATT.rain > 0.3 || def.swim || MATT.sim && MATT.sim.pool && (() => { try { return MATT.sim.pool(MATT.sim.cell(Math.floor(def.pos.x), Math.floor(def.pos.z))) > 1; } catch (e) { return false; } })())) on.wet = 1;
+    for (const q of T.meets(on, now)) { if ((def.mc || (def.mc = {}))[q.id] > gms) continue; def.mc[q.id] = gms + 6000; happened(def, q); } if (on.glassy && now.includes('stone')) { def.glass = 0; happened(def, T.BY.shatter, 'the glass goes in'); } for (const h of now) m[h] = gms;
+  }
+  function happened(def, q, say) {
+    const p = def.pos, top = p.clone().setY(p.y + (def.H || 1.6) + 0.75), near = (R) => entities.filter((e) => e !== def && !e.dead && !e.hidden && (e.kind === 'monster' || e.kind === 'foe') && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < R), cy = p.y + (def.H || 1.6) * 0.5, puff = (c, n, w, v) => MF.dust(p.x, cy, p.z, n, w, v, new THREE.Color(c), null, 1.4), stun = (e, t) => { e.status.stun = Math.max(e.status.stun || 0, t); if (e.windup && !e.windup.heavy) { e.windup = null; e.st.windup = 0; } };
+    emit('float', { text: say || q.name, pos: top, col: '#fff0c0', life: 1700 }); emit('sound', { k: 'hit', pos: p, heavy: 1 }); shake = Math.max(shake, 0.22); if (!def.studio) emit('met', q.id);
+    switch (q.id) {
+      case 'crack': puff('#e8f4ff', 22, 0.7, 4); def.status.corrode = 6; MF.stagger(def, 1); break; case 'steam': puff('#eef2f5', 46, 1.8, 3.4); [def, ...near(4)].forEach((e) => { e.status.blind = Math.max(e.status.blind || 0, 3); knock(e, dirTo(player, e, new THREE.Vector3()), 3.4, 1.6); }); break;
+      case 'through': MF.screenFlash(0.18); stun(def, 1.3); near(7).filter((e) => (e.mt || {}).wet && gms - e.mt.wet < 9000 || MATT && MATT.rain > 0.3 || e.swim).slice(0, 4).forEach((e) => { stun(e, 1); if (FORMS3) FORMS3.bolt('current', p.clone().setY(cy), e.pos.clone().setY(e.pos.y + 0.8), 0.8, 0.12); worldHurt(e, { k: 'meet', d: (e.maxHp || 100) * q.d * 0.7, label: q.name }); }); break;
+      case 'set': def.status.freeze = Math.max(def.status.freeze || 0, 2.6); puff('#d8f0ff', 20, 0.6, 1.2); MF.cool(def, 80, true); break; case 'burnoff': puff('#ffb050', 34, 1.4, 6); puff('#5a4a3a', 16, 1.6, 2.4); MF.quake(p.x, p.z, 900, 3); [def, ...near(4)].forEach((e) => { e.status.burn = 4; knock(e, dirTo(def === e ? player : def, e, new THREE.Vector3()), 4, 2); if (e !== def) worldHurt(e, { k: 'meet', d: (e.maxHp || 100) * q.d * 0.6, label: q.name }); }); break;
+      case 'bellows': puff('#ff8a30', 30, 1.1, 4.5); MF.heat(def, 900, false, 1); def.status.burn = 8; near(3.6).forEach((e) => { e.status.burn = 4; MF.heat(e, 600, false, 0.6); }); break; case 'rod': MF.screenFlash(0.24); stun(def, 1.6); if (FORMS3) FORMS3.bolt('current', p.clone().setY(p.y + 13), p.clone().setY(cy), 1.6, 0.1); break;
+      case 'prism': MF.screenFlash(0.3); def.status.blind = 5; near(9).slice(0, 3).forEach((e) => { e.status.blind = 4; if (FORMS3) FORMS3.bolt('light', p.clone().setY(cy), e.pos.clone().setY(e.pos.y + 1), 0.7, 0.1); worldHurt(e, { k: 'meet', d: (e.maxHp || 100) * q.d * 0.6, label: q.name }); }); break;
+      case 'bite': puff('#b8d850', 20, 0.8, 1.8); def.status.corrode = 9; def.status.weaken = Math.max(def.status.weaken || 0, 5); break; case 'glass': puff('#d8f4ea', 16, 0.6, 1); def.glass = gms + 7000; def.status.slow = Math.max(def.status.slow || 0, 4); break; case 'shatter': puff('#e6f6ff', 36, 0.7, 7); def.status.freeze = 0; MF.stagger(def, 1.2); break; case 'pits': puff('#a86a40', 18, 0.7, 1.6); def.status.corrode = 8; break;
+    }
+    if (def.studio || def.kind === 'remote' || def.practice) return; const cap = (def.maxHp || 100) * 0.28 - (def.metD || 0), d = Math.min(Math.max(0, cap), (def.maxHp || 100) * q.d * (def.type === 'boss' ? 0.6 : 1)); if (d >= 1) { def.metD = (def.metD || 0) + d; setTimeout(() => { if (!def.dead) worldHurt(def, { k: 'meet', d, label: say || q.name }); }, 90); }
+  }
   function applyHit(atk, def, s, k, o = {}) {
     if (def.dead || def.ghost) return null; if (atk === player && LAYS && LAYS.live.length && !s.laid && !s.self && SYS().RT.lane(s) === 'body') { const b = LAYS.blow(s); s = b.s; k *= b.m; }
     if (def === player && atk !== player && atk.pos && LAYS && LAYS.live.length && flatDist(atk, player) - (atk.r || 0.5) < 3) LAYS.thorn(atk);
     if (def.kind === 'remote') return atk === player && !s.self ? pvpHit(def, s, k, o) : null;
     const J = o.J ? ' · ' + fmtJ(o.J) + (o.extra ? ' · ' + o.extra : '') : '';
+    if (atk === player && !s.self && !s.heal && (def.studio || !def.practice)) met(def, s);
     if (def.studio) { const h = SYS().expectedHit(me, s, def.src, { terrain: terrainHere(def.pos) }) * k * (s._q != null ? s._q : 0.95); STUDIO.took(h); emit('float', { text: (h >= 1 ? Math.round(h) : h.toFixed(1)) + J, pos: def.pos.clone().setY(def.pos.y + (def.H || 1.8)), col: '#fff2c8' }); def.hurt = 0.2; def.hitDir = dirTo(atk, def, new THREE.Vector3()); emit('sound', { k: 'hit', pos: def.pos, kk: 0.3 }); for (const f of (s.fx || [])) if (/^(stun|freeze|slow|shock)$/.test(f)) def.status[f] = 1.4; return { landed: true, dmg: h }; }
     if (def.practice) { if (def.onHit && atk === player) { def.onHit(s, k, o); if (def.thing) { if (!o.quiet) emit('float', { text: fmtJ((o.J || s.joules || 200)), pos: def.pos.clone().setY(def.pos.y + 2.2), col: '#ffd98a' }); emit('sound', { k: 'hit', pos: def.pos, kk: 0.2 }); return { landed: true, dmg: 0 }; } } if (!o.quiet || J) emit('float', { text: 'hit' + J, pos: def.pos.clone().setY(def.pos.y + 2), col: '#ffd98a' }); return { landed: true, dmg: 0 }; }
     const atkSrc = atk === player ? me : atk.src, defSrc = def === player ? me : def.src;
@@ -1206,7 +1228,7 @@ export function createWorld(opt) {
     if (def.shield > 0) { const ab = Math.min(def.shield, dmg); def.shield -= ab; dmg -= ab; if (ab > 0) MF.ward(def, atk.pos.clone().setY(atk.pos.y + 1)); }
     if (atk === player && def !== player && HABIT && BUILT[def.fam]) dmg *= HABIT.struck(def, s, o.J);
     if (atk === player && def !== player) { dmg = strikePart(def, s, dmg) * (s._q != null ? s._q : s.recipe ? 0.85 : 1); if (!def.engaged && def.kind !== 'pet') dmg = Math.min(dmg, Math.max(0, def.hp - 1)); }
-    dmg = Math.round(dmg); if (!(dmg >= 0)) return null;
+    dmg = Math.round(dmg); if (!(dmg >= 0)) return null; if (def === player && atk !== player && dmg > 0 && FORMS3) setTimeout(() => FORMS3.happen('struck', atk), 60);
     if (def === player && !(enc && enc.foe && enc.foe.engageArgs)) woundMe(dmg);
     lastLoud = gms; emit('sound', { k: 'hit', pos: def.pos, k2: 0, kk: dmg / Math.max(1, def.maxHp) }); if (def !== player && dmg > def.maxHp * 0.06) emit('sound', { k: 'hurt', pos: def.pos, fam: def.fam });
     def.hp -= dmg; def.hurt = 0.25; def.hitDir = dirTo(atk, def, new THREE.Vector3());
@@ -1489,7 +1511,7 @@ export function createWorld(opt) {
     const d = Math.max(0, Math.round(h.d)), top = e.pos.clone().setY(e.pos.y + (e.H || 1.6) + 0.2); if (e === player && SYS().isOwner(me)) return;
     if (h.dv) { knock(e, _q.set(h.nx, 0, h.nz), Math.min(9, h.dv), h.dv > 2 ? 1 : 0); MF.stagger(e, 0.7); if (h.dv > 1.5) e.status.stun = Math.max(e.status.stun || 0, 0.7); emit('sound', { k: 'hit', pos: e.pos, heavy: 1 }); }
     if (h.k === 'shock' && h.J > 20) { e.status.stun = Math.max(e.status.stun || 0, Math.min(1.6, 0.5 + h.J / 200)); if (e.windup) { e.windup = null; e.st.windup = 0; } }
-    if (!d) return; emit('float', { text: d + ' · ' + { slam: 'into something hard · ' + fmtJ(h.J), fall: 'the fall · ' + fmtJ(h.J), fire: 'burning', rock: 'crushed · ' + fmtJ(h.J), shock: 'current · ' + fmtJ(h.J), tree: 'felled on · ' + fmtJ(h.J) }[h.k], pos: top, col: e === player ? '#ff6b6b' : '#ffb56b' });
+    if (!d) return; emit('float', { text: d + ' · ' + (h.label || { slam: 'into something hard · ' + fmtJ(h.J), fall: 'the fall · ' + fmtJ(h.J), fire: 'burning', rock: 'crushed · ' + fmtJ(h.J), shock: 'current · ' + fmtJ(h.J), tree: 'felled on · ' + fmtJ(h.J) }[h.k]), pos: top, col: e === player ? '#ff6b6b' : '#ffb56b' });
     e.hurt = 0.2; e.hitDir = e.hitDir || new THREE.Vector3(1, 0, 0);
     if (e === player) { if (player.dead || (BOARD && (BOARD.on || BOARD.falling))) return; player.hp -= d; if (enc) enc.taken += d; emit('hurt', d); if (h.dv) shake = Math.max(shake, 0.35); if (player.hp <= 0) die(); return; }
     if (e.studio) { STUDIO.took(h.d); return; }
@@ -1501,11 +1523,14 @@ export function createWorld(opt) {
   const GEST = window.ELY_WEAVE ? createGesture({ player, me }) : null;
   SOULS = createSouls({ scene, player, me, HQ, isOwner: (c) => SYS().isOwner(c) });
   LAYS = window.ELY_LAY ? createLay({ scene, G, player, me, ground: groundAt, MF, emit, mark: (m) => REALM && !STUDIO.on && !boarded() && REALM.leave(m), hit: hitT, knock, entities, getTarget: () => (locked && !locked.dead ? locked : player), techAgi: (e) => (e.src && SYS().stats(e.src).agi) || 13, quake: (k) => { shake = Math.max(shake, k); }, keys, dieNow: () => die(), remoteFoe: () => (enc && enc.foe.kind === 'remote' ? enc.foe : null), soul: soulAt }) : null;
-  const FORMS3 = window.ELY_WEAVE ? createForms({ mark: (m) => REALM && !STUDIO.on && !boarded() && REALM.leave(m), lay: () => LAYS, soul: (at, E, k, o) => soulAt(player, at, E, k || (typeof at === 'function' ? 'f' : 'at' + Math.round(at.x / 3) + ',' + Math.round(at.z / 3)), o), gesture: GEST, scene, player, me, HQ, ground: groundAt, MF, emit, MATT, hit: hitT, strike: applyHit, knock, aimAt, solidAt, falloff, entities }) : null;
+  const FORMS3 = window.ELY_WEAVE ? createForms({ mark: (m) => REALM && !STUDIO.on && !boarded() && REALM.leave(m), lay: () => LAYS, soul: (at, E, k, o) => soulAt(player, at, E, k || (typeof at === 'function' ? 'f' : 'at' + Math.round(at.x / 3) + ',' + Math.round(at.z / 3)), o), gesture: GEST, scene, player, me, HQ, ground: groundAt, MF, emit, MATT, hit: hitT, strike: applyHit, knock, aimAt, solidAt, falloff, entities,
+    tell: (b, life) => { if (remotes.size) emit('pvp', { k: 'build', b, life }); }, fightId: () => (enc ? enc.id : null),
+    freed: (s, was, t) => { if (!enc || was === enc.id || t && t !== enc.foe) return; if (s.improv && s.recipe) { enc.woven = enc.woven || {}; const js = JSON.stringify(s.recipe); let h = 5381; for (let i = 0; i < js.length; i++) h = Math.imul(h, 33) ^ js.charCodeAt(i); s.id = 'r:' + (h >>> 0).toString(36); if (Object.keys(enc.woven).length < 16) enc.woven[s.id] = s.recipe; } enc.casts.push({ t: Math.round(performance.now() - enc.t0), s: s.id, h: 1 }); } // it was set before this fight began
+  }) : null; if (FORMS3) FLOOR = FORMS3.floor;
   const BODY = () => window.ELY_BODY, WEAVE = createWeave({ scene, ground: groundAt, HQ });
-  if (window.ELY_REALM && opt.mode === 'play') REALM = createRealm({ scene, G, player, me, ground: groundAt, emit, npc, addCollider, removeCollider, INTER, makeEntity, MF, entities, knock, DIG, MATT, trees: TREES, sneak: () => sneaking, lays: () => LAYS, foe: () => enc ? { enc: enc.id, foe: enc.foe } : null,
+  if (window.ELY_REALM && opt.mode === 'play') REALM = createRealm({ scene, G, player, me, ground: groundAt, emit, npc, addCollider, removeCollider, INTER, makeEntity, MF, entities, knock, DIG, MATT, trees: TREES, forms: FORMS3, sneak: () => sneaking, lays: () => LAYS, foe: () => enc ? { enc: enc.id, foe: enc.foe } : null,
     dropEntity(e, keep) { if (locked === e) setTarget(null); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); if (!keep) freeModel(e.model); }, hurtMe(n, why) { if (player.dead || SYS().isOwner(me)) return; player.hp -= n; emit('hurt', n); emit('float', { text: '−' + n + ' ' + why, pos: player.pos.clone().setY(player.pos.y + 2), col: '#ff6b6b' }); if (player.hp <= 0) die(); },
-    call: (a, o, q) => Promise.resolve(emit('realmCall', [a, o, q])), land: (rev) => Promise.resolve(emit('realmLand', rev)) });
+    call: (a, o, q) => Promise.resolve(emit('realmCall', [a, o, q])), land: (rev, id) => Promise.resolve(emit('realmLand', [rev, id])) });
   if (opt.mode === 'play') LANDS = createLands({ scene, G, HQ, player, emit, terrainMat, VCOL, addCollider, removeCollider, TREES, PROPS, INTER, dropNpc, kit: () => me.kit || {}, view: () => viewFar, light: () => daylight, wind: (x, z) => { const M2 = window.ELY_MATTER; return M2 && M2.wind ? M2.wind(x, z, Date.now()).U : 2.5; },
     npc: (...q) => { const e = npc(...q); e.inter = { kind: 'npc', ent: e, x: e.pos.x, z: e.pos.z, r: 3.2, label: 'Talk to ' + e.name, act: () => emit('talk', e.talk) }; INTER.push(e.inter); return e; },
     regrown: (L) => { if (REALM && REALM.felled) REALM.felled(L); },
@@ -1534,6 +1559,7 @@ export function createWorld(opt) {
     if (m.k === 'act') { const ms = clamp(+m.ms || 400, 120, 4000); if (m.shape && r.model.userData.arms) { r.arts = r.arts || createArts({ scene, player: r, ground: groundAt, solidAt, entities: [], emit: () => {}, me: {}, land: () => {}, lost: () => {} }); r.arts.begin({ shape: String(m.shape), castMs: ms }); setTimeout(() => r.arts.hit(), ms); } else r.st.cast = 0.4; emit('sound', { k: 'whoosh', pos: r.pos }); return; }
     if (m.k === 'realm') { if (REALM) REALM.soon(); return; }
     if (m.k === 'soul') { if (SOULS && Array.isArray(m.p) && m.p.length === 3 && m.p.every((x) => isFinite(+x)) && !boarded()) { const at = new THREE.Vector3(+m.p[0], +m.p[1], +m.p[2]); if (at.distanceTo(r.pos) < 80) SOULS.manifest(r, at, 0, { key: r.id + 's', R: clamp(+m.R || 1, 0.3, 8) }); } return; }
+    if (m.k === 'build') { const b = m.b || {}; if (FORMS3 && !boarded() && /^(bridge|stairs|platform|dome)$/.test(b.form) && [b.x, b.z, b.a, b.L, b.h, b.w].every((x) => isFinite(+x)) && Math.hypot(b.x - r.pos.x, b.z - r.pos.z) < 30) FORMS3.raise({ form: b.form, x: +b.x, z: +b.z, a: +b.a, L: clamp(+b.L, 0, 46), h: clamp(+b.h, 0, 22), w: clamp(+b.w, 0.5, 7), stuff: /^[a-z]{3,6}$/.test(b.stuff || '') ? b.stuff : 'stone', col: /^#[0-9a-f]{6}$/i.test(b.col || '') ? b.col : undefined }, { life: clamp(+m.life || 20, 2, 120) }); return; }
     if (m.k === 'lay') { if (LAYS && m.r && typeof m.r === 'object' && window.ELY_LAY.el(m.r) && !boarded()) { const q = window.ELY_LAY.keep(m.r, { mech: m.r.mech, energy: clamp(+m.r.energy || 1, 1, 1e7), lasts: +m.r.lasts }); if (/^#[0-9a-f]{6}$/i.test(m.r.col || '')) q.col = m.r.col; if (q.at !== 'me' && q.at !== 'blade') LAYS.begin(q, q.energy, r); } return; }
     if (m.to !== me.id) return;
     if (m.k === 'hit') {
@@ -1806,7 +1832,7 @@ export function createWorld(opt) {
     if (MATT && !boarded() && !(BOARD && BOARD.falling)) MATT.tick(dt);
     if (HAMLET && HAMLET.step && !boarded() && (storyT -= dt) <= 0) { storyT = 1; const H = HAMLET.HEART; clearMonsters((e) => e.engaged || e.dead || !(e.pos.x > -350 && e.pos.x < 60 && Math.abs(e.pos.z) < 240 || HAMLET.standing && Math.hypot(e.pos.x - H.x, e.pos.z - H.z) < 70)); } // nothing wild walks into the middle of the story
     if (HAMLET && !boarded()) HAMLET.tick(dt); DRG.tick(dt);
-    STUDIO.tick(dt); if (ART3) ART3.tick(dt); if (FORMS3) FORMS3.tick(dt);
+    STUDIO.tick(dt); if (ART3) ART3.tick(dt); if (FORMS3) { FORMS3.tick(dt); const wf = enc && enc.foe, wu = wf && wf.windup; if (wu && !wu.seen && (wu.t == null || wu.t < 0.45)) { wu.seen = 1; FORMS3.happen('swing', wf); } }
     if (!boarded() && !(BOARD && BOARD.falling)) LIFE.tick(dt); tellTick(); ATTK.show(enc && enc.foe, dt, camera); reticleTick();
     if (enc && entities.indexOf(enc.foe) < 0) finish('flee'); // never fight something that is not there
     { let c = null, cd = 3; for (const e of entities) if (e.kind === 'monster' && e.dead && !e.studied && e.deadT > 1.2 && !e.hidden) { const d = flatDist(e, player); if (d < cd) { cd = d; c = e; } } corpseEntry.of = c; if (c) { corpseEntry.x = c.pos.x; corpseEntry.z = c.pos.z; corpseEntry.label = 'Study the fallen ' + c.name.toLowerCase(); } else corpseEntry.label = null; }
@@ -1922,7 +1948,7 @@ export function createWorld(opt) {
     get controls() { return Object.assign({}, CTL); },
     setControls(o) { Object.assign(CTL, o || {}); try { localStorage.setItem('ely.ctl', JSON.stringify(CTL)); } catch (e) {} },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
-    jump, roll, interact, cast, focus: focusKey, get eyes() { return camL === 0; }, zoomTo: setView, swapView() { setView(camL ? 0 : camWas); }, cycleTarget() { cycleTarget(); if (phone && locked && !CTL.focus) faceTo(locked); }, tame, strike: () => bowed() ? (drawBow(true), drawBow(false)) : strikeKey(), bow: drawBow, lookBy(dx, dy) { turn(dx * 0.006 * sens, dy * 0.005 * sens); }, get bowed() { return bowed(); }, get hotbar() { return skills; },
+    jump, roll, interact, cast, focus: focusKey, get eyes() { return camL === 0; }, zoomTo: setView, swapView() { setView(camL ? 0 : camWas); }, cycleTarget() { cycleTarget(); if (phone && locked && !CTL.focus) faceTo(locked); }, tame, release: () => FORMS3 && (FORMS3.happen('call', locked) || emit('toast', 'Nothing of yours is waiting to be called.')), strike: () => bowed() ? (drawBow(true), drawBow(false)) : strikeKey(), bow: drawBow, lookBy(dx, dy) { turn(dx * 0.006 * sens, dy * 0.005 * sens); }, get bowed() { return bowed(); }, get hotbar() { return skills; },
     get _scene() { return scene; }, get bodies() { return entities; }, get story() { return HAMLET; }, pvp, wrath, get dragon() { return DRG.on; }, azarius: DRG, sky: SKY, place(x, z, yaw) { if (LANDS && !G.isHome(x, z)) LANDS.prime(x, z); player.pos.set(x, G.height(x, z) + 0.1, z); player.vel.set(0, 0, 0); if (yaw != null) { player.yaw = yaw; yawCam = yaw + Math.PI; } },
     stats() { const i = renderer.info; return { lvl, viewFar: Math.round(viewFar), fps: Math.round(fps), tickMs: +perf.tick.toFixed(2), renderMs: +perf.render.toFixed(2), frameMs: +perf.frame.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs ? i.programs.length : 0, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }; },
 

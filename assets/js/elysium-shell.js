@@ -46,7 +46,7 @@
   async function rise() { var s = sitting; if (!s) return; sitting = null; clearInterval(s.tm); s.el.remove(); W.sit(false); var r = await call('meditate', { op: 'rise' }, true); if (r) toast('You get up. ' + PHYS.hm(r.m) + ' in all.'); }
   function nextCard() { if (!cards.length) { carding = false; return; } if (document.querySelector('.sysw, .sg, .fk, .subs.on, .heartbar, #curtain:not(.up)') || (H.dialog && !H.dialog.hidden) || (panel && !panel.hidden) || (W && W.encounter)) return setTimeout(nextCard, 900); titleCard(cards.shift()); setTimeout(nextCard, 5600); }
   async function call(action, args, quiet) {
-    try { var r = await X.realm().act(me(), action, args || {}), had = (SYS.kit(me()).titles || []).map(function (t) { return t.id; }); X.setMe(r.me); earned(had); if (r.res && r.res.woke && action !== 'saga') wokeUp(r.res.woke); if (W) W.setMe(X.me()); if (r.res && r.res.page) addPage(r.res.page); if (r.res && r.res.land) { if (W && W.realm) { W.realm.apply(r.res.land); W.landChanged(); } delete r.res.land; } return r.res || {}; }
+    try { var r = await X.realm().act(me(), action, args || {}), had = (SYS.kit(me()).titles || []).map(function (t) { return t.id; }); X.setMe(r.me); earned(had); if (r.res && r.res.woke && action !== 'saga') wokeUp(r.res.woke); if (W) W.setMe(X.me()); if (r.res && r.res.page) addPage(r.res.page); if (r.res && r.res.land) { if (W && W.realm) { W.realm.apply(r.res.land); W.landChanged(); } delete r.res.land; } if (r.res && r.res.sheet) { if (W && W.realm) { W.realm.applySheet(r.res.sheet.key.slice(6), r.res.sheet.value); W.landChanged(); } delete r.res.sheet; } return r.res || {}; }
     catch (e) { if (!quiet) toast(e.message, 'bad'); return null; }
   }
 
@@ -118,7 +118,7 @@
     H.foc = h('button', { class: 'h-foc', type: 'button', hidden: true, onpointerdown: function (e) { e.preventDefault(); e.stopPropagation(); if (W) W.focus(); } }); H.thr = h('div', { class: 'h-thr', 'aria-hidden': 'true' });
     H.target = h('div', { class: 'h-target', hidden: true, onclick: function () { if (W) W.cycleAim(); } });
     H.prompt = h('div', { class: 'h-prompt', hidden: true });
-    H.cast = h('div', { class: 'h-cast', hidden: true }, h('i'), h('span'));
+    H.set = h('div', { class: 'h-set', hidden: true }); H.cast = h('div', { class: 'h-cast', hidden: true }, h('i'), h('span'));
     H.bar = h('div', { class: 'h-hotbar' });
     H.phys = h('div', { class: 'h-phys' });
     H.chat = h('ol', { class: 'h-chat' });
@@ -142,7 +142,7 @@
       h('button', { class: 'h-btn', title: 'Servers', onclick: openServers }, h('span', null, ''), h('small', null, 'Server')),
       h('button', { class: 'h-btn', title: 'Settings', onclick: function () { openStatus('settings'); } }, h('span', null, '⚙'), h('small', null, 'Settings')),
       h('button', { class: 'h-btn', title: 'Help', onclick: function () { openHelp(); } }, h('span', null, '?'), h('small', null, 'Help')));
-    hud.append(who, h('div', { class: 'h-top' }, H.compass, H.zone, H.target, H.foc), H.thr, menu, H.tut, H.prompt, H.cast, H.bar, H.phys, h('div', { class: 'h-talk' }, H.chat, H.say), H.floats, H.banner, H.dialog, H.spell, H.ctl, H.hint);
+    hud.append(who, h('div', { class: 'h-top' }, H.compass, H.zone, H.target, H.foc), H.thr, menu, H.tut, H.prompt, H.set, H.cast, H.bar, H.phys, h('div', { class: 'h-talk' }, H.chat, H.say), H.floats, H.banner, H.dialog, H.spell, H.ctl, H.hint);
     setTimeout(function () { if (H.hint) H.hint.classList.add('gone'); }, 9000);
     if (phone) buildTouch();
     drawHotbar(W && W.hotbar ? W.hotbar : SYS.skills(m).slice(0, 6));
@@ -219,6 +219,9 @@
     if (GEO.isHome(s.x, s.z)) fog.reveal(s.x, s.z); else ATLAS.reveal(me().id, s.x, s.z);
   }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  /* v33: what you have set, and what each is waiting for */
+  function setChips() { if (!H.set || !W || !W.forms) return; var L = W.forms.waiting; H.set.hidden = !L.length; H.set.innerHTML = ''; L.forEach(function (q) { H.set.append(h('button', { class: 'set-' + q.when, title: 'It goes when ' + window.ELY_WEAVE.WHEN[q.when], onclick: function () { if (q.when === 'call') W.release(); } }, PIC({ struck: 'shield', near: 'trap', swing: 'eye', falling: 'fall', low: 'heart', call: 'hands' }[q.when], 24), h('i', { style: { width: Math.round(q.left / q.life * 100) + '%' } }), q.when === 'call' && !phone ? h('kbd', null, '9') : null)); }); }
+  setInterval(function () { if (W && H.set && !H.set.hidden) setChips(); }, 1000);
   var ATLAS = window.ELY_ATLAS; function landHere() { var s = W && W.state; return s && GEO && !GEO.isHome(s.x, s.z) ? GEO.landAt(s.x, s.z) : null; }
   function placeName(z) { var l = landHere(); return l ? l.name : zoneName(z); }
   function zoneName(z) { var o = D.region.zones.filter(function (x) { return x.id === z; })[0]; return o ? o.name : ''; }
@@ -329,7 +332,8 @@
     gather: async function (o) { var r = await call('gather', o); if (r) gained(r.got); },
     view: function (o) { if (H.viewB) H.viewB.classList.toggle('on', o.eyes); },
     impact: function (o) { if (o.dmg > 0) toast('Impact at ' + o.v.toFixed(1) + ' m/s: ' + fmtJ(o.J) + ' of kinetic energy, ' + o.dmg + ' of it in your bones.'); },
-    wove: function (o) { wove(o); },
+    met: async function (id) { var k = SYS.kit(me()); if (k.met && k.met[id]) return; var r = await call('met', { id: id }, true); if (r && r.first) { var M = window.ELY_MEET.BY[id]; setTimeout(function () { banner(M.name, M.what + (r.xp ? '  +' + fmt(r.xp) + ' xp' : ''), 'win'); }, 700); } },
+    wove: function (o) { wove(o); }, set: function (o) { setChips(); if (!o.on && o.how === 'old') toast('What you were holding has faded.'); if (o.on && !SYS.kit(me()).learntSet) { SYS.kit(me()).learntSet = 1; toast(o.when === 'call' ? 'It is waiting. Press ' + (phone ? 'its picture' : '9') + ' and it goes.' : 'It is waiting.'); } },
     did: function (what) { worldDid(what); if (window.ELY_STORYUI && window.ELY_STORYUI.active) window.ELY_STORYUI.did(what); },
     discover: async function (p) {
       var ws = W && W.state, r = await call('discover', p.land && ws ? { id: p.id, x: Math.round(ws.x), z: Math.round(ws.z) } : { id: p.id }, p.kind === 'well' && !p.manual);
@@ -751,9 +755,13 @@
       }
       info(); var wf = window.ELY_BODY.FIELD_OF[(parts()[0] || {}).mech], wb = !ST && whyBox(wf); if (wb) res.append(wb);
     }
+    /* v33: what comes of two things meeting. You see the halves you have; what they make you see when it has happened to you */
+    function meetings() { var T = window.ELY_MEET, k = SYS.kit(me()).met || {}, half = function (h1) { return h('span', { class: 'mt-h', title: T.HALF[h1][1] }, PIC(T.HALF[h1][0], 26)); };
+      return h('details', { class: 'w-det mt' }, h('summary', null, 'Where two things meet · ' + Object.keys(k).length + ' of ' + T.MEET.length), PIC.scene('meeting'), h('ul', { class: 'mt-l' }, T.MEET.map(function (m) { var got = k[m.id]; return h('li', { class: got ? 'on' : '' }, half(m.a), h('i', null, '+'), half(m.b), h('div', null, h('b', null, got ? m.name : '?'), h('small', null, got ? m.what : T.HALF[m.a][1] + '. Then: ' + T.HALF[m.b][1].charAt(0).toLowerCase() + T.HALF[m.b][1].slice(1) + '.'))); }))); }
     function ideas() { // only what this soul can do now
       var ok = function (t) { var r = WV.read(me(), t); return r.recipe && !r.cannot.length && PHYS.check(me(), r.recipe, t).ok; }, got = moveSpell(), G = PHYS.turned(me()) ? [['hit', 'Take', PHYS.examples(me())], ['keep', 'Protect', ['A shield closes round me']]] : [['move', got ? 'Move' : 'Move: make one of these first', ['I leap high into the air', 'I dash forward', 'For 5 seconds I run faster', 'I leap backwards', 'I glide down slowly']], ['hit', 'Attack', ['I throw a ball of fire', 'Lightning jumps from my hand', 'Three stones fly at them', 'A wave of cold rolls out of me', 'I push them away hard', 'Three spears of ice', 'I drive a chunk of mana into their soul', 'A spray of acid']], ['mana', 'Mana', ['I draw the manicules in the air into my soul', 'I drain their mana', 'I scramble their soul']], ['keep', 'Protect', ['A shield closes round me', 'A wall of stone rises in front of me', 'I heal my wounds', 'A flash of light blinds them']]];
-      return h('div', { class: 'w-ideas' }, isOwner() ? null : PIC.scene('mana'), h('p', { class: 'w-how' }, isOwner() ? null : h('span', { class: 'w-kind' }, ' Your kind of magic is ', h('b', null, SYS.schoolsOf(me()).map(function (s) { return s + ': ' + (D.schools[s].plain || s); }).join('; and ')), PHYS.turned(me()) ? '. But yours runs backwards: it takes that out of things, and makes mana of it. You can never do the opposite.' : '. Force, heat, light and current answer every soul; the ones that are not yours cost four times the mana and land half as hard. Raw mana, healing, chemistry and antimatter have to be learnt: C, Knowledge, says how.')), G.map(function (g) { var mine = SYS.schoolsOf(me()), own = function (t) { var m = PHYS.MECH[(WV.read(me(), t).recipe || {}).mech]; return m && m.schools.some(function (s) { return mine.indexOf(s) >= 0; }) ? 0 : 1; }, L = g[2].filter(ok).sort(function (a, b) { return g[0] === 'move' ? 0 : own(a) - own(b); }).slice(0, 4); return L.length ? h('div', { class: 'w-shelf ' + g[0] + (g[0] === 'move' && !got ? ' first' : '') }, h('small', null, g[1]), L.map(function (t) { return h('button', { class: 'chip', type: 'button', onclick: function () { ta.value = t; reread(); } }, PIC(MECHPIC[(WV.read(me(), t).recipe || {}).mech] || 'spell', 18), ' ' + t); })) : null; }));
+      if (!PHYS.turned(me())) G.push(['bridge', 'Build', ['A bridge of stone', 'Stairs of force', 'Raise me up on a block of stone', 'A dome of ice around me']], ['trap', 'Wait for it', ['If anything comes near this spot, spikes of stone rise from the ground', 'When something hits me, a ring of stone runs out from me', 'When I fall, I leap up', 'Hold a spear of ice until I call it']]);
+      return h('div', { class: 'w-ideas' }, isOwner() ? null : PIC.scene('mana'), meetings(), h('p', { class: 'w-how' }, isOwner() ? null : h('span', { class: 'w-kind' }, ' Your kind of magic is ', h('b', null, SYS.schoolsOf(me()).map(function (s) { return s + ': ' + (D.schools[s].plain || s); }).join('; and ')), PHYS.turned(me()) ? '. But yours runs backwards: it takes that out of things, and makes mana of it. You can never do the opposite.' : '. Force, heat, light and current answer every soul; the ones that are not yours cost four times the mana and land half as hard. Raw mana, healing, chemistry and antimatter have to be learnt: C, Knowledge, says how.')), G.map(function (g) { var mine = SYS.schoolsOf(me()), own = function (t) { var m = PHYS.MECH[(WV.read(me(), t).recipe || {}).mech]; return m && m.schools.some(function (s) { return mine.indexOf(s) >= 0; }) ? 0 : 1; }, L = g[2].filter(ok).sort(function (a, b) { return g[0] === 'move' ? 0 : own(a) - own(b); }).slice(0, 4); return L.length ? h('div', { class: 'w-shelf ' + g[0] + (g[0] === 'move' && !got ? ' first' : '') }, h('small', null, g[1]), L.map(function (t) { return h('button', { class: 'chip', type: 'button', onclick: function () { ta.value = t; reread(); } }, PIC(MECHPIC[(WV.read(me(), t).recipe || {}).mech] || 'spell', 18), ' ' + t); })) : null; }));
     }
     function shelf() { // what you have made, to look at again or change
       var f = SYS.kit(me()).forged || [], mine = f.filter(function (s) { return s.recipe; }).map(function (s) { return WV.kind(s.recipe); }), L = book.filter(function (e) { return e && e.recipe && mine.indexOf(e.kind) < 0; }).sort(function (a, b) { return (b.n || 0) - (a.n || 0) || (b.at || 0) - (a.at || 0); }).slice(0, 14);

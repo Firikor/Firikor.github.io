@@ -8,17 +8,21 @@
   var USES = {}; // the actions that need the record: the server loads it for these and nothing else
 
   /* ───── the land remembers ───── kind: how long it takes to heal, in hours */
-  var MARK = { scorch: 36, wall: 48, pit: 72, felled: 120, ice: 2 }, MAXM = 420, MINE = 40;
+  var MARK = { scorch: 36, wall: 48, pit: 72, felled: 120, ice: 2, bridge: 24, stairs: 24 }, MAXM = 420, MINE = 40;
   function fresh(R, now) {
-    R = R && typeof R === 'object' ? R : {}; R.marks = (R.marks || []).filter(function (m) { return now - m.at < (MARK[m.k] || 1) * H; }); R.homes = R.homes || {}; R.probs = R.probs || {}; R.guilds = R.guilds || {}; R.bounties = R.bounties || []; R.stakes = R.stakes || {}; R.news = R.news || [];
+    R = R && typeof R === 'object' ? R : {}; R.marks = (R.marks || []).filter(function (m) { return now - m.at < (m.m === 'ice' ? 3 : MARK[m.k] || 1) * H; }); R.homes = R.homes || {}; R.probs = R.probs || {}; R.guilds = R.guilds || {}; R.bounties = R.bounties || []; R.stakes = R.stakes || {}; R.news = R.news || [];
     Object.keys(R.probs).forEach(function (id) { var p = R.probs[id]; if (!PROB[id] || p.at && now - p.at > PROB_H * H) delete R.probs[id]; }); return R;
   }
   function news(R, t, now) { R.news.unshift({ t: txt(t, 160), at: now }); R.news.length = Math.min(R.news.length, 30); }
   USES.mark = 1; COOL.mark = 2;
+  /* v33: which sheet of the record this belongs on. What people do to the land outside the valley is kept a country at a time, so two people at opposite ends of the island never wait for each other */
+  function sheet(action, a) { if (action !== 'mark') return 'realm'; var m = (a && a.list || [])[0], g = root.ELY_GEO; if (!m || !g || !g.isHome || !isFinite(+m.x) || !isFinite(+m.z) || g.isHome(+m.x, +m.z)) return 'realm'; return 'realm:' + g.landAt(+m.x, +m.z).id; }
   EXT.mark = function (c, k, a, x, tl) {
     var R = x.realm, L = Array.isArray(a.list) ? a.list.slice(0, 8) : [], n = 0, G = tl.GEO();
+    var own = sheet('mark', a); L = L.filter(function (m) { return m && sheet('mark', { list: [m] }) === own; });
     L.forEach(function (m) { if (!m || !MARK[m.k] || !isFinite(+m.x) || !isFinite(+m.z) || G.zoneAt(+m.x, +m.z) === 'city') return; if (R.marks.some(function (q) { return q.k === m.k && Math.hypot(q.x - m.x, q.z - m.z) < 1.2; })) return;
-      R.marks.push({ k: m.k, x: r1(+m.x), z: r1(+m.z), r: r1(clamp(+m.r || 1, 0.3, 14)), h: r1(clamp(+m.h || 1, 0.2, 6)), a: r1(+m.a || 0), by: String(c.id).slice(0, 40), at: tl.now }); n++; });
+      var bt = m.k === 'bridge' || m.k === 'stairs', r2 = function (v) { return Math.round(v * 100) / 100; };
+      R.marks.push(bt ? { k: m.k, x: r2(+m.x), z: r2(+m.z), r: r1(clamp(+m.r || 4, 2, 46)), h: r1(clamp(+m.h || 0, 0, 22)), a: Math.round((+m.a || 0) * 1000) / 1000, w: r2(clamp(+m.w || 1.2, 0.8, 2.4)), m: /^[a-z]{3,6}$/.test(m.m || '') ? m.m : 'stone', by: String(c.id).slice(0, 40), at: tl.now } : { k: m.k, x: r1(+m.x), z: r1(+m.z), r: r1(clamp(+m.r || 1, 0.3, 14)), h: r1(clamp(+m.h || 1, 0.2, 6)), a: r1(+m.a || 0), by: String(c.id).slice(0, 40), at: tl.now }); n++; });
     var mine = R.marks.filter(function (m) { return m.by === c.id; }); if (mine.length > MINE) { var cut = mine.slice(0, mine.length - MINE); R.marks = R.marks.filter(function (m) { return cut.indexOf(m) < 0; }); } if (R.marks.length > MAXM) R.marks = R.marks.slice(-MAXM); return { n: n };
   };
 
@@ -251,5 +255,5 @@
     var e = k.enc; if (!e || e.id !== a.enc) tl.fail('That fight is already over.'); if (e.kind !== 'hunt' || !GREAT.test(String(e.foe.monster || ''))) tl.fail('It does not understand mercy.'); if (tl.now - e.at < 8000) tl.fail('It is not beaten yet.'); k.enc = null; L.push({ name: e.foe.alias, fam: e.foe.fam, level: e.foe.level, at: tl.now }); if (L.length > 6) L.shift(); var g = reward(c, 0.25, tl, 0); return { spared: e.foe.alias, got: g };
   };
 
-  root.ELY_REALM = { hunter: hunter, USES: USES, fresh: fresh, GREAT: GREAT, MARK: MARK, PROB: PROB, PRICE: PRICE, FOLK: FOLK, personOf: personOf, prompt: prompt, TRADES: TRADES, JOBS: JOBS, PIECES: PIECES, PLOT: PLOT, CLAIM: CLAIM, FOUND: FOUND, SIDE: SIDE, guildOf: function (R, id) { return Object.keys((R || {}).guilds || {}).filter(function (q) { return R.guilds[q].mem[id]; })[0] || null; }, sideK: function (c) { var s = ((c && c.kit) || {}).side; return { give: s === 'sun' ? 1.1 : 1, fine: s === 'monks' ? 1.33 : 1 }; } };
+  root.ELY_REALM = { sheet: sheet, hunter: hunter, USES: USES, fresh: fresh, GREAT: GREAT, MARK: MARK, PROB: PROB, PRICE: PRICE, FOLK: FOLK, personOf: personOf, prompt: prompt, TRADES: TRADES, JOBS: JOBS, PIECES: PIECES, PLOT: PLOT, CLAIM: CLAIM, FOUND: FOUND, SIDE: SIDE, guildOf: function (R, id) { return Object.keys((R || {}).guilds || {}).filter(function (q) { return R.guilds[q].mem[id]; })[0] || null; }, sideK: function (c) { var s = ((c && c.kit) || {}).side; return { give: s === 'sun' ? 1.1 : 1, fine: s === 'monks' ? 1.33 : 1 }; } };
 })(typeof window !== 'undefined' ? window : globalThis);
