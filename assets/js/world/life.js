@@ -167,7 +167,7 @@ export function createLife({ scene, G, player, HQ, ground, inter, emit, combat, 
   }
 
   return {
-    get creatures() { return all; }, get petted() { return petted; },
+    horse: (col) => { const g = quad({ col, belly: col, legCol: '#2c221c', l: 1.95, h: 0.98, w: 0.37, neck: 0.92, head: 0.16, hy: 0.0, hz: 0.12, ear: [0.035, 0.12, 0.12], tail: [0.07, 0.95, -1.15], tailCol: '#1e1614', leg: 0.08 }), u = g.userData, dk = M.mat('#1e1614'); u.head.scale.set(0.92, 1, 1.75); u.head.rotation.x = 0.45; for (let i = 0; i < 5; i++) { const q = mesh(new THREE.BoxGeometry(0.07, 0.24, 0.2), dk, 0, 0.16 + i * 0.19, -0.04 + i * 0.105); q.rotation.x = 0.55; u.neck.add(q); } return g; }, get creatures() { return all; }, get petted() { return petted; },
     press(p, k, r) { uP.value.set(p.x, p.z, uP.value.z, Math.max(1, r)); pressK = Math.max(pressK, k); },
     spawnNow() { for (let i = 0; i < 6; i++) spawn(); },
     tick(dt) {

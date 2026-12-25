@@ -181,6 +181,9 @@
   var EXT = root.ELY_ACT_EXT = root.ELY_ACT_EXT || {}, COOL = root.ELY_ACT_COOL = root.ELY_ACT_COOL || {}, ROWS = root.ELY_ACT_ROWS = root.ELY_ACT_ROWS || {};
   function wellsAll() { var g = G(); return g.allPlaces().concat(g.OUTER_PLACES || []).filter(function (p) { return p.kind === 'well'; }); }
   function nearestWell(x, z) { var b = null, bd = 1e12; wellsAll().forEach(function (p) { var d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; b = p; } }); return b; }
+  COOL.horse = 1; EXT.horse = function (c, k, a, x, tl) { // the first one you take is the one that comes when you whistle
+    if (k.horse) return {}; var g = tl.GEO(), px = +a.x, pz = +a.z, ok = (g.placesNear(px, pz, 110) || []).some(function (p) { return p.kind === 'town' || p.pass; }) || (g.PASSES || []).some(function (p) { return Math.hypot(p.x - p.dx * 150 - px, p.z - p.dz * 150 - pz) < 30; }); if (!ok) tl.fail('There is no rail here.'); k.horse = tl.now; return { horse: 1 };
+  };
   COOL.well = 4; ROWS.well = function (c, a) { return a && a.mate ? [String(a.mate)] : []; };
   EXT.well = function (c, k, a, x, tl) {
     var g = tl.GEO(), from = g.place(String(a.from || '')), to = null; if (!from || from.kind !== 'well') tl.fail('You need to be at a well.'); if (!tl.owner && !(Math.hypot(+a.x - from.x, +a.z - from.z) < 16)) tl.fail('You need to be at the well.');

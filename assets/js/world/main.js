@@ -18,6 +18,7 @@ import { createHabits, SPEED as SPEED2, RANGE as RANGE2, SIZE as SIZE2 } from '.
 import { createGesture } from './gesture3d.js';
 import { createAttacks } from './attacks3d.js';
 import { createDragon } from './dragon3d.js';
+import { createRide } from './ride3d.js'; // v33: horses
 import { createLands } from './lands.js'; // v33: everything beyond the mountains
 import { createHamlet } from './hamlet.js'; // v22: Lastlight, where the story begins
 import { createArts } from './arts3d.js'; // v21: weapon arts, and what is thrown
@@ -43,7 +44,7 @@ export function createWorld(opt) {
   const hooks = opt.hooks || {}, emit = (k, v) => { if (hooks[k]) try { return hooks[k](v); } catch (e) { console.error(e); } };
   const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
   const Q = opt.quality || (phone ? 'low' : 'high');
-  const HQ = Q === 'high'; let LANDS = null, FLOOR = null;
+  const HQ = Q === 'high'; let LANDS = null, FLOOR = null, RIDE = null;
   const container = opt.container;
   const renderer = new THREE.WebGLRenderer({ antialias: HQ, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, HQ ? 1.75 : 1));
@@ -516,7 +517,7 @@ export function createWorld(opt) {
     else if (k === 'KeyX') { if (!e.repeat) guardKey(true); }
     else if (k === 'KeyH') { if (!e.repeat) throwKey(true); }
     else if (k === 'KeyY') emit('menu', 'arms');
-    else if (k === 'KeyT') tame();
+    else if (k === 'KeyT') { if (enc) tame(); else if (RIDE) RIDE.whistle(); }
     else if (k === 'Digit9' || k === 'Numpad9') { if (FORMS3) FORMS3.happen('call', locked) || emit('toast', 'Nothing of yours is waiting to be called.'); }
     else if (k === 'KeyR') { if (bowed()) { if (!e.repeat) drawBow(true); } else strikeKey(); }
     else if (k === 'KeyC') emit('menu', 'status');
@@ -579,7 +580,7 @@ export function createWorld(opt) {
   let LAYS = null; // what is laid in your body, your weapon and the space round you (world/lay3d.js)
   function jumpHeight() { const s = meSys(), load = window.ELY_DIG && ELY_DIG.load ? ELY_DIG.load(me) : 0; return 0.45 * Math.sqrt(Math.max(1, s.str) / 13) * Math.cbrt(70 / player.mass) * (player.mass / (player.mass + load)) + (SYS().isOwner(me) ? 6 : 0); }
   function jump() { if (player.dead) return; if (player.onGround || player.swim) { player.vel.y = Math.sqrt(2 * g * jumpHeight()); if (LAYS) { player.vel.y = LAYS.jumpV(player.vel.y); LAYS.moved('jump'); } player.onGround = false; player.jumped = true; emit('did', 'jump'); } }
-  function roll() { // Dodge, once learnt, is a fast roll (out of reach in half a second); untaught, a short sidestep
+  function roll() { if (RIDE && RIDE.on) return RIDE.off('down'); // Dodge, once learnt, is a fast roll (out of reach in half a second); untaught, a short sidestep
     if (player.dead || player.rollT > 0 || !player.onGround && !player.swim && player.airT > 0.12) return; /* nothing to push against up there */ player.rolledAt = performance.now(); player.rolledG = gms; sweat.reflex += 3; sweat.endurance += 1.5;
     const dz = techs.get('dodge'), can = !!dz || legacy(), cost = (can ? 22 : 12) * tr().rollCost;
     if (player.stamina < cost) return;
@@ -831,6 +832,7 @@ export function createWorld(opt) {
   const DRAW_MS = 450; let drawing = null, aimShot = null, told = false;
   const bowed = () => { const i = ARTS ? skills.findIndex((x) => x.weapon && x.ranged) : -1; return i >= 0 ? { s: skills[i], i } : null; };
   function drawBow(down) {
+    if (down && RIDE && RIDE.on) RIDE.off('hand');
     if (!down) { if (drawing && !drawing.off) { drawing.off = gms; } return; }
     const b = bowed(); if (!b || drawing || player.dead || paused || castState || player.rollT > 0) return; if (holding && !holding.sense) holdEnd();
     drawing = { t: gms, at: performance.now(), p0: pitch, k: 0 }; ART3.aim('shoot'); emit('sound', { k: 'whoosh' }); if (!told) { told = true; emit('toast', phone ? 'Hold the bow to aim, let go to shoot.' : 'Hold the left mouse button to aim. Let go to shoot.'); }
@@ -879,6 +881,7 @@ export function createWorld(opt) {
     if (flatDist(atk, player) < 5) { atk.status.stun = Math.max(atk.status.stun || 0, 1.1); MF.stagger(atk, 1); if (atk.windup) atk.windup = null; atk.recPlus = (atk.recPlus || 0) + 0.6; knock(atk, dirTo(player, atk, _q), 1.6); } }
   const G_SHIELD = { id: 'arms-guard', armsguard: 1, name: 'Shield', guard: 0.86, hold: true, mp: 0 }, G_BLADE = { id: 'arms-guard', armsguard: 1, name: 'Guard', guard: 0.55, hold: true, mp: 0 };
   function guardKey(down) {
+    if (down && RIDE && RIDE.on) RIDE.off('hand');
     if (!down) { if (holding && holding.key) holdEnd(); return; }
     const IT = window.ELY_ITEMS, sh = IT && IT.guardOf(me) > 0, wp = IT && armsOf(); let d = techs.get('brace') || techs.get('block'); if (sh || (wp && !d)) d = sh ? G_SHIELD : G_BLADE; if (aimT) { aimT = 0; ART3.cancel(); } undraw();
     if (!d) { emit('toast', legacy() ? 'Blocking is learnt from Brother Ilo.' : 'You have not learnt to block yet: Brother Ilo teaches it once your punch is at 2.'); return; }
@@ -912,6 +915,7 @@ export function createWorld(opt) {
   function skillById(id) { return skills.find((s) => s.id === id) || allSk.find((s) => s.id === id); }
   /* a hotbar slot (or a descriptor): held techniques toggle from a click, everything else is fired */
   function cast(slot, auto, desc) {
+    if (RIDE && RIDE.on) RIDE.off('hand');
     if (player.dead || paused) return;
     const s = desc || skills[slot]; if (!s) return;
     if (!desc) { selSlot = slot; emit('slot', slot); }
@@ -926,7 +930,7 @@ export function createWorld(opt) {
     for (const q of entities.filter((e) => (e.kind === 'thing' || e.kind === 'post') && !e.hidden)) { const d = flatDist(q, player) - q.r; if (d < bd && Math.abs(lerpAngle(player.yaw, Math.atan2(q.pos.x - player.pos.x, q.pos.z - player.pos.z), 1) - player.yaw) < 1.3) { bd = d; best = q; } }
     return best;
   }
-  function fire(s, auto, slot) {
+  function fire(s, auto, slot) { if (RIDE && RIDE.on) RIDE.off('hand');
     if (castState && castState.weave && !auto) { letGo(); return true; }
     const now = gms, lane = SYS().RT.lane(s); if (castState || now < (ready[lane] || 0) || (lane === 'body' && player.rollT > 0.16)) { if (!auto) queued = { s, slot, at: now }; return false; } // each of body and soul rests by itself; a blow asked for in a roll comes out of the end of it
     if (lane === 'body' && player.rollT > 0) player.rollT = 0;
@@ -1337,7 +1341,7 @@ export function createWorld(opt) {
     if (e.st.recoil > 0) e.st.recoil -= dt;
     let toP = new THREE.Vector3(player.pos.x - e.pos.x, 0, player.pos.z - e.pos.z), d = toP.length();
     const engaged = enc && enc.foe === e, fam = e.fam, sp = (FAM_SPEED[fam] ?? 5) * CAMP.speedK(e) * (e.status.slow > 0 || e.status.shock > 0 ? 0.6 : 1) * (e.status.freeze > 0 ? 0 : 1), range = fam === 'humanoid' ? (e.closeIn ? 2.2 : Math.min(e.stands ? 7 : 14, PHYS().reach(e.src) * 0.85)) : (FAM_RANGE[fam] || 3);
-    if (HABIT) HABIT.tick(e, dt, engaged); const appetite = HABIT ? HABIT.aggro(e) : 1;
+    if (HABIT) HABIT.tick(e, dt, engaged); const appetite = e.spawn && e.spawn.king ? 1 : HABIT ? HABIT.aggro(e) : 1;
     const knows = d < 60 && perceives(e, d, engaged ? 45 : (AGGRO[e.type] || 18) * CAMP.aggroK(e)), unseen = false;
     if (engaged) { // it goes for where it last knew you to be; lost, it casts about and strikes at sounds that are not there
       if (knows) { e.last = { x: player.pos.x, z: player.pos.z }; e.lostT = 0; }
@@ -1532,11 +1536,13 @@ export function createWorld(opt) {
     dropEntity(e, keep) { if (locked === e) setTarget(null); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); if (!keep) freeModel(e.model); }, hurtMe(n, why) { if (player.dead || SYS().isOwner(me)) return; player.hp -= n; emit('hurt', n); emit('float', { text: '−' + n + ' ' + why, pos: player.pos.clone().setY(player.pos.y + 2), col: '#ff6b6b' }); if (player.hp <= 0) die(); },
     call: (a, o, q) => Promise.resolve(emit('realmCall', [a, o, q])), land: (rev, id) => Promise.resolve(emit('realmLand', [rev, id])) });
   if (opt.mode === 'play') LANDS = createLands({ scene, G, HQ, player, emit, terrainMat, VCOL, addCollider, removeCollider, TREES, PROPS, INTER, dropNpc, kit: () => me.kit || {}, view: () => viewFar, light: () => daylight, wind: (x, z) => { const M2 = window.ELY_MATTER; return M2 && M2.wind ? M2.wind(x, z, Date.now()).U : 2.5; },
+    rail: (...q) => RIDE && RIDE.rail(...q, INTER), unrail: (id) => RIDE && RIDE.unrail(id),
     npc: (...q) => { const e = npc(...q); e.inter = { kind: 'npc', ent: e, x: e.pos.x, z: e.pos.z, r: 3.2, label: 'Talk to ' + e.name, act: () => emit('talk', e.talk) }; INTER.push(e.inter); return e; },
     regrown: (L) => { if (REALM && REALM.felled) REALM.felled(L); },
     king: { on(st) { const L = window.ELY_LANDS, K = L && L.king(st.p.land); if (st.king && entities.includes(st.king) || !K || !L.kingUp(me.kit || {}, K.land, Date.now())) return; st.king = addMonster({ id: 'king:' + K.land, n: K.name, L: K.L, t: 'boss', x: K.x, z: K.z, king: K.land, md: K.def }); if (st.king && !st.said) { st.said = 1; emit('king', K); } }, off(st) { const e = st.king; if (!e || e.engaged) return; st.king = null; st.said = 0; if (monsters.get(e.id) === e) { if (locked === e) setTarget(null); freeModel(e.model); const i = entities.indexOf(e); if (i >= 0) entities.splice(i, 1); monsters.delete(e.id); } } } });
   G.drawn = LANDS ? groundAt : null;
   const LIFE = createLife({ scene, G, player, HQ, ground: groundAt, inter: INTER, emit, combat: () => !!enc, light: () => daylight });
+  if (opt.mode === 'play') { RIDE = createRide({ scene, G, player, ground: groundAt, emit, horse: LIFE.horse, busy: () => !!enc || boarded() || !!(HAMLET && HAMLET.step), kit: () => me.kit || {}, call: () => emit('horse', { x: Math.round(player.pos.x), z: Math.round(player.pos.z) }) }); G.PASSES.forEach((p) => RIDE.rail('in:' + p.id, p.x - p.dx * 150 + p.dz * 7, p.z - p.dz * 150 + p.dx * 7, Math.atan2(p.dx, p.dz), INTER)); }
   function fmtKg(kg) { return kg >= 1000 ? (kg / 1000) + ' t' : kg + ' kg'; }
   function interact() { if (promptFor && promptFor.act) promptFor.act(); }
 
@@ -1584,11 +1590,11 @@ export function createWorld(opt) {
     let r = remotes.get(p.id);
     if (!r) { r = makeEntity({ id: p.id, kind: 'remote', name: p.alias, H: 1.8, mass: 75, engageArgs: { kind: 'duel', foe: p.id, live: 1 }, model: M.humanoid(p.look, p.species, { god: SYS().isOwner(p) }), target: new THREE.Vector3() }); r.model.traverse((m) => { m.userData.ent = r; }); r.model.userData.ent = r; remotes.set(p.id, r); r.pos.set(p.x, p.y, p.z); }
     { const dtp = (performance.now() - (r.seen || 0)) / 1000, dx = p.x - (r.px != null ? r.px : p.x), dz = p.z - (r.pz != null ? r.pz : p.z), L = Math.hypot(dx, dz); r.px = p.x; r.pz = p.z; r.tv = p.anim !== 'idle' && dtp > 0.05 && dtp < 2.6 && L < 45 * dtp ? [dx / dtp, dz / dtp] : null; if (Math.hypot(p.x - r.pos.x, p.z - r.pos.z) > 60) r.pos.set(p.x, p.y, p.z); } // v33: they say where they are less often when there are many; between times they go on the way they were going
-    r.target.set(p.x, p.y, p.z); r.yawT = p.yaw; r.level = p.level; r.affinity = p.affinity; r.species = p.species; r.anim = p.anim; r.seen = performance.now(); r.party = p.party || null; if (p.hp != null) { r.hpK = clamp(+p.hp || 0, 0, 1); if (r.maxHp) r.hp = Math.max(1, Math.round(r.maxHp * r.hpK)); } r.st.guard = p.g ? 1 : 0;
+    r.target.set(p.x, p.y, p.z); r.yawT = p.yaw; r.level = p.level; r.affinity = p.affinity; r.species = p.species; r.anim = p.anim; r.seen = performance.now(); r.party = p.party || null; if (p.hp != null) { r.hpK = clamp(+p.hp || 0, 0, 1); if (r.maxHp) r.hp = Math.max(1, Math.round(r.maxHp * r.hpK)); } r.st.guard = p.g ? 1 : 0; r.ride = !!p.ride;
     const ak = JSON.stringify(p.arm || null); if (ak !== r.armK && ak.length < 400) { r.armK = ak; const ok = (q) => (q && window.ELY_ITEMS && window.ELY_ITEMS.FORMS[q.form] && window.ELY_ITEMS.MAT[q.mat] ? { form: q.form, mat: q.mat, L: clamp(+q.L || 1, 0.1, 4), w: clamp(+q.w || 0, 0, 0.4), t: clamp(+q.t || 0.01, 0.002, 0.2) } : null); try { I3.attach(r.model, ok((p.arm || [])[0]), ok((p.arm || [])[1])); } catch (e) { /* bare hands */ } }
   }
   let here = new Set(); // who the channel says is still connected, even if their window is hidden for a moment
-  function dropRemote(id) { const r = remotes.get(id); if (!r) return; if (enc && enc.foe === r) { emit('toast', r.name + ' is gone.'); finish('flee'); } if (locked === r) setTarget(null); DRG.lost(r); freeModel(r.model); entities.splice(entities.indexOf(r), 1); remotes.delete(id); }
+  function dropRemote(id) { const r = remotes.get(id); if (!r) return; if (enc && enc.foe === r) { emit('toast', r.name + ' is gone.'); finish('flee'); } if (locked === r) setTarget(null); DRG.lost(r); if (RIDE) RIDE.gone(r); freeModel(r.model); entities.splice(entities.indexOf(r), 1); remotes.delete(id); }
 
   /* ───────────── camera ───────────── */
   let shake = 0, camHit = 1;
@@ -1644,7 +1650,7 @@ export function createWorld(opt) {
       camera.position.lerp(camPos, 0.05); camera.lookAt(G.CITY.x, G.CITY.top + 20, G.CITY.z - 30); return;
     }
     focusTick(dt); if (faceT) { const e = faceT.e, k = 1 - Math.exp(-14 * dt); if (lookDrag || e.dead || (faceT.t -= dt) <= 0) faceT = null; else { yawCam = lerpAngle(yawCam, Math.atan2(player.pos.x - e.pos.x, player.pos.z - e.pos.z), k); pitch += (clamp(Math.atan2(player.pos.y + player.H * 0.93 - e.pos.y - (e.H || 1.6) * 0.6, flatDist(e, player)), -1, 1) - pitch) * k; } }
-    const H = player.H, rolling = player.rollT > 0 && player.rolling ? Math.sin((1 - player.rollT / player.rollLen) * Math.PI) : 0, low = Math.max(rolling * 0.42, (player.st.crouch || 0) * 0.3, Math.min(0.9, player.st.land || 0) * 0.16), base = player.vy0 != null ? player.vy0 : player.pos.y, wantY = H * (0.93 - low);
+    const H = player.H, rolling = player.rollT > 0 && player.rolling ? Math.sin((1 - player.rollT / player.rollLen) * Math.PI) : 0, low = Math.max(rolling * 0.42, (player.st.crouch || 0) * 0.3, Math.min(0.9, player.st.land || 0) * 0.16), base = player.vy0 != null ? player.vy0 : player.pos.y, wantY = H * (0.93 - low) + (RIDE ? RIDE.lift : 0);
     eyeY = eyeY == null ? wantY : eyeY + (wantY - eyeY) * (1 - Math.exp(-18 * dt)); const head = _eye.set(player.pos.x, base + eyeY, player.pos.z), dist = 5;
     if (player.dead) { // out of it: you see yourself lying there
       const off = new THREE.Vector3(Math.sin(yawCam), 0.55, Math.cos(yawCam)).normalize(); let L = 4.5; for (let q = 1; q < 4.5; q += 0.3) if (solidAt(head.x + off.x * q, base + 1 + off.y * q, head.z + off.z * q)) { L = q - 0.3; break; }
@@ -1755,14 +1761,14 @@ export function createWorld(opt) {
     const slopeK = grade > 0 ? clamp(1 - grade * 2.2, 0.3, 1) : clamp(1 - grade * 0.4, 1, 1.12); // Tobler-like: a 1-in-4 climb roughly halves your pace
     player.grade = grade;
     if (sneaking && (sprint || enc && player.st.speed > 5)) sneaking = false; player.st.crouch = CAMP.resting || seated ? 1 : player.st.crouch > 0.9 && !sneaking ? player.st.crouch : sneaking ? 0.85 : 0;
-    let speed = 4.35 * (sneaking ? 0.45 : 1) * tr().pace * (player.wounds.legs > 0 ? 0.7 : 1) * slopeK * (window.ELY_DIG && ELY_DIG.speedFactor ? ELY_DIG.speedFactor(me) : 1) * CAMP.speedFactor() * (sprint ? 1.65 : 1) * (player.status.haste > 0 ? 1.3 : 1) * (player.status.slow > 0 || player.status.shock > 0 ? 0.6 : 1) * (player.swim ? 0.45 : 1) * (SYS().isOwner(me) ? 2.2 : 1) * (guarding || drawing ? 0.55 : 1); bowTick(dt); if (LAYS && want.lengthSq() > 0.05) speed = LAYS.runV(speed);
+    let speed = 4.35 * (sneaking ? 0.45 : 1) * tr().pace * (player.wounds.legs > 0 ? 0.7 : 1) * slopeK * (window.ELY_DIG && ELY_DIG.speedFactor ? ELY_DIG.speedFactor(me) : 1) * CAMP.speedFactor() * (sprint ? 1.65 : 1) * (player.status.haste > 0 ? 1.3 : 1) * (player.status.slow > 0 || player.status.shock > 0 ? 0.6 : 1) * (player.swim ? 0.45 : 1) * (SYS().isOwner(me) ? 2.2 : 1) * (guarding || drawing ? 0.55 : 1); bowTick(dt); if (LAYS && want.lengthSq() > 0.05) speed = LAYS.runV(speed); if (RIDE && RIDE.on) speed = RIDE.speed(sprint, G.pathDist(player.pos.x, player.pos.z) < 5) * clamp(slopeK + 0.15, 0.4, 1.1);
     if (player.rollT > 0) { // a roll (Dodge) or, untaught, a plain sidestep
       player.rollT -= dt; want = player.rollDir.clone(); speed = (player.rolling ? 10 : 6.5) * tr().roll; if (LAYS) speed = LAYS.dashV(speed); const k = 1 - player.rollT / player.rollLen;
       player.st.roll = player.rolling ? k : 0; player.st.sidestep = player.rolling ? 0 : Math.sin(Math.min(1, k) * Math.PI) * 0.3 * player.sideSign;
     } else { player.st.roll = 0; player.st.sidestep = 0; }
     if (player.iframes > 0) player.iframes -= dt;
     if (MATT && MATT.smokeHere > 0.35 && !player.dead) player.stamina -= 26 * MATT.smokeHere * dt; // smoke takes your breath
-    player.stamina = clamp(player.stamina + (sprint ? -18 * tr().breath * (1 + Math.max(0, player.grade || 0) * 3) : (player.wounds.ribs > 0 ? 11 : 22) * player.maxSta / 100) * dt, 0, player.maxSta); if (sprint) { sweat.reflex += 0.7 * dt; sweat.endurance += dt; }
+    player.stamina = clamp(player.stamina + (RIDE && RIDE.on ? 9 : sprint ? -18 * tr().breath * (1 + Math.max(0, player.grade || 0) * 3) : (player.wounds.ribs > 0 ? 11 : 22) * player.maxSta / 100) * dt, 0, player.maxSta); if (sprint && !(RIDE && RIDE.on)) { sweat.reflex += 0.7 * dt; sweat.endurance += dt; }
     for (const w in player.wounds) if (player.wounds[w] > 0) player.wounds[w] -= dt * tr().mend * (enc ? 0.3 : player.st.speed < 0.3 ? 2 : 1);
     const squared = true; if (!player.dead) player.yaw = yawCam + Math.PI; // your body is under your eyes
     const impact = stepBody(player, want, speed, dt);
@@ -1825,7 +1831,7 @@ export function createWorld(opt) {
       if (!e.dead) { e.sunkV = (e.sunkV || 0) + (Math.min(0.5, e.sunk || 0) - (e.sunkV || 0)) * Math.min(1, dt * 5); e.model.position.set(e.pos.x, e.vy0 - e.sunkV, e.pos.z); e.model.rotation.y = e.vyaw; if (e.hurt > 0 && e.hitDir) { const k = Math.sin(clamp(e.hurt / 0.25, 0, 1) * Math.PI) * 0.16; e.model.position.x += e.hitDir.x * k; e.model.position.z += e.hitDir.z * k; } } else { e.model.position.x = e.pos.x; e.model.position.z = e.pos.z; }
       if (e.hurt > 0) { e.hurt -= dt; e.st.hurt = e.hurt * 4; } else e.st.hurt = 0;
       M.animate(e.model, dt, e.st);
-      if (e.model.userData.held) I3.pose(e.model, e.st); if (e === player) ownBody(dt);
+      if (e.model.userData.held) I3.pose(e.model, e.st); if (RIDE && (e === player || e.kind === 'remote')) RIDE.pose(e); if (e === player) ownBody(dt);
     }
     DIG.tick(dt); // digging, and the weight of the pack on your breath
     if (!boarded()) CAMP.tick(dt); // v6-camp: heat, food, fires
@@ -1849,7 +1855,7 @@ export function createWorld(opt) {
     if (best !== promptFor) { promptFor = best; emit('prompt', best ? best.label : null); }
     // wells announce themselves as you pass
     for (const p of G.WORLD_PLACES) if (p.kind === 'well' && !known.has(p.id) && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 7) { known.add(p.id); emit('discover', p); }
-    if (LANDS) LANDS.tick(dt);
+    if (LANDS) LANDS.tick(dt); if (RIDE) RIDE.tick(dt);
     // the air changes with the land
     const zn0 = G.zoneAt(player.pos.x, player.pos.z), airC = AIR[zn0] || AIR.city;
     scene.fog.color.lerp(_sunC.copy(FOG_NOW).lerp(airC.c, zn0 === 'city' ? 0 : 0.3), Math.min(1, dt * 0.6)); // each land tints it
@@ -1860,7 +1866,7 @@ export function createWorld(opt) {
     objT -= dt; if (objT <= 0) { objT = 0.5; updateRoute(); }
     // the HUD, ten times a second
     hudT -= dt; if (hudT <= 0) { hudT = 0.1; emit('hud', hud()); }
-    presenceT -= dt; if (presenceT <= 0) { presenceT = enc && enc.foe.kind === 'remote' ? 0.14 : 0.25; for (const q of [...remotes.values()]) { const gone = performance.now() - q.seen; if (gone > (here.has(q.id) ? 60000 : 9000)) dropRemote(q.id); } emit('presence', { fight: enc && enc.foe.kind === 'remote' ? 1 : undefined, level: me.level, hp: +(player.hp / player.maxHp).toFixed(2), g: holding && holding.pose ? 1 : 0, party: me.kit && me.kit.party ? me.kit.party.id : undefined, arm: armLite(), x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), yaw: +player.yaw.toFixed(2), anim: player.st.speed > 4 ? 'run' : player.st.speed > 0.5 ? 'walk' : 'idle' }); }
+    presenceT -= dt; if (presenceT <= 0) { presenceT = enc && enc.foe.kind === 'remote' ? 0.14 : 0.25; for (const q of [...remotes.values()]) { const gone = performance.now() - q.seen; if (gone > (here.has(q.id) ? 60000 : 9000)) dropRemote(q.id); } emit('presence', { ride: RIDE && RIDE.on ? 1 : undefined, fight: enc && enc.foe.kind === 'remote' ? 1 : undefined, level: me.level, hp: +(player.hp / player.maxHp).toFixed(2), g: holding && holding.pose ? 1 : 0, party: me.kit && me.kit.party ? me.kit.party.id : undefined, arm: armLite(), x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), yaw: +player.yaw.toFixed(2), anim: player.st.speed > 4 ? 'run' : player.st.speed > 0.5 ? 'walk' : 'idle' }); }
   }
   function petTick(p, dt) {
     const tgt = enc && locked && !locked.dead ? locked : null;
@@ -1948,7 +1954,7 @@ export function createWorld(opt) {
     get controls() { return Object.assign({}, CTL); },
     setControls(o) { Object.assign(CTL, o || {}); try { localStorage.setItem('ely.ctl', JSON.stringify(CTL)); } catch (e) {} },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
-    jump, roll, interact, cast, focus: focusKey, get eyes() { return camL === 0; }, zoomTo: setView, swapView() { setView(camL ? 0 : camWas); }, cycleTarget() { cycleTarget(); if (phone && locked && !CTL.focus) faceTo(locked); }, tame, release: () => FORMS3 && (FORMS3.happen('call', locked) || emit('toast', 'Nothing of yours is waiting to be called.')), strike: () => bowed() ? (drawBow(true), drawBow(false)) : strikeKey(), bow: drawBow, lookBy(dx, dy) { turn(dx * 0.006 * sens, dy * 0.005 * sens); }, get bowed() { return bowed(); }, get hotbar() { return skills; },
+    jump, roll, interact, cast, focus: focusKey, get eyes() { return camL === 0; }, zoomTo: setView, swapView() { setView(camL ? 0 : camWas); }, cycleTarget() { cycleTarget(); if (phone && locked && !CTL.focus) faceTo(locked); }, tame, get ride() { return RIDE; }, release: () => FORMS3 && (FORMS3.happen('call', locked) || emit('toast', 'Nothing of yours is waiting to be called.')), strike: () => bowed() ? (drawBow(true), drawBow(false)) : strikeKey(), bow: drawBow, lookBy(dx, dy) { turn(dx * 0.006 * sens, dy * 0.005 * sens); }, get bowed() { return bowed(); }, get hotbar() { return skills; },
     get _scene() { return scene; }, get bodies() { return entities; }, get story() { return HAMLET; }, pvp, wrath, get dragon() { return DRG.on; }, azarius: DRG, sky: SKY, place(x, z, yaw) { if (LANDS && !G.isHome(x, z)) LANDS.prime(x, z); player.pos.set(x, G.height(x, z) + 0.1, z); player.vel.set(0, 0, 0); if (yaw != null) { player.yaw = yaw; yawCam = yaw + Math.PI; } },
     stats() { const i = renderer.info; return { lvl, viewFar: Math.round(viewFar), fps: Math.round(fps), tickMs: +perf.tick.toFixed(2), renderMs: +perf.render.toFixed(2), frameMs: +perf.frame.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs ? i.programs.length : 0, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }; },
 
