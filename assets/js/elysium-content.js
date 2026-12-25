@@ -59,14 +59,19 @@
       'Elf-kin': ['#f3e6ff', '#e6f0e0', '#dfe9ff'], 'Mer-folk': ['#9fd6d0', '#6fb8c9', '#5aa08a', '#7a9fe0', '#c0e8e0'], 'Giant': ['#c9b8a0', '#9aa0a8', '#b08060']
     },
     allColours: ['#ff4b2b', '#ff8a3d', '#ffc53d', '#ffe14d', '#b5e05a', '#19b48a', '#4fd6c4', '#4fb3ff', '#2f4bff', '#7a5cff', '#c46bff', '#ff6bd6', '#ff9ec4', '#ffffff', '#c8c8d8', '#6b6b80', '#1b1b2f', '#8a5a3a', '#e9d3a8', '#3d2a1e'],
-    hair: ['none', 'crop', 'curls', 'coils', 'long', 'braids', 'topknot', 'mohawk', 'bob', 'hood'],
+    hair: ['none', 'crop', 'short', 'fade', 'slick', 'curtain', 'curls', 'coils', 'locs', 'waves', 'long', 'bob', 'braids', 'pony', 'bun', 'buns', 'topknot', 'mohawk', 'hood'],
+    beard: ['none', 'stubble', 'moustache', 'goatee', 'short', 'full', 'long', 'braid'], mouth: ['soft', 'smile', 'grin', 'smirk', 'frown'],
+    /* v33: the whole body. A figure for each, 0 to 8, 4 in the middle, in this order, as one word: body '444444444444', face '4444444444'. It is how you look and nothing more: it changes no strength, reach or weight */
+    shape: [['tall', 'Height'], ['heft', 'Weight'], ['brawn', 'Muscle'], ['shoulder', 'Shoulders'], ['chest', 'Chest'], ['waist', 'Waist'], ['hip', 'Hips'], ['arm', 'Arms'], ['thigh', 'Legs'], ['leg', 'Leg length'], ['neck', 'Neck'], ['head', 'Head']],
+    features: [['eye', 'Eyes'], ['gap', 'Eyes apart'], ['brow', 'Brows'], ['nose', 'Nose length'], ['noseW', 'Nose width'], ['mouthW', 'Mouth width'], ['lip', 'Lips'], ['jaw', 'Jaw'], ['cheek', 'Cheeks'], ['ear', 'Ears']],
+    legs: ['trousers', 'loose', 'tight', 'shorts', 'skirt', 'long'], feet: ['boots', 'shoes', 'sandals', 'wraps', 'bare'], hands: ['none', 'gloves', 'half', 'wraps', 'bracers', 'rings'], back: ['none', 'cape', 'short', 'scarf', 'pack'],
     eyes: ['round', 'almond', 'narrow', 'sleepy', 'fierce', 'glow'],
     outfit: [
-      { id: 'monk', name: 'Monk robe' }, { id: 'coat', name: 'Traveller coat' }, { id: 'scholar', name: 'Scholar robe' }, { id: 'leather', name: 'Leathers' },
+      { id: 'monk', name: 'Monk robe' }, { id: 'coat', name: 'Traveller coat' }, { id: 'scholar', name: 'Scholar robe' }, { id: 'leather', name: 'Leathers' }, { id: 'tunic', name: 'Tunic' }, { id: 'vest', name: 'Open vest' }, { id: 'jacket', name: 'Short jacket' }, { id: 'wrap', name: 'Wrapped robe' },
       { id: 'pelt', name: 'Wolf-pelt cloak', cost: { pelt: 10 } }, { id: 'bark', name: 'Heartwood armour', cost: { heartwood: 10 } },
       { id: 'scale', name: 'Scale mantle', cost: { scale: 12 } }, { id: 'wyvern', name: 'Wyvern mantle', cost: { 'wyvern scale': 6 } }],
-    marks: ['none', 'freckles', 'scar', 'lines', 'dots', 'sigil'],
-    acc: ['none', 'circlet', 'hoops', 'eyepatch', 'flower', 'mask'],
+    marks: ['none', 'freckles', 'scar', 'patches', 'lines', 'dots', 'sigil', 'paint', 'sleeves'],
+    acc: ['none', 'circlet', 'band', 'hoops', 'glasses', 'eyepatch', 'mask', 'flower', 'straw', 'horns'],
     habitat: ['meadow', 'forest', 'hills', 'riverbank', 'grove']
   };
 

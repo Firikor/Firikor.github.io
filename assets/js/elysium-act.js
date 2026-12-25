@@ -66,10 +66,13 @@
 
   /* ───── what a player may choose freely: looks, habits, companion ───── */
   var LOOK_KEYS = ['skin', 'hair', 'hairCol', 'eyes', 'eyeCol', 'outfit', 'outCol', 'trim', 'mark', 'acc', 'hab'];
+  var LOOK_OF = { beard: 'beard', mouth: 'mouth', legs: 'legs', feet: 'feet', hands: 'hands', back: 'back' }, LOOK_COL = ['legCol', 'footCol', 'handCol', 'backCol', 'accCol', 'markCol']; // v33: a piece from the list, or a colour, or the figures of a body
   function cleanLook(look, c, fresh) {
     if (!look || typeof look !== 'object') return null;
     var o = {}, k = c.kit || {};
     LOOK_KEYS.forEach(function (key) { var v = look[key]; if (typeof v === 'string' && v.length <= 24 && /^[#\w -]+$/.test(v)) o[key] = v; });
+    Object.keys(LOOK_OF).forEach(function (key) { if (D.look[LOOK_OF[key]].indexOf(look[key]) >= 0) o[key] = look[key]; }); LOOK_COL.forEach(function (key) { if (typeof look[key] === 'string' && /^#[0-9a-f]{6}$/i.test(look[key])) o[key] = look[key]; });
+    if (typeof look.body === 'string' && /^[0-8]{12}$/.test(look.body)) o.body = look.body; if (typeof look.face === 'string' && /^[0-8]{10}$/.test(look.face)) o.face = look.face;
     var oc = D.look.outfit.filter(function (x) { return x.id === o.outfit; })[0];
     if (o.outfit && !oc) delete o.outfit;
     if (oc && oc.cost && (fresh || (k.wardrobe || []).indexOf(oc.id) < 0)) fail('Craft the ' + oc.name + ' first.');

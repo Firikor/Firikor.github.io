@@ -12,7 +12,7 @@ export function apply(u, j, hipY) {
     const a = u.arms[i]; a.sh.rotation.set(-j[s + 's'] * D2R, 0, side * (0.12 + j[s + 'a'] * D2R)); a.el.rotation.set(-j[s + 'e'] * D2R, 0, 0);
     const l = u.legs[i]; l.thigh.rotation.set(-j[s + 'h'] * D2R, 0, 0); l.knee.rotation.set(j[s + 'k'] * D2R, 0, 0);
   });
-  if (hipY != null) u.hips.position.y = hipY;
+  if (hipY != null) u.hips.position.y = hipY * (u.legL ? u.legL / (u.H * 0.47) : 1);
   u.hips.rotation.set(0, 0, 0);
   if (u.castLight) u.castLight.visible = false;
 }

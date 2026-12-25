@@ -19,72 +19,9 @@ const shade = (hex, k) => { const c = new THREE.Color(hex); c.multiplyScalar(k);
 const mix = (a, b, t) => { const c = new THREE.Color(a).lerp(new THREE.Color(b), t); return '#' + c.getHexString(); };
 
 /* ───────────── people ───────────── */
-const LONG = { monk: 1, scholar: 1, pelt: 0.75, bark: 0.6, scale: 0.8, wyvern: 0.85 };
-export function humanoid(look, species, o = {}) {
-  look = look || {};
-  const b = G.bodyOf(species), H = (o.height || b.height), wide = species === 'Giant' ? 1.3 : species === 'Elf-kin' ? 0.9 : 1;
-  const skin = look.skin || '#d9a77a', out = look.outCol || '#3b3550', trim = look.trim || '#e9b65c', hairC = look.hairCol || '#1b1b2f';
-  const root = new THREE.Group(), legL = H * 0.47, torsoL = H * 0.3, headR = H * 0.068;
-  const mSkin = mat(skin), mOut = mat(shade(out, 0.85)), mTrim = mat(trim, { metalness: 0.5, roughness: 0.45 }), mHair = mat(hairC), mDark = mat('#1a1620');
-  const hips = new THREE.Group(); hips.position.y = legL; root.add(hips);
-  const legs = [];
-  for (const side of [-1, 1]) {
-    const thigh = new THREE.Group(); thigh.position.set(side * 0.09 * H * wide, 0, 0); hips.add(thigh);
-    thigh.add(mesh(cyl(0.05 * H * wide, 0.042 * H * wide, legL * 0.5), mOut, 0, -legL * 0.25, 0));
-    const knee = new THREE.Group(); knee.position.y = -legL * 0.5; thigh.add(knee);
-    knee.add(mesh(cyl(0.04 * H * wide, 0.032 * H * wide, legL * 0.5), mDark, 0, -legL * 0.25, 0));
-    knee.add(mesh(box(0.07 * H * wide, 0.04 * H, 0.15 * H), mDark, 0, -legL * 0.5 + 0.02 * H, 0.03 * H));
-    legs.push({ thigh, knee });
-  }
-  const chest = new THREE.Group(); hips.add(chest);
-  chest.add(mesh(cyl(0.14 * H * wide, 0.11 * H * wide, torsoL, 10), mOut, 0, torsoL / 2, 0));
-  chest.add(mesh(cyl(0.118 * H * wide, 0.118 * H * wide, 0.035 * H, 10), mTrim, 0, 0.03 * H, 0));
-  const long = LONG[look.outfit] || 0;
-  if (long) { const skirt = mesh(cyl(0.115 * H * wide, 0.2 * H * wide, legL * long, 12, 1), mOut, 0, -legL * long / 2 + 0.02 * H, 0); hips.add(skirt); }
-  // mantle on the shoulders
-  chest.add(mesh(cyl(0.1 * H * wide, 0.17 * H * wide, 0.06 * H, 10), mat(shade(out, 0.6)), 0, torsoL - 0.01 * H, 0));
-  const neck = new THREE.Group(); neck.position.y = torsoL; chest.add(neck);
-  neck.add(mesh(cyl(0.03 * H, 0.035 * H, 0.05 * H), mSkin, 0, 0.025 * H, 0));
-  const head = new THREE.Group(); head.position.y = 0.05 * H + headR; neck.add(head);
-  head.add(mesh(sph(headR, 12, 10), mSkin));
-  // eyes
-  const eyeM = look.eyes === 'glow' || o.god ? glow(look.eyeCol || '#ffd98a', 3) : glow(look.eyeCol || '#3d2a1e', 0.6);
-  for (const s of [-1, 1]) head.add(mesh(sph(headR * 0.13, 6, 5), eyeM, s * headR * 0.38, headR * 0.1, headR * 0.86));
-  // hair
-  const cap = () => { const g = new THREE.SphereGeometry(headR * 1.06, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55); return mesh(g, mHair, 0, headR * 0.04, -headR * 0.04); };
-  switch (look.hair) {
-    case 'crop': head.add(cap()); break;
-    case 'curls': for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; head.add(mesh(sph(headR * 0.36, 6, 5), mHair, Math.cos(a) * headR * 0.72, headR * 0.55 + (i % 2) * headR * 0.15, Math.sin(a) * headR * 0.72 - headR * 0.1)); } break;
-    case 'coils': head.add(mesh(sph(headR * 1.35, 10, 8), mHair, 0, headR * 0.35, -headR * 0.2)); break;
-    case 'long': head.add(cap()); head.add(mesh(box(headR * 1.8, headR * 2.6, headR * 0.5), mHair, 0, -headR * 0.9, -headR * 0.7)); break;
-    case 'braids': head.add(cap()); for (const s of [-1, 1]) head.add(mesh(cyl(headR * 0.16, headR * 0.12, headR * 3), mHair, s * headR * 0.8, -headR * 1.2, -headR * 0.2)); break;
-    case 'topknot': head.add(cap()); head.add(mesh(sph(headR * 0.42, 8, 6), mHair, 0, headR * 1.15, -headR * 0.15)); break;
-    case 'mohawk': head.add(mesh(box(headR * 0.3, headR * 0.6, headR * 1.9), mHair, 0, headR * 1.0, -headR * 0.05)); break;
-    case 'bob': head.add(cap()); head.add(mesh(cyl(headR * 1.12, headR * 1.16, headR * 1.1, 12), mHair, 0, -headR * 0.15, -headR * 0.12)); break;
-    case 'hood': head.add(mesh(new THREE.ConeGeometry(headR * 1.5, headR * 3.1, 10, 1, true), mat(shade(out, 0.7), { side: THREE.DoubleSide }), 0, headR * 0.55, -headR * 0.25)); break;
-  }
-  if (species === 'Elf-kin') for (const s of [-1, 1]) { const e = mesh(new THREE.ConeGeometry(headR * 0.18, headR * 0.9, 5), mSkin, s * headR * 1.02, headR * 0.25, 0); e.rotation.z = -s * 1.2; head.add(e); }
-  if (species === 'Mer-folk') for (const s of [-1, 1]) { const f = mesh(new THREE.ConeGeometry(headR * 0.4, headR * 0.9, 3), mat(mix(skin, '#4fd6c4', 0.4)), s * headR * 1.0, headR * 0.1, -headR * 0.2); f.rotation.z = -s * 1.4; head.add(f); }
-  if (look.acc === 'circlet' || o.god) { const t = mesh(new THREE.TorusGeometry(headR * 1.05, headR * 0.08, 6, 20), o.god ? glow('#ffd98a', 2.2) : mTrim, 0, headR * 0.45, 0); t.rotation.x = Math.PI / 2; head.add(t); }
-  if (look.acc === 'mask') head.add(mesh(box(headR * 1.7, headR * 0.6, headR * 0.3), mDark, 0, headR * 0.1, headR * 0.88));
-  // arms
-  const arms = [];
-  for (const side of [-1, 1]) {
-    const sh = new THREE.Group(); sh.position.set(side * 0.17 * H * wide, torsoL * 0.92, 0); chest.add(sh);
-    sh.add(mesh(cyl(0.042 * H * wide, 0.036 * H * wide, H * 0.17), mOut, 0, -H * 0.085, 0));
-    const el = new THREE.Group(); el.position.y = -H * 0.17; sh.add(el);
-    el.add(mesh(cyl(0.032 * H * wide, 0.027 * H * wide, H * 0.15), mSkin, 0, -H * 0.075, 0));
-    el.add(mesh(sph(0.036 * H * wide, 7, 6), mSkin, 0, -H * 0.16, 0));
-    sh.rotation.z = side * 0.12;
-    arms.push({ sh, el });
-  }
-  // a hand-light for casting
-  const castLight = mesh(sph(0.028 * H, 8, 6), glow('#ffd98a', 1.5)); castLight.visible = false; arms[1].el.add(castLight); castLight.position.y = -H * 0.2;
-  root.userData = { kind: 'humanoid', H, legs, arms, hips, chest, head, castLight, phase: Math.random() * 6 };
-  compact(root);
-  root.traverse((m) => { if (m.isMesh) m.userData.owner = root; });
-  return root;
-}
+import { humanoid, redress, shapeOf } from './body3d.js';
+export { humanoid, redress, shapeOf };
+export const humanH = (species) => G.bodyOf(species).height;
 
 /* fewer draw calls: meshes that share a parent and a material move together, so they become one mesh */
 export function compact(root) {
@@ -131,9 +68,9 @@ export function animate(model, dt, st) {
       th[i] = q * sw * A - 0.1 * run * s - air * (i ? 0.25 : 0.75) - land * 0.55; kk[i] = Math.max(0, -q * sw2) * kn + 0.07 * s + air * (i ? 0.45 : 0.95) + land * 1.05;
       th[i] += (-1.75 - th[i]) * tuck; kk[i] += (2.1 - kk[i]) * tuck; u.legs[i].thigh.rotation.x = th[i]; u.legs[i].knee.rotation.x = kk[i]; }
     // the hips ride at the height the longer leg gives them, so the standing foot stays on the ground
-    const L2 = u.H * 0.235, stand = L2 * Math.max(Math.cos(th[0]) + Math.cos(th[0] + kk[0]), Math.cos(th[1]) + Math.cos(th[1] + kk[1]));
-    const plant = 0.8 - 0.55 * run, hy = u.H * 0.462 + (stand - u.H * 0.462) * Math.max(plant, land * 0.9); // walking plants each foot; running floats between them
-    u.hips.position.y = (hy + (u.H * 0.47 - hy) * air) * (1 - tuck) + u.H * 0.27 * tuck + run * s * Math.abs(sw2) * 0.035 * u.H * (1 - air);
+    const L2 = u.legL / 2, stand = L2 * Math.max(Math.cos(th[0]) + Math.cos(th[0] + kk[0]), Math.cos(th[1]) + Math.cos(th[1] + kk[1]));
+    const plant = 0.8 - 0.55 * run, hy = u.legL - u.H * 0.008 + (stand - u.legL + u.H * 0.008) * Math.max(plant, land * 0.9); // walking plants each foot; running floats between them
+    u.hips.position.y = (hy + (u.legL - hy) * air) * (1 - tuck) + u.H * 0.27 * tuck + run * s * Math.abs(sw2) * 0.035 * u.H * (1 - air);
     u.chest.rotation.x = (0.05 + 0.2 * run) * s + (st.hurt || 0) * -0.35 + to('acc', Math.max(-0.16, Math.min(0.2, (st.acc || 0) * 0.02)), 7) + land * 0.25 + tuck * 0.7;
     const strafe = to('strafe', st.strafe || 0, 9);
     u.chest.rotation.y = sw * (0.09 + 0.09 * run) * s - strafe * 0.85;

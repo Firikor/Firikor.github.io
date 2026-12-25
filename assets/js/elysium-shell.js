@@ -21,6 +21,7 @@
     };
     return mod;
   }
+  window.ELY_WORLD = load; // the mirror draws you with the same bodies
   function fmtJ(j) { return PHYS ? PHYS.fmtJ(j) : Math.round(j) + ' J'; }
 
   /* ───────────── calls to the realm, from inside the world ───────────── */
@@ -334,6 +335,7 @@
       setTimeout(function () { if (W) W.respawn(back || undefined); }, 3500);
     },
     gather: async function (o) { var r = await call('gather', o); if (r) gained(r.got); },
+    admire: function (on) { if (hud) hud.classList.toggle('looking', on); },
     view: function (o) { if (H.viewB) H.viewB.classList.toggle('on', o.eyes); },
     impact: function (o) { if (o.dmg > 0) toast('Impact at ' + o.v.toFixed(1) + ' m/s: ' + fmtJ(o.J) + ' of kinetic energy, ' + o.dmg + ' of it in your bones.'); },
     met: async function (id) { var k = SYS.kit(me()); if (k.met && k.met[id]) return; var r = await call('met', { id: id }, true); if (r && r.first) { var M = window.ELY_MEET.BY[id]; setTimeout(function () { banner(M.name, M.what + (r.xp ? '  +' + fmt(r.xp) + ' xp' : ''), 'win'); }, 700); } },
@@ -926,7 +928,7 @@
         ['Everything else', [['✧', 'make a spell, in your own words'], ['✦', 'your strength, and how to get more'], ['⛁', 'what you carry; digging'], ['◈', 'the map'], ['⋯', 'camp, party, the realm, settings']]]]
       : [['Get about', [['W A S D', 'walk'], ['Shift', 'run'], ['Space', 'jump'], ['Mouse', 'look around. Click once to begin; Esc gives the mouse back'], ['E', 'talk, read, gather, enter'], ['Mouse wheel, or `', 'see from behind yourself, or out of your own eyes'], ['Z', 'go quietly. Behind somebody, E is then a hand in their pocket, and that has consequences']]],
         ['Fight', [['Left click, or R', 'strike what you look at. How you are moving decides the movement'], ['Hold it', 'with a bow: draw and aim; let go to shoot'], ['Q', 'dodge'], ['Right click, or X', 'hold to guard. Raised just as a blow lands, it turns it'], ['Hold H', 'throw what you hold; walk to it to take it back'], ['L, or press the wheel', 'keep your eyes on your foe, or look freely again'], ['Tab', 'the next foe'], ['V', 'aim at a part of it'], ['1 to 8', 'your blows and spells'], ['T', 'tame a weakened beast. Out of a fight: whistle for your horse, or get down'], ['9', 'let go a spell you are holding']]],
-        ['Everything else', [['F', 'make a spell, in your own words'], ['O', 'try spells where nothing counts'], ['C', 'your strength, and how to get more'], ['Y', 'weapons'], ['0', 'put away what you hold, or take it up again'], ['I', 'what you carry'], ['G', 'dig'], ['M', 'map'], ['B', 'camp'], ['P', 'party'], ['J', 'the realm'], ['Enter', 'talk to everyone'], ['Esc', 'close anything']]]];
+        ['Everything else', [['F', 'make a spell, in your own words'], ['O', 'try spells where nothing counts'], ['C', 'your strength, and how to get more'], ['Y', 'weapons'], ['0', 'put away what you hold, or take it up again'], ['I', 'what you carry'], ['G', 'dig'], ['M', 'map'], ['U', 'your body, hair and clothes'], ['=', 'walk round yourself and look'], ['B', 'camp'], ['P', 'party'], ['J', 'the realm'], ['Enter', 'talk to everyone'], ['Esc', 'close anything']]]];
     var show = [['Where to go', 'follow'], ['Fighting', 'wolf'], ['Staying alive', 'guard'], ['Getting away', 'range'], ['Break and gather', 'gather'], ['Magic', 'understand'], ['Getting stronger', 'level']];
     openPanel('help', 'Help', null, null, h('div', { class: 'stack' }, h('section', { class: 'card helps' }, show.map(function (s) { return h('div', null, h('h3', null, s[0]), PIC.scene(s[1])); })), G.map(function (g) { return h('section', { class: 'card' }, h('h3', null, g[0]), h('div', { class: 'kv keys' }, g[1].map(function (k) { return [h('span', null, k[0]), h('b', null, k[1])]; }))); }),
       window.ELY_STORYUI && !window.ELY_STORYUI.active ? h('section', { class: 'card' }, h('h3', null, 'The story so far'), h('button', { class: 'btn ghost', onclick: function () { window.ELY_STORYUI.again(W); } }, 'Walk the story of Lastlight again')) : null));
@@ -1265,7 +1267,8 @@
     var b = function (txt, fn, cls) { return h('button', { class: 't-btn ' + (cls || ''), onpointerdown: function (e) { e.preventDefault(); fn(); } }, txt); };
     H.use = b('Use', function () { W && W.interact(); }, 'use'); H.use.disabled = true;
     var held = function (txt, fn, cls) { return h('button', { class: 't-btn ' + cls, onpointerdown: function (e) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); fn(true); }, onpointerup: function () { fn(false); }, onpointercancel: function () { fn(false); } }, txt); };
-    hud.append(stick, h('div', { class: 't-btns' }, b('Hands', hands), held('Throw', function (d) { W && W.throwArm(d); }, ''), held('Guard', function (d) { W && W.guard(d); }, ''), held('Jump', function (d) { if (!W) return; if (d) W.jump(); W.hop(d); }, ''), b('Roll', function () { W && W.roll(); }), H.use, b('Target', function () { W && W.cycleTarget(); }, 'tg'), H.horse = b('Horse', function () { if (W && W.ride) W.ride.whistle(); }, '')));
+    hud.append(stick, h('div', { class: 't-btns' }, b('Hands', hands), held('Throw', function (d) { W && W.throwArm(d); }, ''), held('Guard', function (d) { W && W.guard(d); }, ''), held('Jump', function (d) { if (!W) return; if (d) W.jump(); W.hop(d); }, ''), b('Roll', function () { W && W.roll(); }), H.use, b('Target', function () { W && W.cycleTarget(); }, 'tg')), H.horse = b('Horse', function () { if (W && W.ride) W.ride.whistle(); }, 'horse')); H.horse.hidden = true;
+    setInterval(function () { if (!H.horse || !W || !W.state) return; var kt = SYS.kit(me()); H.horse.hidden = !kt.horse || W.state.zone === 'city' && GEO.isHome(W.state.x, W.state.z); }, 1500);
     hud.classList.add('touch');
   }
 
@@ -1398,5 +1401,6 @@
   });
   X.world3d = { flyover: flyover, start: start, openStatus: openStatus, openSmith: openSmith, openMap: openMap, openGuild: openGuild, get room() { return room; }, get W() { return W; }, tutorial: tutorial, did: function (x) { tutorial.did(x); }, stop: function () { if (room) room.leave(); room = null; if (lobby) lobby.leave(); lobby = null; srv = null; if (W) { W.dispose(); W = null; } if (hud) hud.hidden = true; document.documentElement.classList.remove('in-world', 'flying'); } };
   X.world3d.present = function () { return present || []; }; X.world3d.hooks = hooks;
+  X.world3d.reface = function () { var w = hud && hud.querySelector('.h-who'), o = w && w.querySelector('.pt'); if (o) o.replaceWith(portrait(me(), 54, { round: true, frame: false })); }; // your picture, after a change of clothes
   X.world3d.ui = { askMove: askMove, openPanel: openPanel, closePanel: closePanel, banner: banner, call: call, showDialog: showDialog, closeDialog: closeDialog, toast: toast, openArms: openArms, get H() { return H; }, party: function (m) { if (lobby && lobby.send) lobby.send('party', m); }, get where() { return lobbyL; }, get server() { return srv; }, serverName: srvName, joinServer: join, pic: PIC, gained: gained }; // for elysium-inventory-ui.js (the pack)
 })();

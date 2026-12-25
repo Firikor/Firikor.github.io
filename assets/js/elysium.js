@@ -107,7 +107,7 @@
         ch.on('presence', { event: 'sync' }, function () { var st = ch.presenceState(), list = []; for (var k in st) if (st[k].length) list.push(st[k][st[k].length - 1]); on.list(list); });
         ['pos', 'say', 'pvp'].forEach(function (ev) { ch.on('broadcast', { event: ev }, function (m) { on.got(ev, m.payload); }); });
         ch.subscribe(function (status) { up = status === 'SUBSCRIBED'; if (up) ch.track(ident); });
-        return { send: function (ev, m) { if (up) ch.send({ type: 'broadcast', event: ev, payload: m }); }, close: function () { sb.removeChannel(ch); } };
+        return { again: function () { if (up) ch.track(ident); }, send: function (ev, m) { if (up) ch.send({ type: 'broadcast', event: ev, payload: m }); }, close: function () { sb.removeChannel(ch); } };
       });
     };
     this.room = function (me, cb) { // live presence + chat over Supabase Realtime; nothing is stored
@@ -140,6 +140,7 @@
     return {
       pos: function (p) { walk(p.x, p.z); var n = near(); if (!n) return; var now = Date.now(), s2 = [p.x, p.y, p.z, p.yaw, p.anim, p.hp, p.g].join(), wait = p.fight ? 130 : n < 4 ? 230 : n < 9 ? 480 : n < 21 ? 950 : 1900; if (now - last < (s2 === sig ? 4000 : wait)) return; last = now; sig = s2; subs[here].ch.send('pos', Object.assign({ id: me.id }, p)); },
       pvp: function (m) { send('pvp', Object.assign({}, m, { id: me.id })); }, say: function (t) { var m = { id: me.id, alias: me.alias, text: t }; send('say', m); cb.onSay(m); },
+      refit: function (L) { if (!L || JSON.stringify(L) === JSON.stringify(ident.look)) return; ident.look = L; Object.keys(subs).forEach(function (k) { if (subs[k].ch.again) subs[k].ch.again(); }); }, // new clothes: said once to each square
       leave: function () { gone = true; Object.keys(subs).forEach(function (k) { subs[k].ch.close(); }); subs = {}; }, get squares() { return Object.keys(subs); }, get near() { return near(); }
     };
   }
@@ -221,9 +222,9 @@
       return areaRoom(me, cb, function (key, ident, on) {
         var bc = 'BroadcastChannel' in window ? new BroadcastChannel('ely:' + (srv || 'lantern') + ':' + key) : null, all = {}; if (!bc) { on.list([ident]); return { send: function () {}, close: function () {} }; }
         var hi = function (ack) { bc.postMessage({ t: 'hi', p: ident, ack: ack }); }, show = function () { var now = Date.now(); on.list(Object.keys(all).filter(function (k) { return now - all[k].at < 12000; }).map(function (k) { return all[k].p; }).concat([ident])); };
-        bc.onmessage = function (e) { var d = e.data || {}; if (d.t === 'hi') { var fresh = !all[d.p.id]; all[d.p.id] = { p: d.p, at: Date.now() }; if (!d.ack) hi(1); if (fresh) show(); } else if (d.t === 'bye') { delete all[d.id]; show(); } else { if (all[(d.m || {}).id]) all[d.m.id].at = Date.now(); on.got(d.t, d.m); } };
+        bc.onmessage = function (e) { var d = e.data || {}; if (d.t === 'hi') { var fresh = !all[d.p.id]; all[d.p.id] = { p: d.p, at: Date.now(), lk: fresh ? null : all[d.p.id].lk }; if (!d.ack) hi(1); if (fresh || JSON.stringify(d.p.look) !== all[d.p.id].lk) { all[d.p.id].lk = JSON.stringify(d.p.look); show(); } } else if (d.t === 'bye') { delete all[d.id]; show(); } else { if (all[(d.m || {}).id]) all[d.m.id].at = Date.now(); on.got(d.t, d.m); } };
         hi(0); show(); var tm = setInterval(function () { hi(1); show(); }, 4000);
-        return { send: function (ev, m) { bc.postMessage({ t: ev, m: m }); }, close: function () { clearInterval(tm); bc.postMessage({ t: 'bye', id: me.id }); bc.close(); } };
+        return { again: function () { hi(1); }, send: function (ev, m) { bc.postMessage({ t: ev, m: m }); }, close: function () { clearInterval(tm); bc.postMessage({ t: 'bye', id: me.id }); bc.close(); } };
       });
     };
     this.room = function (me, cb) { // offline: other tabs of this browser share the room
@@ -337,50 +338,6 @@
   setRealm();
   realmEl.className = 'realm ' + realm.mode;
 
-  /* ───────────── look editor: presets, lore colours, an all-colours pool ───────────── */
-  function swatches(list, cur, onpick) {
-    return h('div', { class: 'swatches' }, list.map(function (c) { return h('button', { type: 'button', class: 'sw' + (c === cur ? ' on' : ''), style: { '--c': c }, 'aria-label': c, onclick: function () { onpick(c); } }); }));
-  }
-  function chips(list, cur, onpick, label) {
-    return h('div', { class: 'chips' }, list.map(function (x) { var v = typeof x === 'object' ? x.id : x, t = typeof x === 'object' ? x.name : x;
-      return h('button', { type: 'button', class: 'ch' + (v === cur ? ' on' : '') + (x.locked ? ' locked' : ''), disabled: !!x.locked, title: x.why || null, onclick: function () { onpick(v); } }, label ? label(x) : t); }));
-  }
-  function lookEditor(state, opts) {
-    // state: { look, species }, opts: { owned: [outfit ids], mats: {}, onchange, craft }
-    var box = h('div', { class: 'looked' }), prev = h('div', { class: 'look-prev' });
-    var allCol = false;
-    function set(k, v) { state.look[k] = v; draw(); if (opts.onchange) opts.onchange(state.look); }
-    function draw() {
-      var L = state.look, sp = state.species, skinList = (D.look.skin[sp] || []).concat(D.look.skin.common);
-      prev.innerHTML = LOOK.svg(L, sp, { size: opts.size || 170, alias: 'preview' });
-      var outfits = D.look.outfit.map(function (o) {
-        var owned = !o.cost || (opts.owned || []).indexOf(o.id) >= 0;
-        return { id: o.id, name: o.name + (o.cost && !owned ? ' · ' + Object.keys(o.cost).map(function (m) { return o.cost[m] + ' ' + m; }).join(', ') : ''), locked: !owned && !opts.craft, why: owned ? null : 'craft it in the wardrobe' };
-      });
-      var rows = h('div', { class: 'look-rows' },
-        h('div', { class: 'lr' }, h('b', null, 'Skin'), swatches(allCol ? D.look.allColours.concat(skinList) : skinList, L.skin, function (c) { set('skin', c); }),
-          h('button', { type: 'button', class: 'mini', onclick: function () { allCol = !allCol; draw(); } }, allCol ? 'lore colours' : 'all colours')),
-        h('div', { class: 'lr' }, h('b', null, 'Hair'), chips(D.look.hair, L.hair, function (v) { set('hair', v); })),
-        h('div', { class: 'lr' }, h('b', null, 'Hair colour'), swatches(LOOK.HAIRC.concat(D.look.allColours.slice(0, 12)), L.hairCol, function (c) { set('hairCol', c); })),
-        h('div', { class: 'lr' }, h('b', null, 'Eyes'), chips(D.look.eyes, L.eyes, function (v) { set('eyes', v); })),
-        h('div', { class: 'lr' }, h('b', null, 'Eye colour'), swatches(LOOK.EYEC.concat(['#ffffff', '#ff6bd6', '#4fd6c4']), L.eyeCol, function (c) { set('eyeCol', c); })),
-        h('div', { class: 'lr' }, h('b', null, 'Outfit'), chips(outfits, L.outfit, function (v) {
-          var o = D.look.outfit.filter(function (x) { return x.id === v; })[0];
-          if (o.cost && (opts.owned || []).indexOf(v) < 0) { if (opts.craft && opts.craft(o)) set('outfit', v); return; }
-          set('outfit', v); })),
-        h('div', { class: 'lr' }, h('b', null, 'Outfit colour'), swatches(D.look.allColours, L.outCol, function (c) { set('outCol', c); })),
-        h('div', { class: 'lr' }, h('b', null, 'Trim'), swatches(D.look.allColours, L.trim, function (c) { set('trim', c); })),
-        h('div', { class: 'lr' }, h('b', null, 'Marks'), chips(D.look.marks, L.mark, function (v) { set('mark', v); })),
-        h('div', { class: 'lr' }, h('b', null, 'Accessory'), chips(D.look.acc, L.acc, function (v) { set('acc', v); })),
-        h('div', { class: 'lr' }, h('b', null, 'Habitat'), chips(LOOK.HAB, L.hab || 'meadow', function (v) { set('hab', v); })));
-      box.innerHTML = '';
-      box.append(h('div', { class: 'look-side' }, prev, h('button', { type: 'button', class: 'btn ghost', onclick: function () {
-        var r = LOOK.auto(Math.random().toString(36), state.species); r.outfit = state.look.outfit; state.look = r; draw(); if (opts.onchange) opts.onchange(r); } }, 'Randomise')), rows);
-    }
-    draw();
-    return { el: box, redraw: draw };
-  }
-
   /* ───────────── origin pickers (species → starting location → magic type) ───────────── */
   function choiceRow(label, keys, cur, opts, onpick) {
     var row = h('div', { class: 'affs' + (opts.wide ? ' wide' : '') }, keys.map(function (k) {
@@ -392,20 +349,20 @@
     return [h('div', { class: 'lbl' }, label), row];
   }
   var KIND = { 'Human': 'Good at everything', 'Giant': 'Huge and tough, but slow', 'Elf-kin': 'Fast, strong spells, easily hurt', 'Mer-folk': 'Tough, with plenty of mana' };
-  /* the big mirror: everything about how you look, on its own page */
+  /* the big mirror: everything about how you look, on its own page (elysium-mirror.js) */
   function mirror(st, done) {
-    var le = lookEditor(st, { size: Math.min(340, innerWidth * 0.6, innerHeight * 0.42), onchange: function (l) { st.look = l; } });
-    function shut() { removeEventListener('keydown', key, true); w.remove(); done(); } function key(e) { if (e.key === 'Escape') { e.preventDefault(); shut(); } }
+    var le = window.ELY_MIRROR.editor(st, { onchange: function (l) { st.look = l; } });
+    function shut() { removeEventListener('keydown', key, true); le.close(); w.remove(); done(); } function key(e) { if (e.key === 'Escape') { e.preventDefault(); shut(); } }
     var w = h('div', { class: 'mirror', role: 'dialog', 'aria-label': 'How you look' }, h('header', null, h('h2', null, 'How you look'), h('button', { type: 'button', class: 'btn', onclick: shut }, 'Done')), le.el); document.body.append(w); addEventListener('keydown', key, true); w.querySelector('header .btn').focus();
   }
   function pickers() {
-    var st = { species: 'Human', look: LOOK.auto(String(Math.random()), 'Human') }, box = h('div', { class: 'pickers' });
+    var st = { species: 'Human', look: LOOK.any('Human') }, box = h('div', { class: 'pickers' });
     function draw() {
-      box.innerHTML = ''; var face = h('div', { class: 'face-prev' }); face.innerHTML = LOOK.svg(st.look, st.species, { size: 96, alias: 'preview' });
+      box.innerHTML = ''; var face = h('button', { type: 'button', class: 'face-prev', 'aria-label': 'Change how I look', onclick: function () { mirror(st, draw); } }, window.ELY_MIRROR.still(st.look, st.species, 104, 176), window.ELY_MIRROR.still(st.look, st.species, 92, 92, 'face'));
       box.append.apply(box, [].concat(
         choiceRow('What are you?', Object.keys(D.species).filter(function (k) { return KIND[k]; }), st.species, { info: function (k) { return { note: KIND[k] }; } }, function (k) { st.species = k; var sk = (D.look.skin[k] || []).concat(D.look.skin.common); if (sk.indexOf(st.look.skin) < 0) st.look.skin = sk[0]; draw(); }),
-        h('div', { class: 'face-row' }, face, h('div', null, h('p', { class: 'note' }, 'You can change how you look later. Your magic is decided when you are born: nobody chooses it.'),
-          h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn ghost', onclick: function () { st.look = LOOK.auto(Math.random().toString(36), st.species); draw(); } }, 'Random look'), h('button', { type: 'button', class: 'btn ghost', onclick: function () { mirror(st, draw); } }, 'Change how I look'))))));
+        h('div', { class: 'face-row' }, face, h('div', null, h('p', { class: 'note' }, 'All of you can be changed: face, body, hair and clothes, now or later. Your magic is decided when you are born: nobody chooses it.'),
+          h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn ghost', onclick: function () { st.look = LOOK.any(st.species); draw(); } }, 'Random look'), h('button', { type: 'button', class: 'btn ghost', onclick: function () { mirror(st, draw); } }, 'Change how I look'))))));
     }
     draw();
     return { el: box, value: function () { return { species: st.species, look: st.look }; } };
@@ -473,7 +430,7 @@
     var pct = owner ? 100 : Math.min(100, (me.xp - cur) / Math.max(1, next - cur) * 100);
     var schools = SYS.schoolsOf(me);
     var head = h('section', { class: 'card hero' + (owner ? ' sovereign' : '') },
-      portrait(me, 150),
+      window.ELY_MIRROR ? h('div', { class: 'hero-fig' }, window.ELY_MIRROR.figure(lookOf(me), me.species, { god: owner, main: window.ELY_ITEMS && window.ELY_ITEMS.equipped(me, 'main'), off: window.ELY_ITEMS && window.ELY_ITEMS.equipped(me, 'off') }), h('button', { class: 'mini', onclick: function () { show('look'); } }, 'Change how I look')) : portrait(me, 150),
       h('div', { class: 'hero-txt' },
         h('h2', null, me.alias),
         h('p', { class: 'sub' }, owner ? 'God · observing' : [me.species, me.origin].join(' · ')),
@@ -549,14 +506,13 @@
       show('sheet'); } catch (x) { toast(x.message, 'bad'); }
   }
   function wardrobe(atTailor) {
-    var k = SYS.kit(me), state = { look: JSON.parse(JSON.stringify(lookOf(me))), species: me.species }, dirty = false;
-    var savebtn = h('button', { class: 'btn big', onclick: async function () { if (await act('prefs', { look: state.look })) { toast('Saved. Your body will show it next time you wake at a well.'); setWho(); } } }, 'Save look');
-    var le = lookEditor(state, { owned: k.wardrobe, mats: k.mats, onchange: function () { dirty = true; }, craft: atTailor === false ? null : function (o) {
-      var have = Object.keys(o.cost).every(function (m) { return (k.mats[m] || 0) >= o.cost[m]; });
-      if (!have) { toast('Needs ' + Object.keys(o.cost).map(function (m) { return o.cost[m] + ' ' + m; }).join(', ') + '.', 'bad'); return false; }
-      act('craft', { id: o.id }).then(function (r) { if (r) { toast('Crafted: ' + o.name); if (window.ELY_UI.world3d) window.ELY_UI.world3d.openStatus('look', true); else show('sheet'); } });
-      return false; } });
-    return h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Look'), savebtn), atTailor === false ? h('p', { class: 'note' }, 'New outfits are crafted at the Tailor in the City.') : null, le.el);
+    var k = SYS.kit(me), IT = window.ELY_ITEMS, state = { look: JSON.parse(JSON.stringify(lookOf(me))), species: me.species }, W3 = window.ELY_UI.world3d;
+    var savebtn = h('button', { class: 'btn big', disabled: true, onclick: async function () { savebtn.disabled = true; if (await act('prefs', { look: state.look })) { if (W3 && W3.room && W3.room.refit) W3.room.refit(lookOf(me)); if (W3 && W3.reface) W3.reface(); toast('Saved. This is how everyone sees you now.'); setWho(); } else savebtn.disabled = false; } }, 'Save look');
+    var see = W3 && W3.W ? h('button', { class: 'btn ghost', onclick: function () { W3.ui.closePanel(); W3.W.admire(true); } }, 'See it in the world') : null;
+    var le = window.ELY_MIRROR.editor(state, { owned: k.wardrobe, god: isOwner(me.alias), main: IT && IT.equipped(me, 'main'), off: IT && IT.equipped(me, 'off'), onchange: function () { savebtn.disabled = false; }, craft: atTailor === false ? null : function (o) {
+      if (!Object.keys(o.cost).every(function (m) { return (k.mats[m] || 0) >= o.cost[m]; })) return toast('Needs ' + Object.keys(o.cost).map(function (m) { return o.cost[m] + ' ' + m; }).join(', ') + '.', 'bad');
+      act('craft', { id: o.id }).then(function (r) { if (r) { toast('Made for you: ' + o.name); if (W3) W3.openStatus('look', true); else show('sheet'); } }); } });
+    return h('section', { class: 'card wardrobe' }, h('div', { class: 'cardhead' }, h('h3', null, 'Look'), h('div', { class: 'row' }, see, savebtn)), le.el);
   }
 
   var PROOFS = {}; // spells proved lawful in Lean, by the hourly job

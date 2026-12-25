@@ -353,7 +353,7 @@ export function createDig(o) {
       reach(u, 1, 1, gx, gy, gz); reach(u, 0, -1, hx, hy, hz);
     }
     u.chest.rotation.x = lean; if (j.tool !== 'spade') u.chest.rotation.y = twist;
-    u.hips.position.y = u.H * 0.47 - crouch * 0.3 * u.H;
+    u.hips.position.y = u.legL - crouch * 0.3 * u.H;
     const knee = crouch * 2.2; u.legs[0].thigh.rotation.x = -knee * 0.55; u.legs[1].thigh.rotation.x = -knee * 0.4; u.legs[0].knee.rotation.x = knee; u.legs[1].knee.rotation.x = knee * 0.8;
   }
   function jobTick(dt) {

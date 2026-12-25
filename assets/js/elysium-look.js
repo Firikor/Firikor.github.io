@@ -11,9 +11,16 @@
   }
   var HAIRC = ['#1b1b2f', '#3d2a1e', '#6b4226', '#a0522d', '#d9a441', '#f3e3b3', '#c8c8d8', '#ffffff', '#ff6b3d', '#7a5cff', '#19b48a', '#ff6bd6'];
   var EYEC = ['#3d2a1e', '#4fb3ff', '#19b48a', '#8a5a3a', '#7a5cff', '#ffc53d', '#ff4b2b', '#1b1b2f'];
+  /* v33: anybody at all: every slider, every piece of clothing that costs nothing */
+  function any(species) {
+    var r = function (a) { return a[Math.floor(Math.random() * a.length)]; }, some = function (a, k) { return Math.random() < k ? r(a.slice(1)) : a[0]; }, L = D.look, fig = function (n, s) { for (var o = '', i = 0; i < n; i++) o += Math.max(0, Math.min(8, Math.round(4 + (Math.random() + Math.random() + Math.random() - 1.5) * s))); return o; }, sk = (L.skin[species] || []).concat(species === 'Human' || !L.skin[species] || Math.random() < .5 ? L.skin.common : []), cloth = ['#2f3b52', '#5e1d24', '#3a4a30', '#6a4a2e', '#2a2140', '#8a5a2a', '#1f3e4a', '#7a3b22', '#4a4a55', '#c9b48c', '#1b1b2f', '#8a2f4a', '#3f6b5a', '#d8d0c0'];
+    return { body: fig(12, 4), face: fig(10, 4.5), skin: r(sk), hair: r(L.hair), hairCol: r(HAIRC.slice(0, Math.random() < .85 ? 7 : 12)), beard: some(L.beard, .3), eyes: r(L.eyes.slice(0, 5)), eyeCol: r(EYEC), mouth: r(L.mouth), outfit: r(L.outfit.filter(function (x) { return !x.cost; })).id, outCol: r(cloth), trim: r(['#e9b65c', '#e9e4dc', '#1b1b2f', '#c0392b', '#c9d9d0', '#b0763a']),
+      legs: some(L.legs, .6), legCol: r(cloth), feet: some(L.feet, .55), footCol: r(['#1a1620', '#4a3426', '#6b4a2e', '#2f2a38', '#8a7a68']), hands: some(L.hands, .4), handCol: r(['#4a3426', '#1a1620', '#8a7a68', '#c9b48c']), back: some(L.back, .45), backCol: r(cloth), mark: some(L.marks, .4), markCol: r(['#2f4bff', '#c0392b', '#1b1b2f', '#19b48a', '#ffffff']), acc: some(L.acc, .4), hab: r(HAB) };
+  }
+  var FIRST = ['none', 'crop', 'curls', 'coils', 'long', 'braids', 'topknot', 'mohawk', 'bob', 'hood']; // (the ten that a name has always chosen from, so that nobody's hair changes by itself)
   function auto(alias, species) {
     var h = hash(String(alias).toLowerCase()), sk = (D.look.skin[species] || []).concat(D.look.skin.common);
-    return { skin: pick(sk, h), hair: pick(D.look.hair, h >>> 4), hairCol: pick(HAIRC, h >>> 8), eyes: pick(D.look.eyes.slice(0, 5), h >>> 12), eyeCol: pick(EYEC, h >>> 15),
+    return { skin: pick(sk, h), hair: pick(FIRST, h >>> 4), hairCol: pick(HAIRC, h >>> 8), eyes: pick(D.look.eyes.slice(0, 5), h >>> 12), eyeCol: pick(EYEC, h >>> 15),
       outfit: pick(['monk', 'coat', 'scholar', 'leather'], h >>> 18), outCol: pick(D.look.allColours, h >>> 20), trim: pick(['#ffc53d', '#ffffff', '#1b1b2f', '#ff4b2b'], h >>> 23),
       mark: 'none', acc: 'none', hab: pick(HAB, h >>> 25) };
   }
@@ -76,7 +83,7 @@
   }
   function svg(look, species, o) {
     o = o || {};
-    var L = look || auto(o.alias || 'x', species), sp = species || 'Human', st = 'stroke="' + INK + '" stroke-width="1.8" stroke-linejoin="round"';
+    var L = look || auto(o.alias || 'x', species); { var hm = { short: 'crop', fade: 'crop', slick: 'crop', curtain: 'bob', locs: 'braids', waves: 'long', pony: 'long', bun: 'topknot', buns: 'topknot' }[L.hair]; if (hm) L = Object.assign({}, L, { hair: hm }); } var sp = species || 'Human', st = 'stroke="' + INK + '" stroke-width="1.8" stroke-linejoin="round"';
     var wide = sp === 'Giant' ? 1.15 : sp === 'Elf-kin' ? .92 : 1, hx = 18 * wide, skin = L.skin, skinD = shade(skin, .82), hc = L.hairCol, out = L.outCol, trim = L.trim;
     var id = 'p' + hash(JSON.stringify(L) + sp + (o.alias || '')) % 1e8;
     var s = ['<svg viewBox="0 0 100 120" ' + (o.size ? 'width="' + o.size + '" height="' + Math.round(o.size * 1.2) + '" ' : '') + 'class="portrait" aria-hidden="true"><defs><clipPath id="' + id + '"><rect width="100" height="120" rx="' + (o.round ? 50 : 6) + '"/></clipPath></defs><g clip-path="url(#' + id + ')">'];
@@ -149,5 +156,5 @@
     s.push('</g>' + (o.frame === false ? '' : '<rect x="1" y="1" width="98" height="118" rx="' + (o.round ? 49 : 6) + '" fill="none" stroke="' + INK + '" stroke-width="2.5"/>') + '</svg>');
     return s.join('');
   }
-  root.ELY_LOOK = { svg: svg, auto: auto, HAIRC: HAIRC, EYEC: EYEC, hash: hash, HAB: HAB };
+  root.ELY_LOOK = { svg: svg, auto: auto, any: any, HAIRC: HAIRC, EYEC: EYEC, hash: hash, HAB: HAB };
 })(window);

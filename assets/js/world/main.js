@@ -524,6 +524,7 @@ export function createWorld(opt) {
     else if (k === 'KeyI') { if (window.ELY_INV) window.ELY_INV.toggle(); else emit('menu', 'status'); } // the pack (elysium-inventory-ui.js)
     else if (k === 'KeyG') { if (window.ELY_INV) window.ELY_INV.dig(); } // dig where you stand
     else if (k === 'KeyM') emit('menu', 'map');
+    else if (k === 'Equal' || k === 'NumpadAdd') { if (!e.repeat) admire(); } // look at yourself
     else if (k === 'KeyK') emit('menu', 'controls');
     else if (k === 'Enter') emit('menu', 'chat');
     else if (k === 'Escape') { if (document.pointerLockElement) document.exitPointerLock(); emit('menu', 'escape'); }
@@ -1590,6 +1591,7 @@ export function createWorld(opt) {
     let r = remotes.get(p.id);
     if (!r) { r = makeEntity({ id: p.id, kind: 'remote', name: p.alias, H: 1.8, mass: 75, engageArgs: { kind: 'duel', foe: p.id, live: 1 }, model: M.humanoid(p.look, p.species, { god: SYS().isOwner(p) }), target: new THREE.Vector3() }); r.model.traverse((m) => { m.userData.ent = r; }); r.model.userData.ent = r; remotes.set(p.id, r); r.pos.set(p.x, p.y, p.z); }
     { const dtp = (performance.now() - (r.seen || 0)) / 1000, dx = p.x - (r.px != null ? r.px : p.x), dz = p.z - (r.pz != null ? r.pz : p.z), L = Math.hypot(dx, dz); r.px = p.x; r.pz = p.z; r.tv = p.anim !== 'idle' && dtp > 0.05 && dtp < 2.6 && L < 45 * dtp ? [dx / dtp, dz / dtp] : null; if (Math.hypot(p.x - r.pos.x, p.z - r.pos.z) > 60) r.pos.set(p.x, p.y, p.z); } // v33: they say where they are less often when there are many; between times they go on the way they were going
+    if (p.look && p.look !== r.look0) { const k = JSON.stringify(p.look); if (r.lookK && r.lookK !== k) { M.redress(r.model, p.look, p.species, { god: SYS().isOwner(p) }); r.armK = null; } r.look0 = p.look; r.lookK = k; } // they have changed their clothes
     r.target.set(p.x, p.y, p.z); r.yawT = p.yaw; r.level = p.level; r.affinity = p.affinity; r.species = p.species; r.anim = p.anim; r.seen = performance.now(); r.party = p.party || null; if (p.hp != null) { r.hpK = clamp(+p.hp || 0, 0, 1); if (r.maxHp) r.hp = Math.max(1, Math.round(r.maxHp * r.hpK)); } r.st.guard = p.g ? 1 : 0; r.ride = !!p.ride;
     const ak = JSON.stringify(p.arm || null); if (ak !== r.armK && ak.length < 400) { r.armK = ak; const ok = (q) => (q && window.ELY_ITEMS && window.ELY_ITEMS.FORMS[q.form] && window.ELY_ITEMS.MAT[q.mat] ? { form: q.form, mat: q.mat, L: clamp(+q.L || 1, 0.1, 4), w: clamp(+q.w || 0, 0, 0.4), t: clamp(+q.t || 0.01, 0.002, 0.2) } : null); try { I3.attach(r.model, ok((p.arm || [])[0]), ok((p.arm || [])[1])); } catch (e) { /* bare hands */ } }
   }
@@ -1610,7 +1612,9 @@ export function createWorld(opt) {
   /* v32: over the shoulder, or out of your own eyes. The wheel brings you in and out; ` switches. The cross in the middle is what you act on, whichever it is */
   let camL = (() => { try { const v = +localStorage.getItem('ely.view'); return v === 0 && localStorage.getItem('ely.view') != null ? 0 : clamp(v || 3.6, 1.6, 6); } catch (e) { return 3.6; } })(), camWas = camL || 3.6, camD = 0.1, conv = 14, camSide = 1;
   function setView(L) { const was = camL > 0; camL = L < 1.3 ? 0 : clamp(L, 1.6, 6); if (camL) camWas = camL; if (!was && camL) camD = 0.4; try { localStorage.setItem('ely.view', String(camL)); } catch (e) {} if (was !== camL > 0) emit('view', { eyes: !camL }); }
-  const inside = () => enabled && opt.mode !== 'flyover' && !arr && !player.dead && (camL === 0 || camD < 0.75);
+  /* v33: a look at yourself. You stay as you are and the view walks round you, until you move */
+  let adm = null; function admire(on) { on = on == null ? !adm : !!on; if (on === !!adm) return !!adm; if (on) { if (enc || player.dead || !enabled || arr || (RIDE && RIDE.on)) { emit('toast', 'Not now.'); return false; } adm = { yaw: player.yaw }; emit('admire', true); yawCam = player.yaw + 0.4; pitch = 0.08; emit('toast', phone ? 'Drag to walk round yourself. Move to carry on.' : 'Look about to walk round yourself. Move to carry on.'); } else { yawCam = adm.yaw + Math.PI; pitch = 0; adm = null; emit('admire', false); } return !!adm; }
+  const inside = () => !adm && enabled && opt.mode !== 'flyover' && !arr && !player.dead && (camL === 0 || camD < 0.75);
   const lead = () => inside() ? 0 : camD; // how far in front of the camera you are
   function ownBody(dt) {
     const u = player.model.userData; if (!u.arms || !u.head) return; const inn = inside(); u.head.visible = u.head.parent.visible = !inn; if (!inn) { u.arms.forEach((a, i) => { if (a.y0 != null) a.sh.position.y = a.y0; }); return; }
@@ -1661,6 +1665,8 @@ export function createWorld(opt) {
       arr.t += dt * 1000; const u = clamp(arr.t / arr.T, 0, 1), e = u * u * u * (u * (u * 6 - 15) + 10), a = yawCam + (1 - e) * 0.9, r = dist + (1 - e) * 34, y = (1 - e) * 26, fx = head.x + Math.sin(a) * r, fz = head.z + Math.cos(a) * r;
       _arr.set(fx, Math.max(head.y + y + Math.sin(pitch) * dist, G.height(fx, fz) + 1.5), fz).lerp(camPos, e); camera.position.copy(_arr); lookAt.copy(head).add(side.multiplyScalar(e)); camera.lookAt(lookAt); if (u >= 1) arr = null; return;
     }
+    if (adm) { const ty = base + H * 0.52, fx = Math.sin(yawCam) * Math.cos(pitch), fy = Math.sin(pitch), fz = Math.cos(yawCam) * Math.cos(pitch), far = clamp(H * (camera.aspect < 0.8 ? 2.1 : 1.35) * (camL || 3.6) / 3.6, 1.3, 6); let L = far; for (let q = 0.5; q < far; q += 0.15) if (solidAt(player.pos.x + fx * q, ty + fy * q, player.pos.z + fz * q) || ty + fy * q < groundAt(player.pos.x + fx * q, player.pos.z + fz * q) + 0.15) { L = Math.max(0.9, q - 0.25); break; }
+      camPos.set(player.pos.x + fx * L, ty + fy * L, player.pos.z + fz * L); camera.position.lerp(camPos, 1 - Math.exp(-16 * dt)); camera.up.set(0, 1, 0); camera.lookAt(player.pos.x, ty, player.pos.z); outside = true; return; }
     if (camL > 0) { // over the shoulder
       const cp = Math.cos(pitch), fx = -Math.sin(yawCam) * cp, fy = -Math.sin(pitch), fz = -Math.cos(yawCam) * cp, rx = Math.cos(yawCam), rz = -Math.sin(yawCam), wide = clamp(camera.aspect, 0.45, 1.6), sx0 = (0.34 + 0.36 * wide) * Math.min(1, camL / 2.4) * camSide, up = 0.16 + Math.max(0, pitch) * 0.25;
       const blocked = (x, y, z) => y < groundAt(x, z) + 0.22 || solidAt(x, y, z); let sx = sx0; for (let q = 1; q <= 4; q++) if (blocked(head.x + rx * sx0 * q / 4, head.y + up, head.z + rz * sx0 * q / 4)) { sx = sx0 * (q - 1) / 4; break; }
@@ -1770,7 +1776,7 @@ export function createWorld(opt) {
     if (MATT && MATT.smokeHere > 0.35 && !player.dead) player.stamina -= 26 * MATT.smokeHere * dt; // smoke takes your breath
     player.stamina = clamp(player.stamina + (RIDE && RIDE.on ? 9 : sprint ? -18 * tr().breath * (1 + Math.max(0, player.grade || 0) * 3) : (player.wounds.ribs > 0 ? 11 : 22) * player.maxSta / 100) * dt, 0, player.maxSta); if (sprint && !(RIDE && RIDE.on)) { sweat.reflex += 0.7 * dt; sweat.endurance += dt; }
     for (const w in player.wounds) if (player.wounds[w] > 0) player.wounds[w] -= dt * tr().mend * (enc ? 0.3 : player.st.speed < 0.3 ? 2 : 1);
-    const squared = true; if (!player.dead) player.yaw = yawCam + Math.PI; // your body is under your eyes
+    const squared = true; if (adm && (want.lengthSq() > 0.02 && speed > 0.2 || enc || player.dead || castState || player.rollT > 0)) admire(false); if (!player.dead) player.yaw = adm ? adm.yaw : yawCam + Math.PI; // your body is under your eyes
     const impact = stepBody(player, want, speed, dt);
     if (BOARD) { if (BOARD.falling) BOARD.fall(dt, groundAt(player.pos.x, player.pos.z)); BOARD.tick(dt); }
     if (impact > G.SAFE_IMPACT && !player.dead && !(BOARD && (BOARD.on || BOARD.falling))) {
@@ -1954,7 +1960,7 @@ export function createWorld(opt) {
     get controls() { return Object.assign({}, CTL); },
     setControls(o) { Object.assign(CTL, o || {}); try { localStorage.setItem('ely.ctl', JSON.stringify(CTL)); } catch (e) {} },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
-    jump, roll, interact, cast, focus: focusKey, get eyes() { return camL === 0; }, zoomTo: setView, swapView() { setView(camL ? 0 : camWas); }, cycleTarget() { cycleTarget(); if (phone && locked && !CTL.focus) faceTo(locked); }, tame, get ride() { return RIDE; }, release: () => FORMS3 && (FORMS3.happen('call', locked) || emit('toast', 'Nothing of yours is waiting to be called.')), strike: () => bowed() ? (drawBow(true), drawBow(false)) : strikeKey(), bow: drawBow, lookBy(dx, dy) { turn(dx * 0.006 * sens, dy * 0.005 * sens); }, get bowed() { return bowed(); }, get hotbar() { return skills; },
+    jump, roll, interact, cast, focus: focusKey, admire, get admiring() { return !!adm; }, get eyes() { return camL === 0; }, zoomTo: setView, swapView() { setView(camL ? 0 : camWas); }, cycleTarget() { cycleTarget(); if (phone && locked && !CTL.focus) faceTo(locked); }, tame, get ride() { return RIDE; }, release: () => FORMS3 && (FORMS3.happen('call', locked) || emit('toast', 'Nothing of yours is waiting to be called.')), strike: () => bowed() ? (drawBow(true), drawBow(false)) : strikeKey(), bow: drawBow, lookBy(dx, dy) { turn(dx * 0.006 * sens, dy * 0.005 * sens); }, get bowed() { return bowed(); }, get hotbar() { return skills; },
     get _scene() { return scene; }, get bodies() { return entities; }, get story() { return HAMLET; }, pvp, wrath, get dragon() { return DRG.on; }, azarius: DRG, sky: SKY, place(x, z, yaw) { if (LANDS && !G.isHome(x, z)) LANDS.prime(x, z); player.pos.set(x, G.height(x, z) + 0.1, z); player.vel.set(0, 0, 0); if (yaw != null) { player.yaw = yaw; yawCam = yaw + Math.PI; } },
     stats() { const i = renderer.info; return { lvl, viewFar: Math.round(viewFar), fps: Math.round(fps), tickMs: +perf.tick.toFixed(2), renderMs: +perf.render.toFixed(2), frameMs: +perf.frame.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs ? i.programs.length : 0, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }; },
 
@@ -1970,6 +1976,7 @@ export function createWorld(opt) {
     setSensitivity(v) { sens = v; localStorage.setItem('ely.sens', String(v)); },
     get target() { return locked; },
     setMe(m) {
+      { const a = JSON.stringify((m && m.kit && m.kit.look) || null), b = JSON.stringify((me.kit && me.kit.look) || null); if (m && a !== b && a !== 'null') { M.redress(player.model, m.kit.look, me.species, { god: SYS().isOwner(me) }); } }
       const had = new Set(((me.kit && me.kit.titles) || []).map((t) => t.id)), got = ((m && m.kit && m.kit.titles) || []).filter((t) => !had.has(t.id) && !/r$/.test(t.id));
       if (had.size || (me.kit && me.kit.titles)) for (const t of got) { slowUntil = performance.now() + 2600; emit('title', t); }
       const up = m && m.level > me.level; Object.assign(me, m); CAMP.refresh(); const s = meSys(); player.maxHp = s.hp; player.maxMp = s.mp; player.maxSta = s.sta || 100; if (up && !player.dead) { player.hp = player.maxHp; if (!backwards()) player.mp = player.maxMp; player.stamina = player.maxSta; Object.keys(player.wounds || {}).forEach((w) => { if (typeof player.wounds[w] === 'number') player.wounds[w] = 0; }); } refreshSkills(); refreshPet(); },
@@ -1999,6 +2006,7 @@ function mergeGeos(list) {
   return out;
 }
 
+export { doll, thumb } from './doll.js';
 /* portraits: the same bodies, lit like a shrine, rendered once and kept */
 let PR = null;
 const PCACHE = new Map();
