@@ -1,10 +1,10 @@
 /* Lastlight (v22): the hamlet, the ent's glade, and what happens there. The rules are elysium-story.js, the words elysium-story-ui.js;
-   this is the place and the bodies: houses, people, Wren, the sleeping ent, the leaf, the storm that falls out of the sky, Pell's cart. */
+   this is the place and the bodies: houses, people, Wren, the sleeping ent, the leaf, the storm that goes through it, Pell's cart. */
 import * as THREE from 'three';
 const S = Math.sin, C = Math.cos, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const WREN = { skin: '#e8bf98', hair: 'bob', hairCol: '#8a4a22', outfit: 'coat', outCol: '#7c3b3f', trim: '#f0d9a0', eyes: 'round', eyeCol: '#3d5a3a' };
 
-export function createHamlet({ scene, G, M, player, ground, emit, npc, addCollider, INTER, spawnFoe, bout, endFoe, me, MF, sky, shakeIt, knock, sound }) {
+export function createHamlet({ scene, G, M, player, ground, emit, npc, addCollider, INTER, spawnFoe, bout, endFoe, me, MF, sky, storm, shakeIt, knock, sound }) {
   const L = G.LASTLIGHT, GL = G.GLADE, root = new THREE.Group(); scene.add(root); let step = null, t = 0;
   const mesh = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; }, box = (a, b, c) => new THREE.BoxGeometry(a, b, c), cyl = (a, b, h, n = 7) => new THREE.CylinderGeometry(a, b, h, n);
   const wood = M.mat('#6a4a30'), dark = M.mat('#3c2a1e'), plaster = M.mat('#a8967a'), thatch = M.mat('#8a7140'), stone = M.mat('#6d6a70'), lit = M.glow('#ffb45c', 1.1), cloth = M.mat('#b9a98a'), red = M.mat('#a63a34');
@@ -64,17 +64,11 @@ export function createHamlet({ scene, G, M, player, ground, emit, npc, addCollid
   const iLeaf = { kind: 'story', x: 0, z: 0, r: 4, label: null, act: () => { if (!iLeaf.label) return; iLeaf.label = null; leaf.visible = false; sound({ k: 'chime', n: 4 }); emit('story', { k: 'leaf' }); } }; INTER.push(iLeaf);
   const iEnt = { kind: 'story', x: SLEEP.x + 1.5, z: SLEEP.z + 2, r: 7, label: null, act: () => emit('story', { k: 'wake-ent' }) }; INTER.push(iEnt);
 
-  /* ───── the storm: it marks the ground, then it arrives ───── */
-  const TRAIL = [[-216, 148], [-229, 160], [-244, 177], [-254, 197]], FIELD = { x: -261, z: 216 }; let stormT = 0, storming = 0, trailI = -1;
+  /* ───── the storm ───── */
+  const TRAIL = [[hx + 5.5, hz - 7], [hx + 7.5, hz + 0.5], [hx + 4, hz + 8], [-217, 152], [-229, 160], [-244, 177], [-254, 197]], FIELD = { x: -261, z: 216 }; let stormT = 0, storming = 0, trailI = -1;
   const strips = TRAIL.map(([x, z]) => { const g = new THREE.Group(); g.add(mesh(cyl(0.03, 0.05, 1.3, 5), dark, 0, 0.6, 0)); const r = mesh(box(0.5, 0.09, 0.02), red, 0.25, 1.15, 0); g.add(r); g.userData.r = r; const l = new THREE.PointLight('#ff8a70', 5, 7, 1.6); l.position.y = 1.3; g.add(l); at(g, x, z); g.visible = false; return g; });
-  const bolts = Array.from({ length: 4 }, () => { const ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d9b4ff', transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide })), disc = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#8a4bff', transparent: true, opacity: 0.3, depthWrite: false, depthTest: false })), col = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.34, 60, 9, 1, true), new THREE.MeshBasicMaterial({ color: '#e2ccff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); col.position.y = 30; const g = new THREE.Group(); g.add(ring, disc, col); g.visible = false; scene.add(g); return { g, ring, disc, col, t: -1, R: 2.6 }; });
-  function strike(x, z, R = 2.6) { const b = bolts.find((q) => q.t < 0); if (!b) return; b.t = 0; b.R = R; b.hit = 0; b.x = x; b.z = z; b.g.position.set(x, ground(x, z) + 0.08, z); b.g.visible = true; }
-  function stormTick(dt) {
-    storming += ((stormOn ? 1 : 0) - storming) * Math.min(1, dt * 0.6); sky.storm = storming > 0.01 ? storming : 0;
-    if (stormOn === 2 && !player.dead) { stormT -= dt; if (stormT <= 0) { stormT = 1.5 + Math.random() * 0.9; const v = player.vel, k = 0.95; strike(player.pos.x + v.x * k * Math.random() * 1.2, player.pos.z + v.z * k * Math.random() * 1.2); if (Math.random() < 0.6) strike(player.pos.x + (Math.random() - 0.5) * 16, player.pos.z + (Math.random() - 0.5) * 16, 2 + Math.random()); } }
-    for (const b of bolts) { if (b.t < 0) continue; b.t += dt; const T = 1.25, k = clamp(b.t / T, 0, 1); b.ring.scale.setScalar(b.R); b.disc.scale.setScalar(Math.max(0.01, b.R * k)); b.col.visible = b.t > T; b.col.scale.set(b.R * 0.7, 1, b.R * 0.7); b.col.material.opacity = clamp(1 - (b.t - T) / 0.3, 0, 1) * 0.6; b.ring.material.opacity = b.t > T ? 0 : 0.5 + 0.5 * k;
-      if (!b.hit && b.t >= T) { b.hit = 1; MF.quake(b.x, b.z, 3000, b.R); sound({ k: 'thunder', pos: new THREE.Vector3(b.x, b.g.position.y, b.z) }); shakeIt(0.18); if (Math.hypot(player.pos.x - b.x, player.pos.z - b.z) < b.R + 0.15 && !player.dead) { const d = Math.round(player.maxHp * 0.13); player.hp = Math.max(1, player.hp - d); emit('hurt', d); emit('float', { text: 'mana ' + d, pos: player.pos.clone().setY(player.pos.y + 1.9), col: '#d9b4ff' }); knock(player, new THREE.Vector3(player.pos.x - b.x, 0, player.pos.z - b.z).normalize(), 5); } }
-      if (b.t > T + 0.35) { b.t = -1; b.g.visible = false; } }
+  function stormTick(dt) { // it comes through the village as a wave, and goes on (storm3d.js)
+    storming += ((stormOn ? 1 : 0) - storming) * Math.min(1, dt * 0.6); sky.storm = storming > 0.01 ? storming : 0; const v = stormOn === 2 ? 2 : 0; if (v !== stormT) { stormT = v; storm.on(v, { every: 8, first: 0.5, from: 110, floor: 0.25, dir: 0.5 }); }
   }
   let stormOn = 0;
 
@@ -100,7 +94,7 @@ export function createHamlet({ scene, G, M, player, ground, emit, npc, addCollid
     off(maren, false); off(pell, id !== 'road2'); cart.visible = id === 'road2'; if (id === 'storm') { stormOn = 2; trailI = 0; strips[0].visible = true; W.mode = 'storm'; W.x = FIELD.x; W.z = FIELD.z; W.yaw = 0.4; } if (id === 'wren') { W.mode = 'storm'; W.x = FIELD.x; W.z = FIELD.z; stormOn = 1; }
   }
   const api = {
-    set, get step() { return step; }, FIELD, TRAIL, CART, SLEEP, maren, dunstan: dun, wren, strike,
+    set, get step() { return step; }, FIELD, TRAIL, CART, SLEEP, maren, dunstan: dun, wren,
     get trail() { return trailI; }, target() { return trailI >= 0 && trailI < TRAIL.length ? { x: TRAIL[trailI][0], z: TRAIL[trailI][1] } : { x: FIELD.x, z: FIELD.z }; },
     heal() { wren.mode = 'up'; wren.x = hx + 1.2; wren.z = hz - 2.2; wren.yaw = Math.PI; wren.v = 3.2; wren.to = [L.x + 1.9, L.z + 2]; sound({ k: 'chime', n: 6 }); }, storm(v) { stormOn = v; }, wrenGone() { wren.mode = 'gone'; }, HEART: HT, get standing() { return !!stand; }, stand(done) { step = 'stand'; sky.hold = 0.74; stormOn = 1; stand = { left: 48, of: 48, t: 0, next: 2.5, done }; }, homeNow() { const w = wren; w.away = 0; w.mode = 'up'; w.x = hx - 1.4; w.z = hz - 5; w.yaw = Math.PI; },
     fight(who, src) { let f; if (who === 'wren') { f = spawnFoe(src, 'story', { kind: 'story', who }, { model: monsterModel(), H: 2.7, r: 0.7 }); f.closeIn = true; f.mass = 160; f.pos.set(wren.x, ground(wren.x, wren.z), wren.z); wren.mode = 'gone'; }
@@ -118,7 +112,7 @@ export function createHamlet({ scene, G, M, player, ground, emit, npc, addCollid
       if (ent) { entK += dt; ent.m.position.y = ground(SLEEP.x, SLEEP.z) - 1.1 + S(t * 0.8) * 0.12; if ((ent.zz = (ent.zz || 0) - dt) < 0) { ent.zz = 7.85; if (Math.hypot(player.pos.x - SLEEP.x, player.pos.z - SLEEP.z) < 70) sound({ k: 'growl', fam: 'ents', pos: ent.m.position }); } /* it snores */ M.animate(ent.m, dt * 0.25, ent.st); }
       if (leaf.visible) { const gy = ground(leaf.position.x, leaf.position.z) + 1.15; if (leaf.position.y > gy) { leaf.position.y -= dt * 2; leaf.position.x += S(t * 2) * dt * 0.8; } if (leaf.position.y < gy + 1.4 && !iLeaf.label) { iLeaf.x = leaf.position.x; iLeaf.z = leaf.position.z; iLeaf.label = 'Take the leaf'; } if (iLeaf.label && Math.hypot(player.pos.x - leaf.position.x, player.pos.z - leaf.position.z) < 1.7 && !player.dead) iLeaf.act(); leaf.rotation.set(S(t * 1.7) * 0.5, t * 0.9, C(t * 1.3) * 0.4); }
       if (step === 'storm') { if (trailI < TRAIL.length) { const q = TRAIL[trailI]; strips[trailI].userData.r.rotation.y = S(t * 7) * 0.5; if (Math.hypot(player.pos.x - q[0], player.pos.z - q[1]) < 3.2) { sound({ k: 'chime', n: trailI }); trailI++; if (strips[trailI]) strips[trailI].visible = true; emit('story', { k: 'trail', n: trailI }); } } else if (Math.hypot(player.pos.x - FIELD.x, player.pos.z - FIELD.z) < 9) { stormOn = 1; emit('story', { k: 'found' }); } }
-      if (api._ch) { const c = api._ch; c.t += dt; wren.lift = clamp((c.t - 0.6) / 2.4, 0, 1) * 1.7; wren.m.scale.setScalar(1 + clamp((c.t - 2) / 1.4, 0, 1) * 1.1); if (c.t > 0.6 && !c.a) { c.a = 1; strike(wren.x, wren.z, 1.6); } if (c.t > 1.7 && !c.b) { c.b = 1; strike(wren.x, wren.z, 2.4); } if (c.t > 3.5) { api._ch = null; wren.m.scale.setScalar(1); wren.lift = 0; MF.screenFlash(0.95); shakeIt(0.7); c.then(); } }
+      if (api._ch) { const c = api._ch; c.t += dt; wren.lift = clamp((c.t - 0.6) / 2.4, 0, 1) * 1.7; wren.m.scale.setScalar(1 + clamp((c.t - 2) / 1.4, 0, 1) * 1.1); if (c.t > 0.6 && !c.a) { c.a = 1; storm.wave({ from: 60, floor: 0.25, dir: 0.5 }); storm.burst(wren.x + 1.4, ground(wren.x, wren.z) + 1.2, wren.z, 4000, 0.9); } if (c.t > 1.7 && !c.b) { c.b = 1; storm.burst(wren.x, ground(wren.x, wren.z) + 2.4, wren.z, 9000, 1.4); } if (c.t > 3.5) { api._ch = null; wren.m.scale.setScalar(1); wren.lift = 0; MF.screenFlash(0.95); shakeIt(0.7); c.then(); } }
       if (api._run) { const r = api._run; r.t += dt; const g = r.t > 2.6; r.st.speed = g ? 9 : 0; if (g) { r.x += dt * 10; r.z -= dt * 3; } r.m.position.set(r.x, ground(r.x, r.z), r.z); r.m.rotation.y = g ? 1.86 : Math.atan2(player.pos.x - r.x, player.pos.z - r.z); M.animate(r.m, dt, r.st); if (!g && r.m.userData.chest) r.m.userData.chest.rotation.x = 0.6; if (r.t > 8) { scene.remove(r.m); api._run = null; } }
     }
   };

@@ -440,7 +440,7 @@
           h('span', null, owner ? '∞' : gt ? 'sealed at ' + gt.level : fmt(me.xp - cur) + ' / ' + fmt(next - cur) + ' xp'))));
     if (owner) {
       return h('div', { class: 'stack' }, head, h('section', { class: 'card' }, h('h3', null, 'Sovereign'),
-        h('ul', { class: 'skills' }, me.skills.map(function (s) { return h('li', { class: 'sk sov' }, h('b', null, s.name), h('span', null, 'power ' + fmt(s.power))); })),
+        h('ul', { class: 'skills' }, me.skills.map(function (s) { return h('li', { class: 'sk sov' }, h('b', null, s.name), h('span', null, (function (i) { var w = SYS.skills(me).filter(function (x) { return x.id === 'god' + i; })[0]; return w && w.text || ''; })(me.skills.indexOf(s)))); })),
         h('div', { class: 'row' }, h('button', { class: 'btn storm', onclick: storm }, '☀ Release a mana storm'), h('span', { class: 'note' }, 'storms so far: ' + world.count))));
     }
     var bodyBox = h('div', { class: 'planner' }), plan = {};
@@ -669,7 +669,7 @@
 
   /* what the 3D shell (elysium-shell.js) borrows from here */
   window.ELY_UI = { h: h, chip: chip, bar: bar, fmt: fmt, toast: toast, portrait: portrait, guard: guard, SFX: SFX,
-    me: function () { return me; }, setMe: function (m) { me = guard(m); }, realm: function () { return realm; }, world: function () { return world; },  proofs: function () { return PROOFS; }, soulControl: function () { return soulControl(); },
+    me: function () { return me; }, setMe: function (m) { me = guard(m); }, realm: function () { return realm; }, world: function () { return world; }, freshWorld: async function () { try { var w = await realm.world(); if (w && w.count >= world.count) world = w; return world.count; } catch (e) { return null; } },  proofs: function () { return PROOFS; }, soulControl: function () { return soulControl(); },
     signOut: async function () { await realm.signOut(); me = null; render(); },
     giftSelect: function (c) { return sel([{ v: '', t: 'gift…' }, { v: 'godly', t: 'a godly gift' }, { v: 'eden', t: 'Blessing of Eden' }], '', async function (v) { if (!v) return; try { await realm.gift(c.id, v); toast('Gift given to ' + c.alias + '.'); } catch (x) { toast(x.message, 'bad'); } }); },
     views: { overview: function () { return overview(); }, 

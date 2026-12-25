@@ -172,7 +172,7 @@
   function skills(c) {
     var k = kit(c), out = [], T = root.ELY_TECH;
     if (isOwner(c)) {
-      var god = (c.skills || []).map(function (s, i) { return { id: 'god' + i, name: s.name, p: s.power, mp: 0, kind: s.kind, sovereign: true, lv: 999 }; });
+      var god = (c.skills || []).map(function (s, i) { var w = root.ELY_ACT && root.ELY_ACT.ownerWork && root.ELY_ACT.ownerWork(c, s, i); return w || { id: 'god' + i, name: s.name, p: s.power, mp: 0, kind: s.kind, sovereign: true, lv: 999 }; });
       var tk = T ? T.skills(c) : [];
       if (root.ELY_MOVES) tk = root.ELY_MOVES.withMoves(c, tk); /* v6 moves: your own moves follow your strikes */
       return tk.slice(0, 1).concat(god, tk.slice(1), k.forged.map(function (f, i) { return Object.assign({ id: 'f:' + i, forged: true, lv: 999 }, f); }));
@@ -281,7 +281,7 @@
   function expectedHit(Asrc, s, Bsrc, o) {
     o = o || {};
     var A = Asrc.st && Asrc.max ? Asrc : fighter(Asrc), B = Bsrc.st && Bsrc.max ? Bsrc : fighter(Bsrc), T = D.terrain[o.terrain || 'city'] || {};
-    if (A.owner && s.sovereign) return B.max.hp;
+    if (A.owner && s.sovereign) return B.max.hp * 2; // however it lands
     if (s.self) return s.heal ? Math.round(s.p * (1 + A.st.int / 50) * (1 + .015 * ((s.lv || 1) - 1))) : 0;
     var mast = A.mon ? 1 : Math.min(2.5, 1 + ((A.mast || {})[s.school] || 0) / 400);
     var tb = (T.boost && T.boost[s.school]) ? T.boost[s.school] * (1 + (A.pas.terrain || 0) / .25) : 0;
@@ -381,6 +381,8 @@
     var b = monster({ name: 'Malformed ' + m.name, g: '🌀', c: '#b46bff', school: m.school, moves: [['Warped ' + m.moves[0][0], 0], ['Storm Surge', 0]] }, c.level, 'boss', storms);
     b.fam = 'malformed'; return b;
   }
+  /* how badly a storm goes through a soul. Large and finely made is worse (two kinds of magic, a great capacity, one that runs backwards); every storm it has stood through leaves it plainer, and harder */
+  function delicate(c) { if (isOwner(c)) return 0; var k = kit(c), L = Math.max(1, c.level || 1); return Math.round(clamp((0.75 + 0.35 * Math.max(0, schoolsOf(c).length - 1) + 0.8 * Math.min(1, (k.alloc.capacity || 0) / (3 * L + 5)) + (k.deviant ? 0.3 : 0) + (c.species === 'Elf-kin' ? 0.2 : c.species === 'Giant' ? -0.15 : 0)) / (1 + 0.25 * Math.min(6, k.storms || 0)), 0.3, 2.2) * 100) / 100; }
   function stormSurvived(c) { var k = kit(c); k.storms++; k.g.storm = (k.g.storm || 0) + 1; }
 
   /* ───── daily bounties: three tasks a day, the same for everyone on a given day ───── */
@@ -417,5 +419,5 @@
     kit: kit, schoolsOf: schoolsOf, addXp: addXp, gate: gate, passGate: passGate, titles: titles, sp: sp, STATS: STATS,
     statCeiling: statCeiling, pointsFree: pointsFree, spendBody: spendBody, alloc: alloc,
     honeUsed: honeUsed, skills: skills, skNeed: skNeed, skillXp: skillXp, skLv: skLv, slots: slots, stats: stats, monster: monster, 
-    flesh: flesh, STAT_NAME: STAT_NAME, TUNE: TUNE, bounties: bounties, bountyTick: bountyTick, claimBounty: claimBounty, stormBeast: stormBeast, stormSurvived: stormSurvived, train: train, afterHunt: afterHunt, lift: lift, titleBuff: titleBuff, dayKey: dayKey, RT: RT, expectedHit: expectedHit, petOf: petOf };
+    flesh: flesh, STAT_NAME: STAT_NAME, TUNE: TUNE, bounties: bounties, bountyTick: bountyTick, claimBounty: claimBounty, stormBeast: stormBeast, stormSurvived: stormSurvived, delicate: delicate, train: train, afterHunt: afterHunt, lift: lift, titleBuff: titleBuff, dayKey: dayKey, RT: RT, expectedHit: expectedHit, petOf: petOf };
 })(typeof window !== 'undefined' ? window : globalThis);

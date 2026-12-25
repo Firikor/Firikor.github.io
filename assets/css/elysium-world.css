@@ -245,6 +245,12 @@ html.flying .gate { background: linear-gradient(180deg, rgba(20, 16, 36, .78), r
 .h-slot.fired { animation: hb-fire .7s ease-out; }
 @keyframes hb-fire { from { box-shadow: 0 0 0 2px #9fe6ff, 0 0 22px #9fe6ff; } to { box-shadow: none; } }
 .h-habitmenu { position: fixed; z-index: 40; width: min(420px, 92vw); padding: 12px 14px; background: rgba(12, 14, 20, .96); border: 1px solid rgba(159, 230, 255, .35); color: #e7dcc0; }
+.h-habitmenu .h-off { margin-bottom: 10px; }
+.barpick { display: flex; flex-wrap: wrap; gap: 8px; }
+.barpick button { display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 12px; font: inherit; font-size: 14px; color: inherit; background: none; border: 1px dashed rgba(255, 255, 255, .22); border-radius: 3px; opacity: .5; cursor: pointer; }
+.barpick button.on { opacity: 1; border-style: solid; border-color: var(--c); }
+.barpick button svg { color: var(--c); }
+.barpick button:disabled { cursor: default; }
 .h-habitmenu b { display: block; font: italic 18px var(--disp); margin-bottom: 8px; }
 .h-habitmenu div { display: flex; flex-wrap: wrap; gap: 5px; }
 .h-habitmenu div button { font-size: 12px; padding: 4px 8px; background: rgba(255, 255, 255, .04); color: inherit; border: 1px solid rgba(255, 255, 255, .15); cursor: pointer; }

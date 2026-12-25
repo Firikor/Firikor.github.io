@@ -374,6 +374,7 @@
     inspect: function (e) { if (e.kind === 'remote') toast(e.name + ' · LV ' + (e.level || '?') + ' · ' + (e.species || '')); },
     menu: function (m) { if (m === 'realm') window.ELY_REALMUI && window.ELY_REALMUI.panel(); else if (m === 'arms') openArms(); else if (m === 'hands') hands(); else if (m === 'studio') openStudio(); else if (m === 'spell' && W && W.studio && W.studio.on) { var tx = H.spell.querySelector('.s-text'); if (tx && !H.spell.hidden) tx.focus(); else spellBar(); } else if (m === 'look') lookClose(); else if (m === 'study') openStatus('study'); else if (m === 'controls') controlsCard(); else if (m === 'spell') spellBar(); else if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
     presence: function (p) { if (room) room.pos(p); },
+    storm: function (o) { if (o.k === 'coming' && o.first) banner('A mana storm', 'It goes through everything. There is nowhere to dodge to', 'warn'); },
     hurt: function () { hud.classList.remove('hit'); void hud.offsetWidth; hud.classList.add('hit'); }
   };
 
@@ -419,7 +420,7 @@
     var opts = [{ c: null, t: 'Only when I press it' }];
     D.conditions.forEach(function (c) { if (c.id === 'terrain' || c.id === 'foeHas' || c.id === 'foeLacks' || c.id === 'selfHas' || c.id === 'selfLacks') return; (c.v || [null]).forEach(function (v) { opts.push({ c: c.id, v: v, t: c.label + (v == null ? '' : ' ' + v + '%') }); }); });
     var cur = habitOf(s.id), r = el.getBoundingClientRect();
-    var m = h('div', { class: 'h-habitmenu', style: { left: Math.max(8, r.left) + 'px', bottom: (innerHeight - r.top + 8) + 'px' } }, h('b', null, s.name + ': use it by itself when…'),
+    var m = h('div', { class: 'h-habitmenu', style: { left: Math.max(8, r.left) + 'px', bottom: (innerHeight - r.top + 8) + 'px' } }, s.weapon || s.id === 't:punch' ? null : h('button', { class: 'mini h-off', onclick: async function () { m.remove(); if (await setOff([s.id], false)) toast(s.name + ' is off the bar. Put it back in Status, under ' + (isOwner() ? 'Body.' : 'Skills.')); } }, 'Take it off the bar'), h('b', null, s.name + ': use it by itself when…'),
       h('div', null, opts.map(function (o) { return h('button', { class: (cur ? cur.c === o.c && cur.v === o.v : !o.c) ? 'on' : '', onclick: function () { setHabit(s, o); m.remove(); } }, o.t); })),
       h('small', null, 'Habits act when you have not pressed anything for 2.5 s in a fight. Slots further left win ties. ', h('button', { class: 'linkish', onclick: function () { var on = localStorage.getItem('ely.habits') === '0'; localStorage.setItem('ely.habits', on ? '1' : '0'); toast(on ? 'Habits on' : 'Habits off: only what you press'); m.remove(); } }, localStorage.getItem('ely.habits') === '0' ? 'turn all habits on' : 'turn all habits off')));
     document.body.append(m);
@@ -430,6 +431,13 @@
     if (!k.style) hs = hs.filter(function (x) { return x.a === 'skill'; });
     if (o.c) { var x = { on: true, c: o.c, a: 'skill', s: s.id }; if (o.v != null) x.v = o.v; var first = hs.findIndex(function (y) { return y.a !== 'skill'; }); hs.splice(first < 0 ? hs.length : first, 0, x); }
     var r = await call('prefs', { habits: hs }); if (r) { refreshBar(); toast(o.c ? s.name + ': used by itself when ' + o.t : s.name + ': only when you press it'); }
+  }
+  /* on the bar, or put away: you still know it */
+  async function setOff(ids, on) { var off = ((me().kit || {}).off || []).filter(function (x) { return ids.indexOf(x) < 0; }).concat(on ? [] : ids), r = await call('prefs', { off: off }); if (r) refreshBar(); return r; }
+  function barCard() {
+    var off = (me().kit || {}).off || [], L = SYS.skills(me());
+    return h('section', { class: 'card' }, h('h3', null, 'On your bar'), h('p', { class: 'note' }, 'Tap one to take it off, or put it back. You do not forget it. The bar holds eight.'),
+      h('div', { class: 'barpick' }, L.map(function (s) { var on = off.indexOf(s.id) < 0, fix = s.id === 't:punch'; return h('button', { type: 'button', class: on ? 'on' : '', disabled: fix, title: fix ? 'Your fists are always with you' : on ? 'Take it off the bar' : 'Put it back', 'aria-pressed': String(on), style: { '--c': (D.schools[s.school] || {}).c || '#ffd98a' }, onclick: async function () { if (await setOff([s.id], !on)) openStatus(isOwner() ? 'self' : 'tech'); } }, PIC(picOf(s), 22), h('span', null, s.name)); })));
   }
   function refreshBar() { if (W && W.setMe) W.setMe(me()); }
   function techView() {
@@ -446,7 +454,7 @@
         t.state !== 'known' && t.needs.length ? h('p', { class: 'tq-needs' }, 'needs ', t.needs.map(function (n) { return h('span', { class: n.have >= n.lv ? 'met' : 'unmet' }, n.name + ' ' + n.lv + (n.have >= n.lv ? '' : ' (yours ' + n.have + ')')); })) : null,
         how ? h('p', { class: 'tq-how' }, how) : null);
     }
-    return h('div', { class: 'stack' }, spellsCard(),
+    return h('div', { class: 'stack' }, barCard(), spellsCard(),
       h('section', { class: 'card' }, h('h3', null, 'Skills'), h('p', { class: 'note' }, 'Use a skill and it gets stronger. You learn new ones from a teacher, by doing, or by making a spell that does the same thing.')),
       groups.map(function (g) { var items = list.filter(g[1]); if (!items.length) return null; items.sort(function (x, y) { var o = { known: 0, reach: 1, locked: 2 }; return o[x.state] - o[y.state]; });
         return h('section', { class: 'card' }, h('h3', null, g[0]), h('ul', { class: 'tq-list' }, items.map(row))); }),
@@ -569,10 +577,12 @@
     var ok = await W.startBout(i, window.ELY_ACT.monkAt(D.monks[i], me()));
     if (ok) { tutorial.did('spar'); banner(D.monks[i].alias, 'a bout to the yield', ''); } else toast('The monk is not ready. Try again in a moment.');
   }
+  /* somebody let one out: it goes through everybody who is out there, wherever they are standing */
+  var stormN = null; setInterval(async function () { if (!W || document.hidden || !X.freshWorld) return; var n = await X.freshWorld(); if (n == null) return; if (stormN != null && n > stormN && W.storm) W.storm.wave({}); stormN = n; }, 45000);
   async function stormFight() {
-    W.stormLevel(1); var ok = await W.engageFoe(W.spawnFoe(SYS.stormBeast(me(), X.world().count), 'storm', { kind: 'storm' }));
-    if (!ok) { W.stormLevel(0); return; }
-    var t = setInterval(function () { if (!W.encounter) { clearInterval(t); W.stormLevel(0); } }, 500);
+    W.stormLevel(1); W.storm.on(2, { every: 14, first: 2, floor: 0.05 }); var ok = await W.engageFoe(W.spawnFoe(SYS.stormBeast(me(), X.world().count), 'storm', { kind: 'storm' }));
+    if (!ok) { W.stormLevel(0); W.storm.on(0); return; }
+    var t = setInterval(function () { if (!W.encounter) { clearInterval(t); W.stormLevel(0); W.storm.on(0); } }, 500);
   }
   var dragonAt = 0;
   async function duel(foe) { closePanel(); if (!await W.engageFoe(W.spawnFoe(foe, 'duel', { kind: 'duel', foe: foe.id })) && Date.now() - dragonAt > 4000) toast('They do not answer.'); }
@@ -892,7 +902,7 @@
     var tabs = [['grow', 'Get stronger'], ['self', 'Body'], ['tech', 'Skills'], ['study', 'Knowledge'], ['gear', 'Gear'], ['look', 'Look'], ['settings', 'Settings']]
       .filter(function (t) { return !owner || (t[0] !== 'grow' && t[0] !== 'tech'); }).map(function (t) { t[3] = function () { openStatus(t[0], craftOk); }; return t; });
     var body = v === 'grow' ? growView() : v === 'tech' ? techView() : v === 'study' ? studyView() : v === 'gear' ? gearView(false) : v === 'look' ? X.views.wardrobe(craftOk) : v === 'codex' ? codexView() : v === 'settings' ? settingsView()
-      : h('div', { class: 'stack' }, X.views.overview(), titlesCard(), showNums() ? bodyCard() : null);
+      : h('div', { class: 'stack' }, X.views.overview(), isOwner() ? barCard() : null, titlesCard(), showNums() ? bodyCard() : null);
     openPanel('status', me().alias, tabs, v === 'codex' ? 'study' : v, body);
   }
   X.show = function (t, arg) { // elysium.js asks for a view by name

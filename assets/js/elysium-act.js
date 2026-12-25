@@ -10,6 +10,16 @@
   var clamp = function (x, a, b) { return Math.max(a, Math.min(b, x)); };
   var isOwner = SYS.isOwner;
   var OWNER_STATS = { hp: 99999, mp: 99999, str: 9999, int: 9999, agi: 9999 };
+  /* what a god does is the same physics as everybody's, with no end to the mana (the database keeps the names; what they are is here) */
+  var OWNER_WORKS = {
+    manifest: { text: 'Energy is mass: E = m·c². You pour mana in until it weighs something: forty tonnes of iron, in the air over them. Then you let it go.', recipe: { mech: 'work', m: 'iron', kg: 4e4, v: 200, from: 'sky', ah: 0.6, fan: 0, d: 0.5, sz: 1, distance: 14 } },
+    blackhole: { text: 'A small moon’s worth of mass in your knuckles, squeezed until it is a nanometre across and light cannot leave it. Everything near falls into the punch and is crushed. Then you take the mass away, and what was crushed springs back out, white hot.', recipe: { mech: 'push', N: 2e10, dur: 1.2, sz: 7, rad: -1, brace: 1, ah: 0.6, distance: 6, then: [{ mech: 'push', N: 2e10, dur: 0.15, sz: 5, rad: 1, brace: 1, ah: 0.6, wait: 1.2, distance: 6 }, { mech: 'ray', W: 6e10, wd: 3, dur: 0.15, wait: 1.2, ah: 0.7, distance: 6 }] } },
+    'delete': { text: 'A gram of antimatter, set against a gram of them. Both stop being matter: E = 2·m·c², and all of it leaves as light.', recipe: { mech: 'annihilate', mass: 1e-3, distance: 14 } },
+    steal: { text: 'You take hold of their soul, pull it off the body it drives, and draw the mana out of it into yours. What they were casting has nothing left to run on, and the body falls down.', recipe: { mech: 'soul', who: 'them', flow: -5e8, tie: -1, shake: 0.6, dur: 2.5, distance: 14 } }
+  }, ownWorks = {};
+  function ownerWork(c, s, i) { // one of them, as a spell
+    var w = OWNER_WORKS[s.kind], q = ownWorks[s.kind]; if (!w) return null; if (!q) { var ck = PHYS.check(c, JSON.parse(JSON.stringify(w.recipe)), w.text); if (!ck.ok) return null; q = ownWorks[s.kind] = PHYS.toSpell(s.name, w.text, ck); } return Object.assign({}, q, { id: 'god' + i, name: s.name, p: s.power, mp: 0, soul: 0, castMs: 120, sovereign: true, lv: 999 });
+  }
   var OWNER_SKILLS = [
     { name: 'Manifest into Reality', power: 99999, cost: 0, kind: 'manifest', sovereign: true },
     { name: 'Black Hole Punch', power: 250000, cost: 0, kind: 'blackhole', sovereign: true },
@@ -288,6 +298,7 @@
         if (a.look !== undefined) k.look = cleanLook(a.look, c);
         if (a.habits !== undefined && !k.style && !owner && (!Array.isArray(a.habits) || a.habits.some(function (x) { return !x || x.a !== 'skill'; }))) fail('Habits for a slot are yours; the strategist teaches the rest (heal, guard, strongest…).');
         if (a.habits !== undefined) { k.habits = cleanHabits(a.habits); if (k.habits.length > habitSlots(c)) fail('You can hold ' + habitSlots(c) + ' habits at your level.'); }
+        if (a.off !== undefined) { if (!Array.isArray(a.off)) fail('Which ones?'); var has = {}; SYS.skills(c).forEach(function (s) { has[s.id] = 1; }); k.off = a.off.map(String).filter(function (id, i, L) { return has[id] && id !== 't:punch' && L.indexOf(id) === i; }).slice(0, 80); if (!k.off.length) delete k.off; else if (k.habits) k.habits = k.habits.filter(function (h) { return !(h.a === 'skill' && k.off.indexOf(h.s) >= 0); }); }
         if (a.pet !== undefined) k.pet = clamp(a.pet | 0, 0, Math.max(0, k.tamed.length - 1));
         if (a.petOn !== undefined) k.petOn = !!a.petOn;
         if (a.hideSteps !== undefined) k.hideSteps = !!a.hideSteps;
@@ -473,7 +484,7 @@
         var i = a.i | 0; if (!k.forged[i]) fail('No such spell.'); if (k.forged[i].gift) fail(k.forged[i].demon ? 'That one is not yours. It goes when the contract does.' : 'That one was put there by somebody else. It does not come out.');
         k.forged.splice(i, 1);
         var sk = {}; Object.keys(k.sk).forEach(function (id) { var m = /^f:(\d+)$/.exec(id); if (!m) { sk[id] = k.sk[id]; return; } var n = +m[1]; if (n < i) sk[id] = k.sk[id]; else if (n > i) sk['f:' + (n - 1)] = k.sk[id]; });
-        k.sk = sk; break;
+        k.sk = sk; if (k.off) { k.off = k.off.map(function (id) { var m = /^f:(\d+)$/.exec(id); return !m || +m[1] < i ? id : +m[1] === i ? null : 'f:' + (m[1] - 1); }).filter(Boolean); if (!k.off.length) delete k.off; } break;
       }
       /* ───── the smithy: forge, equip, scrap, repair. The recipe is all the client sends; every number is recomputed here. ───── */
       case 'forge': {
@@ -548,5 +559,5 @@
   var ACTIONS_WITH_ROSTER = { lift: 1, titles: 1, resolve: 1, forge: 1, story: 1 };
 
   root.ELY_ACT = { veylReady: veylReady, run: run, create: create, monkAt: monkAt, habitSlots: habitSlots, guard: guard, newCharacter: newCharacter, schoolSkills: schoolSkills, validPick: validPick, checkFight: checkFight, teacherOf: teacherOf, hash: hash, cleanLook: cleanLook,
-    OWNER_STATS: OWNER_STATS, OWNER_SKILLS: OWNER_SKILLS, COOL: COOL, ALIAS_RE: ALIAS_RE, ACTIONS_WITH_ROSTER: ACTIONS_WITH_ROSTER };
+    OWNER_STATS: OWNER_STATS, OWNER_SKILLS: OWNER_SKILLS, ownerWork: ownerWork, COOL: COOL, ALIAS_RE: ALIAS_RE, ACTIONS_WITH_ROSTER: ACTIONS_WITH_ROSTER };
 })(typeof window !== 'undefined' ? window : globalThis);

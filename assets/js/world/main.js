@@ -8,6 +8,7 @@ import * as I3 from './items3d.js';
 import { createDig } from './dig.js'; // digging and the pack's weight (v5-dig)
 import { createCamp } from './camp.js'; // v6-camp: body heat, food, fires, shelters, night beasts
 import { createManifest } from './manifest.js';
+import { createStorm } from './storm3d.js';
 import { createBoard } from './board.js'; // v13: the God of Games' board
 import { createMatter } from './matter3d.js'; // v13: the God of Games' board
 import { createForms } from './forms3d.js';
@@ -583,7 +584,7 @@ export function createWorld(opt) {
   function jump() { if (player.dead) return; if (player.onGround || player.swim) { player.vel.y = Math.sqrt(2 * g * jumpHeight()); if (LAYS) { player.vel.y = LAYS.jumpV(player.vel.y); LAYS.moved('jump'); } player.onGround = false; player.jumped = true; emit('did', 'jump'); } }
   function roll() { if (RIDE && RIDE.on) return RIDE.off('down'); // Dodge, once learnt, is a fast roll (out of reach in half a second); untaught, a short sidestep
     if (player.dead || player.rollT > 0 || !player.onGround && !player.swim && player.airT > 0.12) return; /* nothing to push against up there */ player.rolledAt = performance.now(); player.rolledG = gms; sweat.reflex += 3; sweat.endurance += 1.5;
-    const dz = techs.get('dodge'), can = !!dz || legacy(), cost = (can ? 22 : 12) * tr().rollCost;
+    const dz = techs.get('dodge'), can = !!dz || legacy(), cost = (can ? 38 : 22) * tr().rollCost;
     if (player.stamina < cost) return;
     player.stamina -= cost;
     if (LAYS) LAYS.moved('dash'); emit('sound', { k: 'whoosh' }); const f = moveDir(); if (f.lengthSq() < 0.01) f.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
@@ -752,7 +753,7 @@ export function createWorld(opt) {
   const legacy = () => !allSk.some((x) => x.kind && !x.sovereign);
   function refreshSkills() {
     allSk = SYS().skills(me); techs.clear(); allSk.forEach((x) => { if (x.tech) techs.set(x.tech, x); });
-    const forged = allSk.filter((x) => x.forged), rest = allSk.filter((x) => !x.forged);
+    const off = (me.kit && me.kit.off) || [], on = allSk.filter((x) => !off.includes(x.id)), forged = on.filter((x) => x.forged), rest = on.filter((x) => !x.forged);
     skills = rest.slice(0, Math.max(3, 8 - forged.length)).concat(forged).slice(0, 8);
     const w = armsOf(); if (w) skills = [w].concat(skills).slice(0, 8); // a forged weapon's strike leads the hotbar
     if (holding && !skills.includes(holding.s) && !allSk.includes(holding.s)) holdEnd();
@@ -1451,7 +1452,7 @@ export function createWorld(opt) {
     },
     dodged(e, over) {
       emit('float', { text: over ? 'over it' : player.rollT > 0 ? 'dodged' : 'evaded', pos: player.pos.clone().setY(player.pos.y + 2), col: '#bfe3ff' });
-      if (over || player.rollT > 0 || performance.now() - (player.rolledAt || 0) < 700) { emit('did', 'dodged'); slowUntil = performance.now() + 260; player.stamina = Math.min(player.maxSta, player.stamina + 30); e.recPlus = 0.6; emit('float', { text: 'opening!', pos: e.pos.clone().setY(e.pos.y + (e.H || 1.6) + 0.4), col: '#9fe6ff' }); }
+      if (over || player.rollT > 0 || performance.now() - (player.rolledAt || 0) < 700) { emit('did', 'dodged'); slowUntil = performance.now() + 260; player.stamina = Math.min(player.maxSta, player.stamina + 14); e.recPlus = 0.6; emit('float', { text: 'opening!', pos: e.pos.clone().setY(e.pos.y + (e.H || 1.6) + 0.4), col: '#9fe6ff' }); }
     },
     throwAt(e, a, kind, b) { // what is thrown goes where the ground said, not after you
       const sc = e.fam === 'serpents' ? 'Chemistry' : a.s.school, E = blowJ(a.s) * (a.heavy ? 1.6 : 1), spot = { pos: new THREE.Vector3(b.t === 'line' ? player.pos.x : b.x, 0, b.t === 'line' ? player.pos.z : b.z), H: 1.6, r: 0.4, vel: new THREE.Vector3(), status: {}, ghost: true }; if (b.t === 'line') { const L = clamp(flatDist(e, player), 2, b.L); spot.pos.x = e.pos.x + Math.sin(b.y) * L; spot.pos.z = e.pos.z + Math.cos(b.y) * L; } spot.pos.y = groundAt(spot.pos.x, spot.pos.z);
@@ -1503,7 +1504,11 @@ export function createWorld(opt) {
   }
   const INTER = [];
   let storyT = 0;
-  const HAMLET = window.ELY_STORY && opt.mode === 'play' ? createHamlet({ me, scene, G, M, player, ground: groundAt, emit, npc, addCollider, INTER, spawnFoe, bout, endFoe: endBout, MF, sky: SKY, shakeIt: (v) => { shake = Math.max(shake, v); }, knock, sound: (o) => emit('sound', o) }) : null;
+  /* what a storm does to a body: a share of its health, more for a finer soul. It does not kill you; what finds you afterwards might */
+  const STORM = createStorm({ scene, HQ, ground: groundAt, player, MF, emit, sky: SKY, knock, shakeIt: (v) => { shake = Math.max(shake, v); }, sound: (o) => emit('sound', o), bodies: () => [player].concat(entities.filter((e) => !e.dead && e.pos && e.maxHp && e !== player)), harm(e, f, why, floor) {
+    if (e === player) { if (player.dead || STUDIO && STUDIO.on || boarded()) return; const k = SYS().delicate(me) * (Math.hypot(player.pos.x + 420, player.pos.z + 20) < 120 && !enc ? 0.35 : 1), d = Math.min(player.hp - Math.max(1, player.maxHp * (floor || 0)), player.maxHp * f * k); if (soulT + 400 < gms) soulAt(player, () => player.pos, 0, 'storm', { T: 0.8, R: 1.4 }); if (d < 0.5) return; player.hp -= d; emit('hurt', Math.round(d)); return; }
+    const kin = e.kind === 'storm' || e.fam === 'malformed' ? 0 : /^(ents|stags)$/.test(e.fam) ? 1.4 : /^(swarms|rollers)$/.test(e.fam) ? 0.6 : 1; if (!kin || e.kind === 'remote' || e.kind === 'dummy') return; MF.stagger(e, 0.5); if (enc && enc.foe === e) return; e.hp = Math.max(1, e.hp - e.maxHp * f * kin); } });
+  const HAMLET = window.ELY_STORY && opt.mode === 'play' ? createHamlet({ me, scene, G, M, player, ground: groundAt, emit, npc, addCollider, INTER, spawnFoe, bout, endFoe: endBout, MF, sky: SKY, storm: STORM, shakeIt: (v) => { shake = Math.max(shake, v); }, knock, sound: (o) => emit('sound', o) }) : null;
   INTER.push(...interactables());
   if (window.ELY_ARTS) { // the yard's rack: one of each, standing
     const t = G.place('training'), rk = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: '#5a4028', roughness: 0.95, flatShading: true }), bar = (w, h2, d, x, y, z) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h2, d), wood); q.position.set(x, y, z); q.castShadow = true; rk.add(q); };
@@ -1826,7 +1831,7 @@ export function createWorld(opt) {
     } else { player.st.roll = 0; player.st.sidestep = 0; }
     if (player.iframes > 0) player.iframes -= dt;
     if (MATT && MATT.smokeHere > 0.35 && !player.dead) player.stamina -= 26 * MATT.smokeHere * dt; // smoke takes your breath
-    player.stamina = clamp(player.stamina + (RIDE && RIDE.on ? 9 : sprint ? -18 * tr().breath * (1 + Math.max(0, player.grade || 0) * 3) : (player.wounds.ribs > 0 ? 11 : 22) * player.maxSta / 100) * dt, 0, player.maxSta); if (sprint && !(RIDE && RIDE.on)) { sweat.reflex += 0.7 * dt; sweat.endurance += dt; }
+    player.stamina = clamp(player.stamina + (RIDE && RIDE.on ? 9 : sprint ? -18 * tr().breath * (1 + Math.max(0, player.grade || 0) * 3) : player.rollT > 0 || gms - (player.rolledG || -1e9) < 900 ? 0 : (player.wounds.ribs > 0 ? 11 : 22) * player.maxSta / 100) * dt, 0, player.maxSta); if (sprint && !(RIDE && RIDE.on)) { sweat.reflex += 0.7 * dt; sweat.endurance += dt; }
     for (const w in player.wounds) if (player.wounds[w] > 0) player.wounds[w] -= dt * tr().mend * (enc ? 0.3 : player.st.speed < 0.3 ? 2 : 1);
     const squared = true; if (adm && (want.lengthSq() > 0.02 && speed > 0.2 || enc || player.dead || castState || player.rollT > 0)) admire(false); if (!player.dead) player.yaw = adm ? adm.yaw : yawCam + Math.PI; // your body is under your eyes
     const impact = stepBody(player, want, speed, dt);
@@ -1895,7 +1900,7 @@ export function createWorld(opt) {
     if (!boarded()) CAMP.tick(dt); // v6-camp: heat, food, fires
     if (MATT && !boarded() && !(BOARD && BOARD.falling)) MATT.tick(dt);
     if (HAMLET && HAMLET.step && !boarded() && (storyT -= dt) <= 0) { storyT = 1; const H = HAMLET.HEART; clearMonsters((e) => e.engaged || e.dead || !(e.pos.x > -350 && e.pos.x < 60 && Math.abs(e.pos.z) < 240 || HAMLET.standing && Math.hypot(e.pos.x - H.x, e.pos.z - H.z) < 70)); } // nothing wild walks into the middle of the story
-    if (HAMLET && !boarded()) HAMLET.tick(dt); DRG.tick(dt);
+    if (HAMLET && !boarded()) HAMLET.tick(dt); if (!boarded()) STORM.tick(dt); DRG.tick(dt);
     STUDIO.tick(dt); if (ART3) ART3.tick(dt); if (FORMS3) { FORMS3.tick(dt); const wf = enc && enc.foe, wu = wf && wf.windup; if (wu && !wu.seen && (wu.t == null || wu.t < 0.45)) { wu.seen = 1; FORMS3.happen('swing', wf); } }
     if (!boarded() && !(BOARD && BOARD.falling)) LIFE.tick(dt); tellTick(); ATTK.show(enc && enc.foe, dt, camera); reticleTick();
     if (enc && entities.indexOf(enc.foe) < 0) finish('flee'); // never fight something that is not there
@@ -2038,6 +2043,7 @@ export function createWorld(opt) {
     get lands() { return LANDS; }, respawn, nearestWell, setRemote, dropRemote, setTarget, hop(d) { keys.Space = !!d; }, get lays() { return LAYS; }, get souls() { return SOULS; }, get realm() { return REALM; }, G, landChanged() { emit('pvp', { k: 'realm' }); }, holdStart, holdEnd, perceives, present(ids) { here = new Set(ids); },
     sit(v) { seated = !!v; }, setView(y, p) { yawCam = y; pitch = clamp(p * 0.4, -1.4, 1.4); }, look(y, p) { yawCam = y; pitch = p; }, get view() { return { yaw: yawCam, pitch, locked: isLocked() }; }, arrive(T) { arr = { t: 0, T }; },
     teleportTo(id) { const p = G.place(id); if (p) { player.pos.set(p.x, G.height(p.x, p.z) + 0.5, p.z); player.vel.set(0, 0, 0); } },
+    storm: STORM,
     stormLevel(v) { skyMat.uniforms.uStorm.value = v; },
     liftStone(s, ok) { const o = s.obj.userData.rock; if (!o) return; const y0 = o.position.y; const t0 = performance.now(); const h = ok ? 0.9 : 0.06; (function up() { const t = (performance.now() - t0) / 1600; o.position.y = y0 + Math.sin(Math.min(1, t) * Math.PI) * h; if (t < 1) requestAnimationFrame(up); else o.position.y = y0; })(); player.st.charge = true; setTimeout(() => { player.st.charge = false; }, 1500); },
     known: () => Array.from(known),
