@@ -119,6 +119,34 @@
       bodies.forEach(function (o) { if (Math.abs(o.x - ci) > R || Math.abs(o.z - cj) > R) return; var k = id(o.x, o.z), c = at(o.x, o.z), wet = pool(c) > 2 ? 1 : sat(c) > 0.85 ? 0.4 : 0, Rb = 500 + (wet === 1 ? 300 : wet ? 6000 : 1e6), Gb = 1 / Rb, J = E * P[k] / tot * Gb / (Gb + s[k]); if (J > 0.5) hurt(o, 'shock', J / 6, J); });
       say('current', x, z, E, { fx: fx, fz: fz }); return out;
     }
+    /* ── loose matter (v34, elysium-work.js) ── whatever a working has thrown: where it comes from, and what it does to the ground where it comes down */
+    var LO = null, cur = [], mire = new Map(), rid = 0; S.mire = mire;
+    function near(x, z, R, f) { var i0 = Math.floor(x), j0 = Math.floor(z); for (var r = 0; r <= R; r++) for (var a = -r; a <= r; a++) for (var b = -r; b <= r; b++) if (Math.max(Math.abs(a), Math.abs(b)) === r) { var c = cell(i0 + a, j0 + b); if (f(c)) return c; } return null; }
+    function takeLoose(m, kg, x, z) {
+      var c, out = function (c, m) { return { m: m, x: c.i + 0.5, z: c.j + 0.5 }; };
+      if (m === 'water') { c = near(x, z, 10, function (c) { return pool(c) > 0.5; }); if (c) { var left = kg; near(c.i + 0.5, c.j + 0.5, 4, function (q) { var t = Math.min(pool(q), left); if (t > 0) { q.W -= t; left -= t; } return left <= 0; }); return out(c, m); } c = at(x, z); c.W = Math.max(0, c.W - kg); return out(c, m); }
+      if (m === 'ember') { c = near(x, z, 9, function (c) { return c.fi > 0.01; }); if (!c) return null; c.fi = Math.max(0, c.fi - Math.min(kg, c.fi * 0.6)); return out(c, m); }
+      if (m === 'ice' || m === 'snow') { c = near(x, z, 8, function (c) { return c.ice > 0.5; }); if (c) c.ice = Math.max(0, c.ice - kg); return out(c || at(x, z), m); }
+      if (m === 'wood') { c = near(x, z, 9, function (c) { return c.fuel === 'wood' && c.F > 1; }); if (c) c.F = Math.max(0, c.F - kg); return out(c || at(x, z), m); }
+      if (m === 'air' || m === 'flame' || m === 'iron' || m === 'glass' || m === 'bone' || m === 'ash') return out(at(x, z), m);
+      c = near(x, z, 7, function (c) { return c.heap > kg * 0.5 && (m === 'ground' || c.hm === m); }); if (c) { c.heap -= Math.min(c.heap, kg); return out(c, c.hm); } // what has been thrown can be thrown again
+      if (m === 'stone') { var rk = rocksNear(x, z, 6).filter(function (r) { return !r.live && r.m < kg * 3 && r.m > kg * 0.5; })[0]; if (rk) { rocks.set(rk.id, null); say('taken', rk.x, rk.z, rk.m); return { m: m, x: rk.x, z: rk.z }; } c = near(x, z, 8, function (c) { return c.soil === 'stone' && !c.paved && c.dug < 1; }) || near(x, z, 8, function (c) { return !c.paved && c.dug < 1; }) || at(x, z); if (!c.paved) c.dug = Math.min(1.2, c.dug + kg / 2900); return out(c, m); }
+      var want = m === 'gravel' ? 'stone' : m === 'mud' ? null : m; c = near(x, z, 9, function (c) { return !c.paved && c.dug < 1 && pool(c) < 40 && (m === 'ground' || (want ? c.soil === want : sat(c) > 0.7)); }) || near(x, z, 9, function (c) { return !c.paved && c.dug < 1; }) || at(x, z); if (c.paved) return out(c, m === 'ground' ? 'loam' : m);
+      var got = m === 'ground' ? (sat(c) > 0.85 && c.soil !== 'sand' ? 'mud' : c.soil === 'stone' ? 'gravel' : c.soil) : m, vol = kg / MAT[c.soil].rho; near(c.i + 0.5, c.j + 0.5, 3, function (q) { if (q.paved) return false; var t = Math.min(vol, Math.max(0, 0.5 - q.dug)); q.dug += t; vol -= t; if (q.F > 0) q.F = Math.max(q.fi, q.F * (1 - Math.min(1, t * 6))); return vol <= 1e-4; }); say('dug', c.i + 0.5, c.j + 0.5, kg / 1500); return out(c, got);
+    }
+    function landLoose(b, u) {
+      var c = at(b.x, b.z), kg = b.kg, X = b.X; cur.forEach(function (o) { if (Math.hypot(o.x - b.x, o.z - b.z) < (o.r || 0.4) + 0.5) sticks(o, kg); }); say('settle', b.x, b.z, kg, { m: b.m, u: u, d: b.d });
+      if (b.m === 'water') { wetten(c, kg); act.add(c); return; } if (b.T > 420) { act.add(c); heat(c, kg * (X.c || 1000) * (b.T - 300), 0.02); } if (b.T > 560 && X.ign && c.F > 0.01) act.add(c);
+      if (c.fi > 0) { smother(c, kg * (b.d < 0.03 ? 6 : 1.5)); if (c.fi < 0.004) { c.fi = 0; say('steam', c.i + 0.5, c.j + 0.5, 0.02); } } if (pool(c) > 60) { c.W += kg * 0.3; say('splash', b.x, b.z, kg); return; }
+      if (b.m === 'ice' || b.m === 'snow') { c.ice += kg; return; } if (b.m === 'wood' && c.fuel === 'wood') { c.F += kg; return; } if (b.m === 'air') return;
+      var h0 = c.heap || 0; c.hx = ((c.hx == null ? b.x : c.hx) * h0 + b.x * kg) / (h0 + kg); c.hz = ((c.hz == null ? b.z : c.hz) * h0 + b.z * kg) / (h0 + kg); c.heap = h0 + kg; if (!c.hm || kg > h0 * 0.3) c.hm = b.m === 'ember' ? 'ash' : b.m; if (b.col) c.hc = b.col; if (X.wet) c.W += kg * X.wet * 0.3; S.heaps = (S.heaps || 0) + 1;
+    }
+    function sticks(o, kg) { var q = mire.get(o.id); if (!q) mire.set(o.id, q = { kg: 0 }); q.kg = Math.min(q.kg + kg, (o.m || 70) * 3); }
+    S.mired = function (id) { var q = mire.get(id); return q ? q.kg : 0; };
+    S.loose = function () { var K1 = root.ELY_WORK; if (!LO && K1) LO = S.lo = K1.Loose({ y: S.groundAt || function (x, z) { return G().height(x, z); }, wind: function () { return S.W || { x: 0, z: 0 }; }, take: takeLoose, land: landLoose, wall: S.blocked ? function (x, y, z) { return S.blocked(x, y, z); } : null, flame: function (x, z) { var c = cells.get(K(Math.floor(x), Math.floor(z))); return c ? c.fi : 0; },
+      fan: function (x, z, v) { var c = cells.get(K(Math.floor(x), Math.floor(z))); if (!c || !(c.fi > 0)) return; if (v > 9 && c.fi < 0.03) { c.fi = 0; say('steam', x, z, 0.01); } else c.fi = Math.min(c.F, c.fi * 1.35 + 0.004); },
+      hurt: function (o, k, d, J, more) { if (k === 'stuck') sticks(o, more.v); hurt(o, k, d, J, more); }, say: say, light: function (x, z, E) { for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) { var c = cell(Math.floor(x) + a, Math.floor(z) + b); act.add(c); heat(c, E / 9, 0.02); } },
+      rock: function (b) { var p = { id: 'w' + (++rid), x: b.x, z: b.z, y: b.y, r: Math.cbrt(b.kg / 2900 * 0.239), m: b.kg, vx: b.vx * 0.7, vz: b.vz * 0.7, vy: 0, seat: 0, crack: 0.15, live: 1, hit: {} }; rocks.set(p.id, p); rolling.push(p); say('rock', b.x, b.z, Math.hypot(b.vx, b.vz), { m: b.kg }); } }); return LO; };
     var harm = []; function hurt(o, k, d, J, more) { harm.push(Object.assign({ o: o, k: k, d: d, J: J }, more)); }
 
     /* one cast's worth of energy into the world. e: { mech, E, x, z, fx, fz (whoever cast it), on, of, mass, r (rock id), tx, tz (where a rock is sent), R } */
@@ -127,6 +155,7 @@
       var E = e.E, c = at(e.x, e.z), on = e.on, rk = e.r != null ? rocks.get(String(e.r)) : null; if (!(E > 0)) return null;
       if (!rk && e.r != null) { rocksNear(e.x, e.z, 12); rk = rocks.get(String(e.r)); }
       if (e.tree) { var tr = S.tree(e.tree); notch(tr, E * (e.mech === 'heat' ? 0.15 : 1), e.tx - tr.x, e.tz - tr.z); return tr; }
+      if (e.mech === 'work') { var lo = S.loose(); if (!lo) return null; cur = bodies || []; lo.begin(e.w, { x: e.x, z: e.z, fx: e.fx, fz: e.fz, dx: e.tx, dz: e.tz, hgt: e.hgt, id: e.who, own: e.own, sc: e.sc, bodies: cur }); return lo; }
       act.add(c);
       switch (e.mech) {
         case 'heat': case 'light': if (rk) return strain(rk, E * 0.3); return heat(c, E, e.mech === 'light' ? 0.02 : e.mass);
@@ -168,6 +197,7 @@
         for (var q2 = 0; q2 < bodies.length; q2++) { var o = bodies[q2], back = v * DT, ux = v > 0 ? r.vx / v : 0, uz = v > 0 ? r.vz / v : 0, al = clamp((r.x - o.x) * ux + (r.z - o.z) * uz, 0, back), d = Math.hypot(o.x - r.x + ux * al, o.z - r.z + uz * al), was = r.hit[o.id]; if (d > r.r + (o.r || 0.4) || (was != null && S.n - was < 8) || (o.air || 0) > r.r * 1.6) continue; var u = Math.hypot(r.vx - (o.vx || 0), r.vz - (o.vz || 0)) * clamp(Math.sqrt(Math.max(0, 1 - Math.pow(d / (r.r + (o.r || 0.4)), 2))) + 0.25, 0, 1); /* a glancing hit carries less */ if (u < 1) continue; r.hit[o.id] = S.n; var mu = r.m * o.m / (r.m + o.m), Ek = 0.5 * mu * u * u; hurt(o, 'rock', Ek / HP_J * Math.pow(70 / Math.max(2, o.m), 0.3), Ek, { dv: r.m * u / (r.m + o.m), nx: ux, nz: uz }); var loss = o.m / (r.m + o.m); r.vx *= 1 - loss; r.vz *= 1 - loss; }
         if (v < 0.12) { var a0 = 5 / 7 * g * Math.hypot(nx, nz) * ny; if (a0 < rr) { r.vx = r.vz = 0; r.live = 0; r.seat = r.r * 0.03; rolling.splice(k, 1); } }
       }
+      cur = bodies; if (LO && LO.busy) LO.step(bodies); if (mire.size) mire.forEach(function (q, id) { q.kg *= 0.988; if (q.kg < 0.5) mire.delete(id); }); // you pull yourself out, a little at a time
       bodies.forEach(function (o) { var q = S.flux(o.x, o.z); if (q > 1800) { var B = BODY[o.fam] || BODY.humanoid, J = (q - 1800) * 0.05 * Math.pow(o.m, 2 / 3) * B[1] * DT; hurt(o, 'fire', J / 6000, J, { q: q }); } });
       return harm;
     };
@@ -175,8 +205,8 @@
     S.at = at; S.cell = cell; S.rocksNear = rocksNear; S.pool = pool; S.sat = sat; S.toLight = toLight; S.split = split; S.rolling = rolling;
     S.smoke = function (x, z) { // how thick the smoke is here: plumes drifting downwind from what burns
       var q = 0, U = Math.max(0.6, S.W.U), ux = S.W.x / U, uz = S.W.z / U, k = 0; act.forEach(function (c) { if (c.fi < 0.01 || ++k > 160) return; var dx = x - c.i - 0.5, dz = z - c.j - 0.5, s = dx * ux + dz * uz, o = dx * uz - dz * ux; if (s < -1 || s > 45) return; var w = 0.9 + Math.max(0, s) * 0.18; q += c.fi / MAT[c.fuel].tau * (1 + c.wet * 3 + S.damp * 3) * 60 / (U * w * w) * Math.exp(-o * o / (2 * w * w)); }); return Math.min(1, q); };
-    S.reset = function () { cells.clear(); act.clear(); rocks.clear(); rolling.length = 0; falling.length = 0; S.trees.clear(); S.ev.length = 0; harm = []; }; // the ground as it was before anyone touched it
-    S.busy = function () { return falling.length > 0 || act.size > 0 || rolling.length > 0; };
+    S.reset = function () { if (LO) LO.clear(); mire.clear(); cells.clear(); act.clear(); rocks.clear(); rolling.length = 0; falling.length = 0; S.trees.clear(); S.ev.length = 0; harm = []; }; // the ground as it was before anyone touched it
+    S.busy = function () { return falling.length > 0 || act.size > 0 || rolling.length > 0 || mire.size > 0 || !!(LO && LO.busy); };
     S.nearest = function (kind, x, z, R) { // the closest square with some of this in it
       var best = null, bd = 1e9, i = Math.floor(x), j = Math.floor(z); R = Math.min(R, 14); for (var a = -R | 0; a <= R; a++) for (var b = -R | 0; b <= R; b++) { var d = a * a + b * b; if (d > R * R || d >= bd) continue; var c = cell(i + a, j + b); if (kind === 'water' ? pool(c) > 1 : kind === 'grass' || kind === 'wood' ? c.fuel === kind && c.F > 0.05 : c.soil === kind) { best = c; bd = d; } } return best; };
     return S;
@@ -204,7 +234,7 @@
 
   /* ───── the server's replay ───── x: { ev: [{ n, … }], tr: [x,z,…] every 5 ticks from n = 0 }, body: { m, fam, r }, me: mass. Returns the hp the world took from the foe. */
   function replay(x, body, ticks) {
-    var W = World({ now: x.now }), tr = x.tr, foe = { id: 'foe', m: body.m, fam: body.fam, r: body.r, x: tr[0], z: tr[1] }, you = { id: 'you', m: 70, fam: 'humanoid', r: 0.35, x: 1e6, z: 1e6 }, ev = x.ev.slice().sort(function (a, b) { return a.n - b.n; }), i = 0, n0 = ev.length ? Math.min(0, ev[0].n) : 0, sum = 0, by = {};
+    var W = World({ now: x.now }), tr = x.tr, foe = { id: 'foe', m: body.m, fam: body.fam, r: body.r, h: body.h, lv: body.lv, x: tr[0], z: tr[1] }, you = { id: 'you', m: 70, fam: 'humanoid', r: 0.35, x: 1e6, z: 1e6 }, ev = x.ev.slice().sort(function (a, b) { return a.n - b.n; }), i = 0, n0 = ev.length ? Math.min(0, ev[0].n) : 0, sum = 0, by = {};
     if (!ev.length) return { d: 0, by: by }; var add = function (h) { if (h.o === foe && n >= 0) { sum += h.d; by[h.k] = (by[h.k] || 0) + h.d; } };
     for (var n = n0; n <= ticks; n++) {
       var q = Math.max(0, n) / 5, a = Math.min(Math.floor(q), tr.length / 2 - 1), b = Math.min(a + 1, tr.length / 2 - 1), f = q - Math.floor(q); foe.vx = (tr[b * 2] - tr[a * 2]) / 0.5; foe.vz = (tr[b * 2 + 1] - tr[a * 2 + 1]) / 0.5; foe.x = tr[a * 2] + (tr[b * 2] - tr[a * 2]) * f; foe.z = tr[a * 2 + 1] + (tr[b * 2 + 1] - tr[a * 2 + 1]) * f;
@@ -214,19 +244,22 @@
     return { d: sum, by: by };
   }
   /* ───── a cast, as the world feels it ───── s: the spell; o: { n, x, z, fx, fz, r, tx, tz, miss } from the fight's record. The same sum in the browser and on the server. */
-  var MECHS = /^(heat|cool|current|light|launch|press|annihilate)$/;
+  var MECHS = /^(heat|cool|current|light|launch|press|annihilate|work|fire)$/, r2 = function (x) { return Math.round(x * 100) / 100; };
   function soilAt(x, z) { return base(Math.floor(x), Math.floor(z)).soil; }
   function event(c, s, o) {
     if (s && s.recipe && root.ELY_WEAVE && (s.parts || []).length > 1) { var pi = o.part | 0, pr = root.ELY_WEAVE.parts(s.recipe)[pi], pp = s.parts[pi]; if (!pr || !pp) return null; s = { recipe: pr, joules: pp.E, id: s.id }; }
     var P = root.ELY_PHYS, r = s && s.recipe, E = +(s && (s.joules || s.E)) || 0, mech = r ? r.mech : s && s.mech; if (!(E > 0) || !MECHS.test(mech || '')) return null; if (!isFinite(E)) E = 1e9;
     var e = { n: o.n | 0, mech: mech, x: +o.x, z: +o.z, fx: +o.fx, fz: +o.fz, tx: +o.tx, tz: +o.tz, mass: r && r.mass, on: r && r.on, of: r && r.of, brk: r && r.brk }; if (!isFinite(e.x + e.z + e.fx + e.fz)) return null;
+    if (mech === 'work' || mech === 'fire') { // v34: what you said is done to the matter; what comes of it is the matter's business
+      var kn = isOwner(c) || r.m === 'flame' ? 1 : clamp(0.8 + 0.2 * know(c, r.m === 'ground' ? soilAt(e.fx, e.fz) : MAT[r.m] ? r.m : 'stone') / 12, 0.8, 1); e.mech = 'work'; e.w = kn < 0.995 ? Object.assign({}, r, { v: r.v * Math.sqrt(kn) }) : r; e.x = r2(e.x); e.z = r2(e.z); e.fx = r2(e.fx); e.fz = r2(e.fz); e.E = E; e.id = r.m === 'ground' ? soilAt(e.fx, e.fz) : MAT[r.m] ? r.m : undefined; e.sc = P && P.scatter && !isOwner(c) ? Math.min(14, Math.atan(P.scatter(c, 6) / 6) * 57.3) * (r.bind > 0.5 || r.d > 0.05 ? 0.6 : 1) : 0; e.own = 'you'; e.lv = Math.max(1, (c && c.level) || 1); e.who = o.miss ? null : 'foe'; e.hgt = +o.hgt || 1.75; return e; }
     if (r && r.on) { e.id = ID_OF(r.on, soilAt(e.x, e.z)); e.E = E * eff(c, e.id, E); if (r.on === 'stone') { if (o.r == null) return null; e.r = String(o.r); if (!isFinite(e.tx + e.tz)) return null; } if (r.on === 'tree') { var tz = o.tree; if (!tz || !isFinite(tz[0] + tz[1] + tz[2] + tz[3] + e.tx + e.tz)) return null; e.tree = { x: tz[0], z: tz[1], r: tz[2], h: tz[3] }; if (G().zoneAt(tz[0], tz[1]) === 'city' || Math.hypot(tz[0] - e.x, tz[1] - e.z) > 3 || tz[3] > 14 + 14 * tz[2]) return null; return e; } if (r.mech === 'heat' || r.mech === 'cool') e.mass = Math.max(e.mass || 0.05, holdOf(c, e.id)); return e; }
     if (r && r.of) { e.id = r.of; e.E = E; return e; }
     if (!r && s.tier === 'field' && mech === 'press') { e.R = clamp(s.range > 0 ? s.range : 2 + Math.cbrt(E) / 4, 3, 12); e.E = E * 0.6; return e; }
     if (!r || r.shape === 'touch') return null; var part = o.miss ? 1 : 1 - (P && P.onTarget ? P.onTarget(c, r) : 1); if (part < 0.05) return null; e.E = E * part; e.stray = 1; if (r.mech === 'heat') e.mass = Math.max(e.mass || 0.05, holdOf(c, 'grass')); return e; // what misses them goes into whatever was behind them
   }
+  var TALL = { wolves: 1.25, raptors: 1.7, ents: 4.4, vines: 1.8, serpents: 1.4, wyverns: 2.4, swarms: 1.4 };
   var KG = { wolves: 240, raptors: 180, ents: 2500, vines: 400, serpents: 150, wyverns: 900, swarms: 2 };
-  function massOf(foe) { var B = root.ELY_BODY, fam = foe && foe.monster && B ? B.famOf(foe) : 'humanoid', t = foe && foe.monster; return { m: (KG[fam] || 70) * Math.pow(t === 'boss' ? 2.3 : t === 'micro' ? 0.5 : 1, 3), fam: fam, r: (fam === 'ents' ? 1.1 : fam === 'wolves' ? 0.8 : 0.6) * (t === 'boss' ? 2.2 : t === 'micro' ? 0.5 : 1) }; }
+  function massOf(foe) { var B = root.ELY_BODY, fam = foe && foe.monster && B ? B.famOf(foe) : 'humanoid', t = foe && foe.monster; return { m: (KG[fam] || 70) * Math.pow(t === 'boss' ? 2.3 : t === 'micro' ? 0.5 : 1, 3), h: (TALL[fam] || 1.75) * (t === 'boss' ? 2 : t === 'micro' ? 0.5 : 1), lv: (foe && foe.level) || 1, fam: fam, r: (fam === 'ents' ? 1.1 : fam === 'wolves' ? 0.8 : 0.6) * (t === 'boss' ? 2.2 : t === 'micro' ? 0.5 : 1) }; }
   /* the server's reading of a fight's record: w = { ev: [[n, skill id, x, z, fx, fz, rock, tx, tz, miss]…], fe: [[n, mech, E, x, z, fx, fz]…], tr: [x, z, …] } */
   function judge(c, foe, w, byId, used, dur, st, regen, at) {
     var none = { d: 0, by: {}, mats: {} }; if (!w || !Array.isArray(w.ev) || !Array.isArray(w.tr) || w.tr.length < 2) return none;
@@ -236,7 +269,7 @@
     w.ev.slice(0, 400).sort(function (a, b) { return a[0] - b[0]; }).forEach(function (a) {
       if (!Array.isArray(a)) return; var s = byId[String(a[1])]; if (!s) return; var n = Math.round(+a[0]); if (!(n >= -900 && n <= ticks)) return; if (Math.hypot(a[2] - tr[0], a[3] - tr[1]) > 90) return;
       if (n < 0) { if (n - lastPre < 5) return; lastPre = n; mpPre += s.mp || 0; if (mpPre > st.mp + regen * 90) return; } else { var lk = s.id + '/' + (a[11] | 0); if (left[lk] == null) left[lk] = used[s.id] || 0; if (!(left[lk] > 0)) return; left[lk]--; }
-      var e = event(c, s, { n: n, x: a[2], z: a[3], fx: a[4], fz: a[5], r: a[6], tx: a[7], tz: a[8], miss: a[9], tree: Array.isArray(a[10]) ? a[10].map(Number) : null, part: a[11] | 0 }); if (!e) return; ev.push(e); if (e.id) mats[e.id] = (mats[e.id] || 0) + 1; });
+      var e = event(c, s, { n: n, x: a[2], z: a[3], fx: a[4], fz: a[5], r: a[6], tx: a[7], tz: a[8], miss: a[9], hgt: massOf(foe).h, tree: Array.isArray(a[10]) ? a[10].map(Number) : null, part: a[11] | 0 }); if (!e) return; ev.push(e); if (e.id) mats[e.id] = (mats[e.id] || 0) + 1; });
     var capE = 3e4 * Math.pow(Math.max(1, foe.level || 1), 1.5), nf = 0; (Array.isArray(w.fe) ? w.fe : []).slice(0, 120).forEach(function (a) { if (!Array.isArray(a) || !/^(heat|current|launch)$/.test(a[1]) || ++nf > ticks / 10 + 1) return; var n = Math.round(+a[0]), E = Math.min(+a[2] || 0, capE); if (!(n >= 0 && n <= ticks) || !(E > 0) || !a.slice(3, 7).every(isFinite)) return; ev.push({ n: n, mech: a[1], E: E, x: a[3], z: a[4], fx: a[5], fz: a[6], mass: 0.03 }); });
     var out = replay({ ev: ev, tr: tr, now: at ? (Math.abs(+w.t0 - at) < 9e4 ? +w.t0 : at) - 1 : 0 }, massOf(foe), ticks); out.mats = mats; return out;
   }
@@ -249,5 +282,5 @@
     else { var s = W.sat(x), pav = x.paved; out.push([3, pav ? 'cut basalt, fitted' : (s > 0.95 ? 'soaked' : s > 0.6 ? 'wet' : s > 0.25 ? 'damp' : 'dry') + ', ' + Math.round(s * 100) + '% of the water it can hold'], [7, m.cut + ' J breaks a kilogram loose: ' + J(m.cut * m.rho * 0.3) + ' for a hole 30 cm deep and 1 m² wide'], [12, pav ? 'it will not sink under anything' : 'broken up and soaked, it holds a tenth of what it does now'], [18, 'it carries current ' + (m.sig[0] + (m.sig[1] - m.sig[0]) * s > 0.02 ? 'well' : 'badly') + (s > 0.85 ? ', and through wet feet' : ', but dry feet keep it out')]); }
     return out;
   }
-  root.ELY_MATTER = { BODY: BODY, KG: KG, wind: wind, rain: rain, damp: damp, holdOf: holdOf, event: event, judge: judge, massOf: massOf, facts: facts, soilAt: soilAt, MAT: MAT, IDS: Object.keys(MAT), DT: DT, World: World, base: base, rockAt: rockAt, log: log, know: know, eff: eff, read: read, replay: replay, idOf: ID_OF };
+  root.ELY_MATTER = { BODY: BODY, KG: KG, wind: wind, rain: rain, damp: damp, holdOf: holdOf, event: event, judge: judge, massOf: massOf, TALL: TALL, facts: facts, soilAt: soilAt, MAT: MAT, IDS: Object.keys(MAT), DT: DT, World: World, base: base, rockAt: rockAt, log: log, know: know, eff: eff, read: read, replay: replay, idOf: ID_OF };
 })(typeof window !== 'undefined' ? window : globalThis);

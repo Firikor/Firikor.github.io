@@ -35,6 +35,8 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     cool: { name: 'Pull heat out of matter', schools: ['Thermal'], fields: ['mass', 'dT'], law: 'E = m · c · ΔT', E: function (r) { return r.mass * cOf(r) * r.dT; } },
     launch: { name: 'Throw matter', schools: ['Kinetic'], fields: ['mass', 'speed'], law: 'E = (γ − 1) · m · c²', phys: 1,
       E: function (r) { var b = r.speed / C; if (b < 1e-4) return 0.5 * r.mass * r.speed * r.speed; return (1 / Math.sqrt(1 - b * b) - 1) * r.mass * C * C; } },
+    work: { name: 'Move matter', schools: ['Kinetic'], fields: [], work: 1, phys: 1, law: 'lift it, grind it, shape it, heat it and throw it: m·g·h + ½·m·v² + the rest', E: function (r) { return root.ELY_WORK ? root.ELY_WORK.energy(r) : 0; } },
+    fire: { name: 'Throw fire', schools: ['Thermal'], fields: [], work: 1, law: 'E = m · c · ΔT, in a gas at 1200 °C', E: function (r) { return root.ELY_WORK ? root.ELY_WORK.energy(r) : 0; } },
     press: { name: 'Crush or press', schools: ['Kinetic'], fields: ['force', 'travel'], law: 'E = F · d', phys: 1, E: function (r) { return r.force * r.travel; } },
     haste: { name: 'Speed up your own body', schools: ['Kinetic'], fields: ['speed'], self: 1, law: 'E = ½ · m · v² × 6 strides (your body, 70 kg)', E: function (r) { return 0.5 * 70 * r.speed * r.speed * (r.leap ? 1 : 6); } },
     current: { name: 'Drive a current through them', schools: ['Electromagnetic'], fields: ['power', 'duration'], law: 'E = P · t', E: function (r) { return r.power * r.duration; } },
@@ -89,6 +91,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
   /* what your control makes of E joules: the matter it really goes into, how dense it gets, what is kept, and q, the factor on the blow */
   function shapeOf(c, r, E) {
     var D = density(c), g = grip(c), hit = onTarget(c, r), o = { D: D, grip: g, hit: hit, m: null, conc: 0, kept: 1, dT: null, f: 1 };
+    if (M[r.mech] && M[r.mech].work) { o.q = 1; o.hit = 1; return o; } // it has no aim but its own flight
     if (isOwner(c) || (M[r.mech] || {}).self || r.mech === 'pact' || r.mech === 'disrupt' || r.mech === 'drain') { o.q = Math.sqrt(hit); return o; }
     if (r.mech === 'launch') o.conc = D / 5; // a stone is already one piece: nothing to grip, only how hard you can load it
     else { o.m = CONC[r.mech] ? Math.max(g, r.mass || 0) : g; o.conc = Math.min(E / o.m, D); o.kept = Math.min(1, D * o.m / E); }
@@ -119,6 +122,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
   function BODY() { return root.ELY_BODY; }
   function isOwner(c) { return !!c && String(c.alias || '').toLowerCase() === 'i de bez'; }
   function sys() { return root.ELY_SYS; }
+  function mineHas(c, s) { return !sys() || sys().schoolsOf(c).indexOf(s) >= 0; }
   function mastery(c, school) { return (c.masteries || {})[school] || 0; }
   function cxCap(c, school) { return clamp(1 + Math.floor(mastery(c, school) / 200), 1, 5); }
 
@@ -166,6 +170,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
   /* a sensible recipe for a mechanism that uses about `frac` of this soul's cast */
   function defaults(c, mech, frac) {
     if (M[mech] && M[mech].lay) return root.ELY_LAY.make(c, { el: M[mech].lay, at: 'me', lasts: 6 });
+    if (M[mech] && M[mech].work) return root.ELY_WORK.from(c, 'I throw earth at them', {});
     var m = M[mech], sc = m.schools[0], B = budget(c, sc), r = { mech: mech, shape: m.self ? 'touch' : 'bolt', distance: m.self ? 0 : 3 };
     // by default, just enough energy to reach the power your mastery allows: no mana wasted
     if (frac == null) { var pc = PCAP[cxCap(c, sc) - 1]; frac = Math.min(0.3, Math.pow((pc - 6) / 54, 2) / (m.self ? 1 : 0.83)); }
@@ -264,6 +269,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
   }
   /* scale a recipe's intensity so its energy changes by factor f */
   function scale(r, mech, f) {
+    if (M[mech] && M[mech].work) return root.ELY_WORK.scale(r, f);
     if (M[mech] && M[mech].lay) { r.energy *= f; return; }
     switch (mech) {
       case 'heat': case 'cool': r.dT *= f; break;
@@ -308,6 +314,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     if (m) m.fields.forEach(function (k) { r[k] = recipe[k]; }); if (recipe.mech === 'haste' && /^(to|away|up|on)$/.test(recipe.leap || '')) r.leap = recipe.leap;
     if (m && !m.self && BODY() && BODY().ORGAN_NEED[recipe.organ] != null) r.organ = recipe.organ;
     if (!m) return { ok: false, why: ['Pick what your soul does.'], facts: facts };
+    if (m.work) { r = root.ELY_WORK.keep(c, Object.assign({}, recipe, recipe.mech === 'fire' ? { m: 'flame' } : recipe.m === 'flame' ? { m: 'ground' } : {}), { mech: recipe.mech }); if (r.m === 'ground' || MATTER() && MATTER().MAT[r.m]) { var wk = r.m === 'ground' ? 9 : MATTER().know(c, r.m); if (wk < 1 && !/^(stone|loam|water|sand|wood)$/.test(r.m)) facts.push('You have never looked closely at ' + root.ELY_WORK.M[r.m].name + ': some of the push is lost in it.'); } if (r.dT && !opened(c, 'Thermal').ok && mineHas(c, 'Thermal') === false) why.push('You cannot heat it: nobody has shown you how heat is put into a thing.'); }
     if (m.lay) LAY.keep(recipe, r); // v24: energy that is put somewhere and kept there
     if (MATTER() && ACTS.test(r.mech)) { if (ON.test(recipe.on || '')) { r.on = recipe.on; if (recipe.brk && r.on === 'stone') r.brk = 1; delete r.organ; } else if (r.mech === 'launch' && OF.test(recipe.of || '')) r.of = recipe.of; }
     // v7: any soul can do anything physics allows; outside its leaning it converts a quarter as much per cast (OFF)
@@ -363,6 +370,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
       if (sh.kept < 0.995) facts.push('Density: you can hold ' + fmtJ(sh.D) + ' a kilogram; the other ' + Math.round((1 - sh.kept) * 100) + '% leaks away.');
       if (sh.dT != null && sh.dT < r.dT * 0.995) facts.push('What they really feel: ' + sig(sh.dT) + ' °C ' + (r.mech === 'heat' ? 'hotter' : 'colder') + ', not ' + sig(r.dT) + '.');
     }
+    if (m.work) { facts = facts.filter(function (f) { return !/^Arrives with/.test(f); }); if (r.mech === 'work') facts.push('A tenth of what your soul gives ends up in loose matter. The rest goes into the air and the ground, as it does for everybody.'); }
     if (sh.hit < 0.995) facts.push('Aim: at ' + sig(r.distance) + ' m you scatter by ' + scatter(c, r.distance).toFixed(1) + ' m, so ' + Math.round(sh.hit * 100) + '% lands on them. Closer, or more precision, lands more.');
     if (why.length) return { ok: false, why: why, facts: facts, recipe: r, E: E, budget: B, school: school };
     // pricing and power
@@ -370,7 +378,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     var raw = Math.round(6 + 54 * Math.sqrt(clamp(ratio, 0, 4)));
     var p = m.self && r.mech !== 'heal' && r.mech !== 'regen' ? 0 : Math.round(Math.min(raw, pcap) * sh.f);
     if (off) p = Math.round(p * OFFP);
-    if (r.on) p = 0; // nothing touches them but what the world does
+    if (r.on || m.work) p = 0; // nothing touches them but what the world does
     var maxMp = sys() ? sys().stats(c).mp : 100;
     var mp = r.mech === 'pact' ? 0 : isFinite(B) ? Math.max(1, Math.round(maxMp * (0.04 + 0.45 * E / B))) : 0;
     var gain = 0; if (tn && TAKES[r.mech] === tn) { gain = Math.max(2, Math.round(mp * 0.8)); mp = 0; facts.push(m.lay ? 'It costs you nothing. What you take in comes back as mana while it lasts.' : 'It costs you nothing: it gives you ' + gain + ' mana, if there is room for it.'); if (m.lay) gain = 0; }
@@ -392,7 +400,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
       case 'haste': fx.push('haste'); break;
       case 'regen': fx.push('regen'); break;
     }
-    if (r.on) fx = [];
+    if (r.on || m.work) fx = [];
     if (c && c.species === 'Giant' && m.self && school === 'Kinetic' && mp > 1) { mp = Math.max(1, Math.ceil(mp / 2)); facts.push('A giant’s soul is always holding its body up, so enhancing that body costs it half the mana.'); }
     var W = rate(c, school), gather = r.mech === 'pact' || !isFinite(W) ? 0 : gatherS(c, school, E); // v24: it comes slowly at first and then all at once
     if (gather > 8) return { ok: false, why: ['Your soul converts ' + fmtW(W) + '; gathering ' + fmtJ(E) + ' would take ' + gather.toFixed(1) + ' s. Practice makes it faster.'], facts: facts, recipe: r, E: E, budget: B, school: school };

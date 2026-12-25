@@ -361,7 +361,7 @@
       box.innerHTML = ''; var face = h('button', { type: 'button', class: 'face-prev', 'aria-label': 'Change how I look', onclick: function () { mirror(st, draw); } }, window.ELY_MIRROR.still(st.look, st.species, 104, 176), window.ELY_MIRROR.still(st.look, st.species, 92, 92, 'face'));
       box.append.apply(box, [].concat(
         choiceRow('What are you?', Object.keys(D.species).filter(function (k) { return KIND[k]; }), st.species, { info: function (k) { return { note: KIND[k] }; } }, function (k) { st.species = k; var sk = (D.look.skin[k] || []).concat(D.look.skin.common); if (sk.indexOf(st.look.skin) < 0) st.look.skin = sk[0]; draw(); }),
-        h('div', { class: 'face-row' }, face, h('div', null, h('p', { class: 'note' }, 'All of you can be changed: face, body, hair and clothes, now or later. Your magic is decided when you are born: nobody chooses it.'),
+        h('div', { class: 'face-row' }, face, h('div', null, h('p', { class: 'note' }, 'All of you can be changed: face, body, hair and clothes, now or later.'),
           h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn ghost', onclick: function () { st.look = LOOK.any(st.species); draw(); } }, 'Random look'), h('button', { type: 'button', class: 'btn ghost', onclick: function () { mirror(st, draw); } }, 'Change how I look'))))));
     }
     draw();
