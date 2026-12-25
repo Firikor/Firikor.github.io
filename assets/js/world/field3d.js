@@ -1,11 +1,11 @@
-/* Potential, light, force and souls, drawn (v35). Everything here is where elysium-field.js says it is: the spark goes the way it went, the beam ends where it stopped, the force is the size you made it, and the soul is as far from its body as you have pulled it.
+/* Charge, light, force and souls, drawn (v35). Everything here is where elysium-field.js says it is: the spark goes the way it went, the beam ends where it stopped, the force is the size you made it, and the soul is as far from its body as you have pulled it.
    Nothing here decides anything. */
 import * as THREE from 'three';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), S = Math.sin, C = Math.cos, h2 = (a, b) => { const n = S(a * 127.1 + b * 311.7) * 43758.5453; return n - Math.floor(n); };
 export function createField({ scene, HQ, sim, ground, emit, MF, camera, player, find, soulOf }) {
   const FD = window.ELY_FIELD; if (!FD) return { draw() {}, heard() { return false; }, clear() {}, figures: [] };
-  const V = (x, y, z) => new THREE.Vector3(x, y, z), D = new THREE.Object3D(), col = new THREE.Color(), _a = V(0, 0, 0), _b = V(0, 0, 0), _d = V(0, 0, 0), UP = V(0, 1, 0);
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), D = new THREE.Object3D(), col = new THREE.Color(), _a = V(0, 0, 0), _b = V(0, 0, 0), _d = V(0, 0, 0), _p = V(0, 0, 0), _q = V(0, 0, 0), UP = V(0, 1, 0);
   /* rods: a length of light from one place to another */
   const NR = HQ ? 420 : 200, rodG = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true), inA = new THREE.InstancedBufferAttribute(new Float32Array(NR), 1); rodG.setAttribute('aA', inA);
   const rodM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: 'attribute float aA; varying float vA; varying vec3 vC; varying vec3 vN; varying vec3 vE; void main(){ vA = aA; vC = instanceColor; vec4 w = modelViewMatrix * instanceMatrix * vec4(position, 1.); vN = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal); vE = normalize(-w.xyz); gl_Position = projectionMatrix * w; }', fragmentShader: 'varying float vA; varying vec3 vC; varying vec3 vN; varying vec3 vE; void main(){ float f = pow(abs(dot(normalize(vN), vE)), 1.6); gl_FragColor = vec4(vC * vA * f, 1.); }' });
@@ -21,6 +21,18 @@ export function createField({ scene, HQ, sim, ground, emit, MF, camera, player, 
       for (let j = 0; j <= m; j++) { const u = j / m, w = Math.min(0.42, L * 0.06) * Math.sqrt(Math.max(0, S(u * Math.PI))), q = a.clone().lerp(b, u); if (j && j < m) q.addScaledVector(sx, (h2(j + beat, i) - 0.5) * 2 * w).addScaledVector(sy, (h2(i, j + beat) - 0.5) * 2 * w); jag.push(q); }
       for (let j = 1; j < jag.length; j++) { rod(jag[j - 1], jag[j], 0.014 + 0.016 * s.k, WHITE, k * 1.6); rod(jag[j - 1], jag[j], 0.07 + 0.09 * s.k, BLUE, k * 0.42); if (HQ && h2(j, beat) < 0.2 && L > 1.2) { const o = jag[j], e = o.clone().addScaledVector(_d, 0.25 + 0.5 * h2(beat, j)).add(V(h2(j, 3 + beat) - 0.5, h2(beat, j + 5) - 0.6, h2(j + 1, beat) - 0.5)); rod(o, e, 0.009, BLUE, k * 0.8); } } z = b; }
     if (z) lit(z, '#bcd2ff', 26 * s.k * f); return true;
+  }
+  /* charge pulled apart: electrons streaming out of one place and gathering in another, faster than anything pulls them back. The more there is, the more the air between them creaks */
+  const POS = new THREE.Color('#ff9d7a'), NEG = new THREE.Color('#7fa8ff');
+  const gc = document.createElement('canvas'); gc.width = gc.height = 64; { const x = gc.getContext('2d'), q = x.createRadialGradient(32, 32, 1, 32, 32, 32); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.35, 'rgba(255,255,255,.36)'); q.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = q; x.fillRect(0, 0, 64, 64); }
+  const gt = new THREE.CanvasTexture(gc), glows = Array.from({ length: 8 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: gt, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.visible = false; s.renderOrder = 7; scene.add(s); return s; }); let ng = 0;
+  function glow(p, size, c, k) { if (ng >= glows.length) return; const s = glows[ng++]; s.visible = true; s.position.copy(p); s.scale.set(size, size, 1); s.material.color.copy(c); s.material.opacity = Math.min(1, k); }
+  function apart(w, T) {
+    if (!w.A || !w.B || !(w.full > 0)) return; const f = w.full, A = _p.set(w.A.x, w.A.y, w.A.z), B = _q.set(w.B.x, Math.max(w.B.y, ground(w.B.x, w.B.z) + 0.04), w.B.z), R = Math.min(0.75, 0.18 + (w.r.R || 1) * 0.22), m = HQ ? 22 : 12;
+    for (let i = 0; i < m; i++) { const u = (T * (2.2 + h2(i, 4)) + h2(i, 1)) % 1, a = h2(i, 2) * 6.283, q = R * (1 - u * 0.4) * h2(3, i), bow = S(u * Math.PI) * 0.35 * (h2(i, 6) - 0.5); _a.copy(A).lerp(B, u); _a.x += C(a) * q; _a.z += S(a) * q; _a.y += (h2(i, 8) - 0.5) * R + bow; _b.copy(_a).lerp(B, 0.09); const k = (0.55 + 0.6 * f) * S(u * Math.PI); rod(_a, _b, 0.02, WHITE, k * 0.8); rod(_a, _b, 0.075, NEG, k * 0.7); }
+    for (let e = 0; e < 2; e++) for (let i = 0; i < 9 * f; i++) { const beat = Math.floor(T * 18), a = h2(i + beat, 2 + e) * 6.283, b = (h2(e, i + beat) - 0.5) * 2.6, P = e ? B : A, k = R * (0.5 + 0.6 * f); _a.set(P.x + C(a) * k, P.y + S(b) * k, P.z + S(a) * k); _b.copy(_a).lerp(P, -0.16 - 0.3 * h2(i, beat)); rod(_a, _b, 0.022, e ? NEG : POS, 0.5 + f); }
+    glow(A, R * (2.2 + 1.6 * f), POS, 0.75 * f); glow(B, R * (w.r.d == null ? 1.2 + f : 2.2 + 1.6 * f), NEG, 0.75 * f);
+    lit(B, '#8fb4ff', 9 * f * f);
   }
   /* a picture made of light */
   function figure(e) { const r = e.r, sh = new THREE.Shape(r.shp.map((p) => new THREE.Vector2((p[0] - 0.5) * r.sz, p[1] * r.sz))), m = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, uniforms: { uT: { value: 0 }, uC: { value: new THREE.Color(r.col || FD.hex(r.lam)) }, uK: { value: 0 }, uH: { value: r.sz } }, vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform float uT, uK, uH; uniform vec3 uC; varying vec3 vP; void main(){ float y = vP.y / uH, b = .82 + .1 * sin(vP.y * 60. - uT * 5.) + .08 * sin(uT * 23. + vP.x * 8.); vec3 k = uC * (.45 + .4 * y) * b; gl_FragColor = vec4(k, uK * (.9 - .12 * sin(uT * 31.))); }' });
@@ -44,19 +56,20 @@ export function createField({ scene, HQ, sim, ground, emit, MF, camera, player, 
   }
   const out = { figures: figs, clear() { sparks.length = 0; figs.forEach((f) => { scene.remove(f.g); f.g.geometry.dispose(); f.m.dispose(); }); figs.length = 0; held.forEach((q) => { q.on = false; }); held.clear(); } };
   out.draw = (dt) => {
-    const T = performance.now() / 1000, L = sim.fd ? sim.fd.live : []; n = nl = 0; lampK = 0; held.forEach((q) => { q.seen = 0; });
+    const T = performance.now() / 1000, L = sim.fd ? sim.fd.live : []; n = nl = 0; lampK = 0; ng = 0; held.forEach((q) => { q.seen = 0; });
     for (let i = sparks.length - 1; i >= 0; i--) if (!bolt(sparks[i], dt)) sparks.splice(i, 1);
-    for (const w of L) { const r = w.r; if (r.mech === 'push') lines(w, T, dt); else if (r.mech === 'soul' || r.mech === 'mend') tie(w, T);
+    for (const w of L) { const r = w.r; if (r.mech === 'volt') apart(w, T); else if (r.mech === 'push') lines(w, T, dt); else if (r.mech === 'soul' || r.mech === 'mend') tie(w, T);
       else if (r.mech === 'ray' && w.now) { const c = FD.hex(r.lam), seen = !r.lam || r.lam >= 380 && r.lam <= 750, k = (seen ? 1 : 0.1) * (0.9 + 0.1 * S(T * 60)) + (w.dim || 0) * 0.7, pw = clamp(0.4 + Math.log10(1 + r.W / 1000) * 0.22, 0.4, 1.7), P = w.now.map((p) => V(p.x, p.y, p.z)), wd = r.wd / 2; col.set(r.col || c); const hue = col.clone(); if (r.wd < 1.2) { for (let i = 1; i < P.length; i++) { rod(P[i - 1], P[i], Math.max(0.012, wd * 0.55), WHITE, k * pw * 0.9); rod(P[i - 1], P[i], wd, hue, k * pw * 0.9); rod(P[i - 1], P[i], wd * 2.1 + 0.03, hue, k * pw * 0.2); } const E = P[P.length - 1]; for (let i = 0; i < 6; i++) { const a = h2(i, Math.floor(T * 20)) * 6.283; rod(E, _b.set(E.x + S(a) * (0.1 + wd), E.y + (h2(i, 5) - 0.3) * 0.4, E.z + C(a) * (0.1 + wd)).clone(), 0.01, hue, k); } lit(E, c, 16 * pw * (seen ? 1 : 0.25)); }
         else { const A = P[0], B = P[P.length - 1], m = HQ ? 20 : 10; for (let i = 0; i < m; i++) { const a = h2(i, 2) * 6.283, q = Math.sqrt(h2(i, 3)) * wd; _b.set(B.x + S(a) * q, B.y + (h2(i, 8) - 0.5) * wd * 1.6, B.z + C(a) * q); rod(A, _b, 0.05 + 0.03 * i / m, hue, k * 0.32); } if (!w.lit) { w.lit = 1; if (seen) { const dx = camera.position.x - A.x, dz = camera.position.z - A.z; MF.screenFlash(clamp(0.5 * pw / (1 + Math.hypot(dx, dz) * 0.12), 0.06, 0.5)); } } lit(A, c, 60 * pw * (seen ? 1 : 0.2)); } } }
     for (let i = figs.length - 1; i >= 0; i--) { const f = figs[i]; f.t += dt; const gone = f.t > f.T || !L.includes(f.w) && f.t < f.T - 0.3; if (gone) f.off = (f.off || 0) + dt * 4; f.m.uniforms.uT.value = T; f.m.uniforms.uK.value = Math.min(1, f.t * 3) * Math.max(0, 1 - (f.off || 0)); f.g.rotation.y = Math.atan2(camera.position.x - f.x, camera.position.z - f.z); if ((f.off || 0) >= 1) { scene.remove(f.g); f.g.geometry.dispose(); f.m.dispose(); figs.splice(i, 1); } }
     held.forEach((q, id) => { if (!q.seen) { q.on = false; held.delete(id); } });
+    for (let i = ng; i < glows.length; i++) glows[i].visible = false;
     rods.count = n; rods.visible = n > 0; if (n) { rods.instanceMatrix.needsUpdate = true; rods.instanceColor.needsUpdate = true; inA.needsUpdate = true; } threads.visible = nl > 0; lg.setDrawRange(0, nl * 2); if (nl) { lg.attributes.position.needsUpdate = true; lg.attributes.color.needsUpdate = true; }
     lamp.intensity += (lampK - lamp.intensity) * Math.min(1, dt * (lampK > lamp.intensity ? 40 : 9));
   };
   out.heard = (e, y) => {
     const pos = { x: e.x, y, z: e.z }, snd = (fam, zone, kk) => emit('sound', { k: 'weave', pos, fam, zone, kk: kk || 0 });
-    if (e.k === 'volt') { spark(e); if (!e.thin) { snd('current', 'go'); if (!e.short) { snd('current', 'hit', e.v > 2e5 ? 1 : 0); if (e.v > 4e5) emit('sound', { k: 'thunder', pos }); MF.dust(e.x, y + 0.1, e.z, 6, 0.4, 1.2, col.set('#6a6470').clone(), null, 0.8); } else emit('float', { text: 'it cannot jump that far', pos: V(e.x, y + 1.6, e.z), col: '#bcd2ff' }); } return true; }
+    if (e.k === 'apart') { snd('current', 'form'); return true; } if (e.k === 'volt') { spark(e); if (!e.thin) { snd('current', 'go'); if (!e.short) { snd('current', 'hit', e.v > 2e5 ? 1 : 0); if (e.v > 4e5) emit('sound', { k: 'thunder', pos }); MF.dust(e.x, y + 0.1, e.z, 6, 0.4, 1.2, col.set('#6a6470').clone(), null, 0.8); } else emit('float', { text: 'the air holds: it only seeps back', pos: V(e.x, y + 1.6, e.z), col: '#bcd2ff' }); } return true; }
     if (e.k === 'figure') { figure(e); snd('light', 'form'); return true; } if (e.k === 'push') { snd('press', 'go', e.v > 2e4 ? 1 : 0); if (e.r.sz > 0.6) MF.dust(e.x, y + 0.05, e.z, 12, 0.8, 1.8, col.set('#7a6c5a').clone(), null, 0.9); return true; }
     if (e.k === 'soul') { snd('mana', 'form'); return true; } if (e.k === 'hiss') { MF.dust(e.x, y + 0.1, e.z, 3, 0.3, 0.7, col.set('#d8e6a0').clone(), null, 1.1); return true; } return false;
   };

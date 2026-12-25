@@ -10,7 +10,7 @@
     force: { name: 'Put force', schools: ['Kinetic'], stuff: 'force', from: ['press', 'launch', 'haste', 'ward'], col: '#d9dde6' },
     warm: { name: 'Put heat', schools: ['Thermal'], stuff: 'heat', from: ['heat'], fx: 'burn', col: '#ff8a3a' },
     chill: { name: 'Keep heat out', schools: ['Thermal'], stuff: 'cold', from: ['cool'], fx: 'slow', col: '#9fe4ff', dev: 1 },
-    volt: { name: 'Put current', schools: ['Electromagnetic'], stuff: 'current', from: ['current'], fx: 'shock', col: '#a9c4ff' },
+    volt: { name: 'Hold charge apart', schools: ['Electromagnetic'], stuff: 'current', from: ['current'], fx: 'shock', col: '#a9c4ff' },
     glow: { name: 'Put light', schools: ['Electromagnetic'], stuff: 'light', from: ['light'], fx: 'blind', col: '#fff3cf' },
     dark: { name: 'Take light in', schools: ['Electromagnetic'], stuff: 'darkness', from: [], col: '#050308', dev: 1 },
     sour: { name: 'Put acid', schools: ['Chemistry'], stuff: 'acid', from: ['react'], fx: 'corrode', col: '#c6ff5a' },

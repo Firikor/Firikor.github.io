@@ -66,7 +66,7 @@ function aliasOf(email) { // accounts are made as e<hex of the alias>@elysium.ze
 
 /* ───── the optional language model: it only turns words into a recipe; physics decides ───── */
 const LORE = `Elysium: souls are extra-dimensional objects; a brain is a conduit to one. A soul converts ambient manicules into
-other energy, and each soul converts only its own magic types: Electromagnetic (light and pictures made of it; for mer-folk only, also lightning, which is a difference of electric potential across a distance), Kinetic (force,
+other energy, and each soul converts only its own magic types: Electromagnetic (light and pictures made of it; for mer-folk only, also lightning, which is electrons carried away from where they belong, the voltage growing with the distance, until the air tears and they rush back and all is neutral), Kinetic (force,
 momentum, speed), Thermal (heat and cold), Chemistry (acids, poisons, reactions), Antimatter (annihilation), Healing (a soul remembers
 the shape of its body and hangs on it by a tie: drawn down into the body and held still, it brings the body back to that shape), Manipulation (mana and soul: filling, draining, shaking, holding, pulling a soul from its body), Demon (power paid for with your own life).
 Teleporting is godly; time cannot be touched; the dead stay dead; nothing is infinite.`;
