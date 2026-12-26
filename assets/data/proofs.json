@@ -64,5 +64,14 @@
   "at": "2026-12-24T23:07:25.870Z",
   "lean": "leanprover/lean4:v4.15.0",
   "why": ""
+ },
+ "2yl90i": {
+  "ok": false,
+  "statement": "Laws { mech := .work, dist := 6000 } 3 7",
+  "spell": "Spell",
+  "by": "zeb",
+  "at": "2026-12-26T11:09:09.753Z",
+  "lean": "leanprover/lean4:v4.15.0",
+  "why": ""
  }
 }
