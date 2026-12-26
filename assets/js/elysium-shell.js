@@ -130,6 +130,10 @@
     H.say = h('form', { class: 'h-say', onsubmit: function (e) { e.preventDefault(); var t = H.sayIn.value.trim(); if (t && room) room.say(t.slice(0, 200)); H.sayIn.value = ''; H.sayIn.blur(); W && W.pause(false); } },
       H.sayIn = h('input', { maxlength: 200, placeholder: phone ? 'say something' : 'Enter to speak', 'aria-label': 'Say something', onfocus: function () { W && W.pause(true); }, onblur: function () { W && W.pause(false); } }));
     H.tut = h('div', { class: 'h-tut', hidden: true });
+    /* on a phone the card says its piece, then folds to one line; tap it to open or fold it */
+    var fold = 0, folds = function (ms) { clearTimeout(fold); H.tut.classList.remove('min'); fold = setTimeout(function () { H.tut.classList.add('min'); }, ms); };
+    new MutationObserver(function () { if (H.tut.dataset.sig) folds(6000); }).observe(H.tut, { attributes: true, attributeFilter: ['data-sig'] });
+    H.tut.addEventListener('click', function (e) { if (e.target.closest('button')) return; if (H.tut.classList.contains('min')) folds(9000); else { clearTimeout(fold); H.tut.classList.add('min'); } });
     H.floats = h('div', { class: 'h-floats' });
     H.banner = h('div', { class: 'h-banner', hidden: true });
     H.dialog = h('div', { class: 'h-dialog', hidden: true });

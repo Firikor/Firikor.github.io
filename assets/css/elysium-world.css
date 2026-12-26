@@ -535,3 +535,25 @@ body:has(.sysw) .toast, body:has(.fk) .toast, body:has(.h-dialog:not([hidden])) 
 .h-spellbar.bench.dock > .s-btns .btn, .h-spellbar.dock.bench .w-st .btn { padding: 8px 10px; font-size: 12px; letter-spacing: .06em; } .h-spellbar.bench.dock .bn-h small, .h-spellbar.bench.dock .bn-hand small { display: none; } .h-spellbar.bench > .s-btns .btn { white-space: nowrap; }
 /* v35: the bench for what is not matter */
 .bn-i { display: inline-flex; color: var(--gold2, #ffd98a); } .bn-o .bn-i { color: inherit; } .bn-r .bn-i svg { display: block; width: 22px; height: 22px; opacity: .8; } .bn-specw { grid-column: 1 / -1; display: grid; gap: 4px; } .bn-spec { width: 100%; height: 40px; display: block; cursor: ew-resize; touch-action: none; } .bn-col { font-style: normal; font-size: 13.5px; color: #ffe6b0; } .bn-parts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; } .bn-f[hidden] { display: none; } .bn-f .bn-i { justify-content: center; }
+
+/* ───── phones: instructions never cover the game, and no window is ever taller than the screen ───── */
+@media (max-width: 760px), (max-height: 520px) {
+  .sysw { max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; box-sizing: border-box; padding: 12px 14px; }
+  .sysw:before, .sysw:after { display: none; } .sysw h2 { font-size: 20px; margin: 0 0 6px; } .sysw p { font-size: 14px; line-height: 1.35; margin: 0 0 8px; } .sysw dl { margin: 0 0 8px; font-size: 14px; } .sysw dl div { padding: 4px 0; }
+  .sysw .pic-strip { margin: 2px 0 8px; gap: 6px; } .sysw .pic-strip figcaption { font-size: 12.5px; line-height: 1.25; } .sg-opts { gap: 6px; } .sg-opt { padding: 8px 10px; font-size: 13.5px; line-height: 1.3; }
+}
+@media (max-height: 520px) {
+  .sysw { width: min(720px, 90vw); } .sysw:has(.pic-strip) { width: min(760px, 92vw); } .sysw .pic-strip { grid-auto-flow: column; grid-auto-columns: 1fr; } .sysw .pic-strip figure { display: block; } .sysw .pic-panel, .sysw .pic-strip svg { max-height: 92px; }
+  .sg-opts { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .sg-opt { grid-template-columns: 1fr; gap: 4px; align-content: start; }
+  .sg-say { bottom: 12px; width: min(400px, 46vw); padding: 8px 14px 6px; } .sg-line { font-size: 16px; margin: 2px 0 3px; } .subs { bottom: 10px; } .subs p { font-size: 15px; }
+}
+.hud.touch .h-tut { pointer-events: auto; cursor: pointer; } .hud.touch .h-tut.sysc { width: min(62vw, 270px); grid-template-columns: 52px 1fr; }
+.hud.touch .h-tut .pic-panel { max-height: 52px; }
+.hud.touch .h-tut.min, .hud.touch.fight .h-tut.min { display: block; width: auto; max-width: min(52vw, 240px); padding: 5px 10px; background: rgba(9, 12, 26, .5); border-color: rgba(191, 227, 238, .25); } .hud.touch .h-tut.min[hidden] { display: none; }
+.hud.touch .h-tut.min > * { display: none; } .hud.touch .h-tut.min > .todo { display: block; } .hud.touch .h-tut.min:not(.sysc) > b { display: block; font-size: 13px; margin: 0; }
+.hud.touch .h-tut.min > .todo, .hud.touch .h-tut.min > .todo span, .hud.touch .h-tut.min > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; margin: 0; } .hud.touch .h-tut.min > .todo span { display: block; }
+.hud.touch .h-tut .stakes { flex-wrap: wrap; } .hud.touch .h-tut.min { max-width: min(62vw, 270px); }
+@media (max-height: 520px) { /* held sideways: between the bars and the thumb */
+  .hud.touch .h-tut, .hud.touch.fight .h-tut { top: 94px; margin-top: 0; } .hud.touch .h-tut.sysc { width: 262px; grid-template-columns: 42px 1fr; padding: 5px 8px; } .hud.touch .h-tut.sysc > small { display: none; } .hud.touch .h-tut .todo, .hud.touch .h-tut p { font-size: 12px; line-height: 1.25; } .hud.touch .h-tut.sysc .skips .linkish { padding-top: 2px; padding-bottom: 0; } .hud.touch .h-tut.sysc .pic-strip { grid-area: 1 / 1 / span 2; } .hud.touch .h-tut.sysc .todo, .hud.touch .h-tut.sysc .stakes { grid-column: 2; } .hud.touch .h-tut .pic-panel { max-height: 40px; } .hud.touch .h-tut.min { width: auto; max-width: 262px; }
+  .hud.touch .h-prompt { left: 45%; bottom: 112px; max-width: 30vw; }
+}
