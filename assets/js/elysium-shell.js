@@ -120,6 +120,7 @@
       h('div', { class: 'h-bars' }, h('div', { class: 'h-name' }, h('span', null, m.alias), H.pow = h('button', { class: 'h-pow', type: 'button', title: 'Your strength, and how to get stronger', onclick: function () { openStatus('grow'); } }), H.lv),
         h('div', { class: 'h-bar hp' }, H.hp, H.hpn), h('div', { class: 'h-bar mp' }, H.mp, H.mpn), h('div', { class: 'h-bar sta' }, H.sta)));
     H.compass = h('div', { class: 'h-compass' }); H.zone = h('div', { class: 'h-zone' });
+    H.up = h('button', { class: 'h-up', type: 'button', hidden: true, onclick: growWindow }); who.querySelector('.h-bars').append(H.up);
     H.foc = h('button', { class: 'h-foc', type: 'button', hidden: true, onpointerdown: function (e) { e.preventDefault(); e.stopPropagation(); if (W) W.focus(); } }); H.thr = h('div', { class: 'h-thr', 'aria-hidden': 'true' });
     H.target = h('div', { class: 'h-target', hidden: true, onclick: function () { if (W) W.cycleAim(); } });
     H.prompt = h('div', { class: 'h-prompt', hidden: true });
@@ -191,7 +192,7 @@
     H.mp.style.width = Math.max(0, s.mp / s.maxMp * 100) + '%'; H.mpn.textContent = Math.round(s.mp) + ' / ' + Math.round(s.maxMp) + ' mana';
     H.sta.style.width = Math.min(100, s.stamina / (s.maxSta || 100) * 100) + '%'; H.sta.parentNode.style.width = Math.min(140, 100 * Math.sqrt((s.maxSta || 100) / 100)) + '%';
     // one arrow: which way to walk now to get where you are going (along the path, not through the hill), and how far it is
-    var hd = s.heading; var fr = isOwner() ? 0 : SYS.sp(me()).free + Math.ceil(SYS.pointsFree(me()) / 5); if (H.stat && H.stat._n !== fr) { H.stat._n = fr; var pip = H.stat.querySelector('.pip'); if (pip) pip.remove(); if (fr > 0) H.stat.append(h('i', { class: 'pip', title: fr + ' SP to spend' }, String(fr))); }
+    if (H.up) { var pn = isOwner() ? 0 : statPts(), hide = pn < 1 || !!W.encounter || !!document.querySelector('.sg'); if (H.up.hidden !== hide) H.up.hidden = hide; if (H.up._n !== pn) { H.up._n = pn; H.up.innerHTML = '<i>+</i>Get stronger · ' + pn + (pn === 1 ? ' point' : ' points'); } } var hd = s.heading; var fr = isOwner() ? 0 : SYS.sp(me()).free + Math.ceil(SYS.pointsFree(me()) / 5); if (H.stat && H.stat._n !== fr) { H.stat._n = fr; var pip = H.stat.querySelector('.pip'); if (pip) pip.remove(); if (fr > 0) H.stat.append(h('i', { class: 'pip', title: fr + ' SP to spend' }, String(fr))); }
     var bear = function (x, z) { return ((Math.atan2(x - s.x, -(z - s.z)) * 180 / Math.PI) + 360) % 360; };
     if (!H.arrow) { H.compass.innerHTML = '<svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M0-16 12 13 0 6-12 13Z"/></svg><b></b><small></small>'; H.arrow = H.compass.querySelector('svg'); H.arrowT = H.compass.querySelector('b'); H.arrowD = H.compass.querySelector('small'); H.arrowA = 0; }
     var ob = s.objective, here = ob && ob.d < 7; H.compass.classList.toggle('none', !ob); H.compass.classList.toggle('here', !!here);
@@ -376,7 +377,7 @@
     drill: async function (d) { var r = await call('drill', d, true); if (r && r.ups) toast(window.ELY_ARTS.STYLES[d.style].name + ' · level ' + r.lv); },
     combat: function (o) { combatOn = o.on; },
     inspect: function (e) { if (e.kind === 'remote') toast(e.name + ' · LV ' + (e.level || '?') + ' · ' + (e.species || '')); },
-    menu: function (m) { if (m === 'realm') window.ELY_REALMUI && window.ELY_REALMUI.panel(); else if (m === 'arms') openArms(); else if (m === 'hands') hands(); else if (m === 'studio') openStudio(); else if (m === 'spell' && W && W.studio && W.studio.on) { var tx = H.spell.querySelector('.s-text'); if (tx && !H.spell.hidden) tx.focus(); else spellBar(); } else if (m === 'look') lookClose(); else if (m === 'study') openStatus('study'); else if (m === 'controls') controlsCard(); else if (m === 'spell') spellBar(); else if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
+    menu: function (m) { if (m === 'stronger') growWindow(); else if (m === 'realm') window.ELY_REALMUI && window.ELY_REALMUI.panel(); else if (m === 'arms') openArms(); else if (m === 'hands') hands(); else if (m === 'studio') openStudio(); else if (m === 'spell' && W && W.studio && W.studio.on) { var tx = H.spell.querySelector('.s-text'); if (tx && !H.spell.hidden) tx.focus(); else spellBar(); } else if (m === 'look') lookClose(); else if (m === 'study') openStatus('study'); else if (m === 'controls') controlsCard(); else if (m === 'spell') spellBar(); else if (m === 'status') openStatus(); else if (m === 'map') openMap(); else if (m === 'chat') { H.sayIn && H.sayIn.focus(); } else if (m === 'escape') { if (panel && !panel.hidden) closePanel(); else if (!H.dialog.hidden) closeDialog(); } },
     presence: function (p) { if (room) room.pos(p); },
     storm: function (o) { if (o.k === 'coming' && o.first) banner('A mana storm', 'It goes through everything. There is nowhere to dodge to', 'warn'); },
     hurt: function () { hud.classList.remove('hit'); void hud.offsetWidth; hud.classList.add('hit'); }
@@ -683,16 +684,16 @@
   function addPage(p) { if (p && p.kind) book = book.filter(function (e) { return e.kind !== p.kind; }).concat([p]); }
   /* practice: what you weave by hand is counted, and what you have done often enough is yours */
   var wovenAt = {}, wovenOut = {}, keeping = false;
-  function wove(o) { var WV = window.ELY_WEAVE; if (!WV || isOwner() || !o.recipe) return; var id = WV.kind(o.recipe); wovenAt[id] = o; if (o.fight) return; (wovenOut[id] = wovenOut[id] || { recipe: o.recipe, n: 0 }).n++; }
+  function wove(o) { var WV = window.ELY_WEAVE; if (!WV || isOwner() || !o.recipe) return; var id = WV.kind(o.recipe); wovenAt[id] = o; if (o.fight) return; var q = wovenOut[id] = wovenOut[id] || { recipe: o.recipe, n: 0 }; q.n++; var nd = WV.need(o.recipe), dn = Math.floor(WV.done(me(), o.recipe)) + q.n; if (dn < nd && !(SYS.kit(me()).forged || []).some(function (x) { return x.recipe && WV.kind(x.recipe) === id; })) toast((o.name || 'That') + ': ' + dn + ' of ' + nd + '. At ' + nd + ' it goes on your bar.'); }
   function evolveNews() { var WV = window.ELY_WEAVE, k = SYS.kit(me()); (k.forged || []).forEach(function (f, i) { if (!f.recipe) return; var lv = (k.sk['f:' + i] || {}).lv || 1, e = WV.evolve(f, lv), key = 'ely.evo.' + me().id + '.' + f.name + '.' + e.tier; if (!e.can || e.full) return; try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (x) {} toast('“' + f.name + '” is ready to become ' + e.next + '. Press F and pick it.'); }); }
   setInterval(async function () {
     var WV = window.ELY_WEAVE; if (!W || !me() || isOwner() || !WV || keeping || W.encounter) return; keeping = true;
     try {
       var L = Object.keys(wovenOut).map(function (x) { return wovenOut[x]; }); if (L.length) { wovenOut = {}; await call('wove', { list: L.slice(0, 6) }, true); }
-      for (var id in wovenAt) { var o = wovenAt[id], f = SYS.kit(me()).forged || []; if (f.some(function (x) { return x.recipe && WV.kind(x.recipe) === id; })) { delete wovenAt[id]; continue; } if (WV.done(me(), o.recipe) < WV.need(o.recipe)) continue; delete wovenAt[id]; var r = await call('bind', { name: o.name, text: o.text, recipe: o.recipe }, true); if (r && r.spell) { refreshBar(); banner('It is yours', o.name + ' · practised until it became a skill', 'win'); } }
+      for (var id in wovenAt) { var o = wovenAt[id], f = SYS.kit(me()).forged || []; if (f.some(function (x) { return x.recipe && WV.kind(x.recipe) === id; })) { delete wovenAt[id]; continue; } if (WV.done(me(), o.recipe) < WV.need(o.recipe)) continue; delete wovenAt[id]; if (f.length >= SYS.slots(me())) { toast('“' + o.name + '” is yours, but you hold ' + f.length + ' skills already. Forget one under Status, Skills, then cast it again.', 'bad'); continue; } var r = await call('bind', { name: o.name, text: o.text, recipe: o.recipe }, true); if (r && r.spell) { refreshBar(); banner('It is yours', o.name + ' is on your bar', 'win'); } }
       evolveNews();
     } finally { keeping = false; }
-  }, 9000);
+  }, 2600);
   /* v32: why it works. One question at a time about a kind of magic; a true answer in your own words is yours for good, and raises how far practice can take you */
   function whyBox(f, open) {
     var I = window.ELY_INSIGHT, B = window.ELY_BODY; if (!I || !f || isOwner() || !I.IDEAS[f]) return null; var n = I.next(me(), f), have = I.has(me(), f), box = h('div', { class: 'why-box' });
@@ -777,7 +778,7 @@
         var wasted = x.facts.filter(function (q) { return /holds the power at/.test(q); })[0]; if (x.ok && wasted) box.append(h('p', { class: 'note' }, wasted.replace(/^Part \d+ · /, ''))); if (!x.ok) box.append(h('p', { class: 's-why' }, x.why.join(' '))); else box.append(h('p', { class: 'w-cost' }, (x.spell.gain ? 'Costs nothing · gives you ' + x.spell.gain + ' of the ' + SYS.stats(me()).mp + ' mana you can hold · ' : 'Costs ' + x.spell.mp + ' of your ' + SYS.stats(me()).mp + ' mana · ') + (x.spell.castMs <= 150 ? 'instant' : (x.spell.castMs / 1000).toFixed(1) + ' s to charge') + (x.spell.p ? ' · hits for about ' + x.spell.p : '')));
         box.append(h('details', { class: 'w-det' }, h('summary', null, 'the physics'), h('ul', { class: 'w-facts' }, x.facts.map(function (q) { return h('li', null, q); }))));
         if (x.ok && !blocked()) { acts.append(h('button', { class: 'btn big', onclick: castIt }, ST ? 'Show me' : 'Cast it'), h('button', { class: 'btn', disabled: n > 0 && n > free + back, title: 'A skill sits on your hotbar, grows with use and evolves', onclick: keepIt }, old ? 'Reshape “' + old.name + '”' + (n ? ' · ' + n + ' SP' : '') : n ? 'Have it as a skill now · ' + n + ' SP' : 'Keep it as a skill'));
-          if (!old && !isOwner() && n) acts.append(h('div', { class: 'w-prac' }, h('div', { class: 'st-bar' }, h('i', { style: { width: dn / nd * 100 + '%' } }), h('span', null, Math.floor(dn) + ' of ' + nd)), h('small', { class: 'note' }, 'Cast it ' + Math.ceil(nd - dn) + ' more times (a fight counts double) and it is yours for nothing. SP, of which you have ' + (free + back) + ', only saves you the practice.'))); }
+          if (!old && !isOwner() && n) acts.append(h('div', { class: 'w-prac' }, h('div', { class: 'st-bar' }, h('i', { style: { width: dn / nd * 100 + '%' } }), h('span', null, Math.floor(dn) + ' of ' + nd)), h('small', { class: 'note' }, 'Cast it ' + Math.ceil(nd - dn) + '× more and it goes on your bar. ' + n + ' SP skips that.'))); }
         else if (x.ok) acts.append(h('button', { class: 'btn big', onclick: function () { weaveMeta.cannot = []; draw(); } }, 'Leave that out')); else if (f > 1.0001) acts.append(h('button', { class: 'btn big', onclick: function () { sl.value = 90; sl.dispatchEvent(new Event('input')); } }, 'Make it small enough'));
       }
       info(); var wf = window.ELY_BODY.FIELD_OF[(parts()[0] || {}).mech], wb = !ST && whyBox(wf); if (wb) res.append(wb);
@@ -885,10 +886,26 @@
         row('skills', 'Skills', 'Use a skill and it levels up. Learn more from teachers, or invent your own spells.', 'Your skills', function () { openStatus('tech'); }),
         row('magic', 'Knowledge', 'Understand heat, light, force and the rest, and less mana is wasted when you cast. Read in the Library, then cast.', 'What you know', function () { openStatus('study'); }),
         row('gear', 'Gear', 'A better weapon hits harder and a shield stops more. The Smith makes them from what you find.', 'Your gear', function () { openStatus('gear'); })))); }
+  /* v38: getting stronger is one window with one button for each thing. A press is felt there and then; it is sent when you are done */
+  function statPts() { return SYS.pointsFree(me()) + Math.max(0, SYS.sp(me()).free) * 5; }
+  var ST7 = [['vitality', 'heart', 'Health', 'hp'], ['might', 'fist', 'Harder blows', 'str'], ['reflex', 'jump', 'Speed', 'agi'], ['endurance', 'walk', 'Breath', 'sta'], ['capacity', 'soul', 'Mana', 'mp'], ['control', 'spell', 'Stronger spells', 'int'], ['dexterity', 'hands', 'Longer moves', 'dex']];
+  function growWindow() {
+    if (!W || isOwner() || document.querySelector('.sysw') || W.encounter) return; var add = {}, sent = false, left = statPts(), rows = [], n = h('b'), wasIn = W.pause(true);
+    function would() { var c = JSON.parse(JSON.stringify(me())); while (SYS.sp(c).free > 0) if (!SYS.spendBody(c)) break; SYS.STATS.forEach(function (x) { if (add[x]) SYS.alloc(c, x, add[x]); }); var a = SYS.stats(c), k = SYS.kit(c); k.flesh = Object.assign({}, k.alloc); return [a, SYS.stats(c)]; } // now, and once your body has grown into it
+    function draw() { var w = would(); n.textContent = left; rows.forEach(function (r) { r(w[0], w[1]); }); }
+    function room(x) { return SYS.statCeiling(me()) - (SYS.kit(me()).alloc[x] || 0) - (add[x] || 0); }
+    async function done() { if (sent) return; sent = true; var any = SYS.STATS.some(function (x) { return add[x]; }); if (any) { var r = await call('distribute', { add: add }); if (!r) { sent = false; return; } if (window.ELY_SOUND) window.ELY_SOUND.play('levelup'); } win.remove(); W.pause(false); if (any) toast('You are stronger.'); }
+    var win = h('section', { class: 'sysw grow in', role: 'dialog', 'aria-label': 'Get stronger' }, h('small', null, 'Level ' + fmt(me().level)), h('h2', null, 'Get stronger'), h('p', { class: 'g-left' }, n, ' points left. Press + on what you want more of.'),
+      h('div', { class: 'g-rows' }, ST7.map(function (q) { var x = q[0], v = h('b'), up = h('em'), plus = h('button', { class: 'g-plus', type: 'button', 'aria-label': 'More ' + q[2], onclick: function () { if (left < 1 || room(x) < 1) return; add[x] = (add[x] || 0) + 1; left--; if (window.ELY_SOUND) window.ELY_SOUND.play('coin', {}); draw(); v.classList.remove('pop'); void v.offsetWidth; v.classList.add('pop'); } }, '+'), less = h('button', { class: 'g-less', type: 'button', 'aria-label': 'Less ' + q[2], onclick: function () { if (!add[x]) return; add[x]--; left++; draw(); } }, '−');
+        rows.push(function (a, b) { v.textContent = fmt(a[q[3]]); up.textContent = b[q[3]] > a[q[3]] ? '▸ ' + fmt(b[q[3]]) : ''; plus.disabled = left < 1 || room(x) < 1; plus.title = room(x) < 1 ? 'As much as your level can hold' : ''; less.style.visibility = add[x] ? '' : 'hidden'; }); return h('div', { class: 'g-row' }, PIC(q[1], 26), h('span', null, q[2]), v, up, less, plus); })),
+      h('p', { class: 'g-note' }, 'You get part of it now, and grow to ▸ by using your body.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn ghost', type: 'button', onclick: function () { var go = true; while (left > 0 && go) { go = false; ST7.forEach(function (q) { if (left > 0 && room(q[0]) > 0) { add[q[0]] = (add[q[0]] || 0) + 1; left--; go = true; } }); } draw(); } }, 'Share evenly'), h('button', { class: 'btn', type: 'button', onclick: done }, 'Done')));
+    win.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') done(); }); document.body.append(win); draw(); setTimeout(function () { var b = win.querySelector('.g-plus:not(:disabled)'); if (b) b.focus({ preventScroll: true }); }, 30);
+  }
   var lvWas = null; // whatever gave you the XP (a fight, a chapter, a job), the number on the screen is the number you are, and a new one is said out loud
   setInterval(function () {
     var m = me(); if (!W || !m || !H.lv) return; var L = m.level, t = 'LV ' + fmt(L); if (H.lv.textContent !== t) H.lv.textContent = t;
-    if (lvWas && lvWas.id === m.id && L > lvWas.L) { H.lv.classList.remove('up'); void H.lv.offsetWidth; H.lv.classList.add('up'); if (window.ELY_SOUND) window.ELY_SOUND.play('levelup'); if (!document.querySelector('.sysw')) banner('Level ' + fmt(L), '+' + (L - lvWas.L) * 2 + ' soul points. Your wounds close and your mana is full.', 'win'); }
+    if (lvWas && lvWas.id === m.id && L > lvWas.L) { H.lv.classList.remove('up'); void H.lv.offsetWidth; H.lv.classList.add('up'); if (window.ELY_SOUND) window.ELY_SOUND.play('levelup'); if (!document.querySelector('.sysw')) banner('Level ' + fmt(L), '+' + (L - lvWas.L) * 2 * 5 + ' points: ' + (phone ? 'tap' : 'press +, or click') + ' “Get stronger”', 'win'); }
     lvWas = { id: m.id, L: L };
   }, 400);
   var powWas = null; // and say so whenever it goes up

@@ -323,14 +323,14 @@
     return when + (n > 1 ? n + ' ' + sz + MANY[f] : FORMS[f].replace(/^a /, sz ? 'a ' + sz : 'a ')) + ' of ' + col + of + (f === 'beam' && !r.from ? ' from your hand to them' : ' ' + (n > 1 ? 'come' : 'comes') + ' ' + FROM[r.from || 'hand']) + (r.path && r.path !== 'straight' ? ', ' + PATH[r.path] : '') + (r.pace > 1 ? ', fast' : r.pace < 1 ? ', slowly' : '') + (r.boom ? ', and ' + (n > 1 ? 'burst' : 'bursts') + ' where ' + (n > 1 ? 'they land' : 'it lands') : '') + (r.organ ? ', aimed at the ' + r.organ : '') + '. ' + J + (n > 1 ? ' between them.' : '.');
   }
   /* ───── skill points ───── they bridge what you imagine and what you can already do. Nothing needs them.
-     Weave the same kind of thing often enough and it is a skill, for nothing; a point buys the practice you have not done.
+     Weave the same kind of thing three times and it is a skill, for nothing; a point buys the practice you have not done.
      A skill used enough evolves by itself; points let it evolve sooner. Every fifth level of a skill gives a point back. */
   var TIERS = ['Common', 'Rare', 'Epic', 'Legendary'], EVO_AT = [5, 12, 25], EVO_SELF = [8, 20, 40], EVO_SP = [1, 2, 4];
   var EVOS = { force: { name: 'Heavier', what: 'a sixth more power', p: 7 / 6 }, thrift: { name: 'Leaner', what: 'a fifth less mana', mp: 0.8 }, swift: { name: 'Quicker', what: 'a quarter less time to gather', castMs: 0.75 } };
   function kind(r) { return partsOf(r).map(function (q) { if (WK.is(q)) return WK.kind(q); var s = shapeOf(q); return [q.mech, s.form || '', s.from || '', s.path || '', s.dir || '', s.leap || (s.at ? s.at + (s.way || '') : ''), q.on || '', q.of || '', s.n > 1 ? 'n' : ''].join('.'); }).join('+') + (r && WHEN[r.when] ? '@' + r.when : ''); } // the numbers may change: it is the same thing you are practising
   /* what you have done often enough stops needing to be gathered: after sixty of one kind it is simply there */
   function ease(c, r) { var w = ((c && c.kit) || {}).wove || {}; return clamp(1 - ((w[kind(r)] || {}).n || 0) / 60, 0, 1); }
-  function need(r) { return 6 + 6 * partsOf(r).length; }
+  function need() { return 3; } // v38: three times, whatever it is
   function done(c, r) { var w = ((c && c.kit) || {}).wove || {}; return Math.min(need(r), (w[kind(r)] || {}).n || 0); }
   function sp(r, c) { var n = partsOf(r).length; return c ? Math.ceil(n * (1 - done(c, r) / need(r)) - 1e-9) : n; }
   function practised(c, r, n) { var k = c.kit = c.kit || {}, w = k.wove = k.wove || {}, id = kind(r); if (!id || id.length > 220) return; var x = w[id] = w[id] || { n: 0 }; x.n = Math.min(99, Math.round((x.n + n) * 10) / 10); x.at = (k.woveN = (k.woveN || 0) + 1); var ids = Object.keys(w); if (ids.length > 24) { ids.sort(function (a, b) { return (w[a].at || 0) - (w[b].at || 0); }); delete w[ids[0]]; } }
@@ -354,7 +354,7 @@
   function inBook(book, r) { var k = kind(r); return (book || []).filter(function (e) { return e && e.kind === k; })[0] || null; }
   var EXT = root.ELY_ACT_EXT = root.ELY_ACT_EXT || {}, COOL = root.ELY_ACT_COOL = root.ELY_ACT_COOL || {}; COOL.wove = 2; COOL.evolve = 1;
   EXT.wove = function (c, k, a, x, tl) { // practice outside a fight: no more of it than there was time for
-    if (tl.owner) return {}; var L = Array.isArray(a.list) ? a.list.slice(0, 6) : [], room = clamp((tl.now - (k.woveAt || tl.now - 6e4)) / 2500, 0, 40), out = []; k.woveAt = tl.now;
+    if (tl.owner) return {}; var L = Array.isArray(a.list) ? a.list.slice(0, 6) : [], room = clamp((tl.now - (k.woveAt || tl.now - 6e4)) / 900, 0, 40), out = []; k.woveAt = tl.now;
     L.forEach(function (q) { if (!q || !q.recipe || !(q.n > 0)) return; var ck = check(c, q.recipe, ''); if (!ck.ok) return; var n = Math.min(Math.floor(+q.n), Math.floor(room)); room -= n; if (n > 0) practised(c, ck.recipe, n); if (n > 0 && ck.recipe.mech === 'l_mana' && P.opened(c, 'Manipulation').training) { c.masteries = Object.assign({}, c.masteries); c.masteries.Manipulation = (c.masteries.Manipulation || 0) + n; } out.push({ kind: kind(ck.recipe), n: done(c, ck.recipe), need: need(ck.recipe) }); }); return { list: out };
   };
   EXT.evolve = function (c, k, a, x, tl) {

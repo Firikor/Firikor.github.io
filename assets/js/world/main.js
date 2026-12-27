@@ -506,6 +506,7 @@ export function createWorld(opt) {
     else if (k === 'Digit0' || k === 'Numpad0') { if (!e.repeat) emit('menu', 'hands'); } // put away what you hold, or take it up again
     else if (k === 'KeyN') emit('menu', 'study');
     else if (k === 'KeyU') emit('menu', 'look');
+    else if (k === 'Equal' || k === 'NumpadAdd') emit('menu', 'stronger');
     else if (k === 'KeyJ') emit('menu', 'realm');
     else if (k === 'KeyO') emit('menu', 'studio');
     else if (k === 'Tab') { e.preventDefault(); cycleTarget(); }
