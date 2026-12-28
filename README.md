@@ -27,7 +27,7 @@ Same steps, in the `stories/_posts` folder. Stories are listed on zebedi.co.uk/s
 
 ## Write for the future page
 
-Same steps, in the `future/_posts` folder. Posts show in full on zebedi.co.uk/future/. To show an AI terminal post there too, put `categories: [ai, future]` at the top of it.
+Same steps, in the `future/_posts` folder. The newest post shows in full on zebedi.co.uk/future/ and older ones are listed under it. Change `full: 1` in `future/index.md` to show more in full. To show an AI terminal post there too, put `categories: [ai, future]` at the top of it.
 
 ## Edit other pages
 
@@ -40,6 +40,8 @@ Same steps, in the `future/_posts` folder. Posts show in full on zebedi.co.uk/fu
 | "Now" box on the home page | `_data/now.yml` |
 | Line under your name on the home page | `intro` in `_config.yml` |
 | Email + message form key | `_config.yml` |
+
+Games, hobbies, stories and Cambridge are hidden from the menus while they're empty. They appear by themselves once you write something in their file (or, for stories, add a story).
 
 ## Images
 

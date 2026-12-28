@@ -10,5 +10,5 @@ layout: terminal
     {{ content }}
   </div>
   {% include comments.html theme="transparent_dark" %}
-  <p class="cmd end"><span class="ps">guest@zebedi:~/ai$</span> <a href="{{ '/ai/' | relative_url }}">cd ..</a> <span class="hint">[esc]</span><span class="cursor">█</span></p>
+  <p class="cmd end"><span class="ps">guest@zebedi:~/ai$</span> <a href="{{ '/ai/' | relative_url }}">cd ..</a>{% if site.substack %} · <a href="{{ site.substack }}">substack</a>{% endif %} <span class="hint">[esc]</span><span class="cursor">█</span></p>
 </article>

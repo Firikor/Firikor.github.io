@@ -37,6 +37,8 @@
       {% if page.academies %}
       <div class="academies">
         {% for a in page.academies %}
+        {% assign ac_page = site.pages | where: "url", a.url | first %}{% assign ac_text = ac_page.content | strip_html | strip %}
+        {% if ac_page and ac_text == "" %}{% continue %}{% endif %}
         <a class="academy ac-{{ a.style | default: 'stone' }}" href="{{ a.url | relative_url }}">
           <span class="ac-crest" aria-hidden="true"></span>
           <strong>{{ a.name }}</strong>
@@ -45,20 +47,23 @@
       </div>
       {% endif %}
       {% if body_text != '' %}<div class="prose">{{ content }}</div>{% endif %}
-      {% if entries and entries.size > 0 and page.full %}
-      {% for p in entries %}
+      {% if entries and entries.size > 0 %}
+      {% comment %} front matter `full: 1` shows the newest 1 in full and lists the rest {% endcomment %}
+      {% assign nfull = page.full | default: 0 %}
+      {% for p in entries limit: nfull %}
       <section class="prose r-post" id="{{ p.slug }}">
         <header class="r-post-head"><h2>{{ p.title }}</h2><time>{{ p.date | date: "%d %b %Y" }}</time>{% if p.description %}<p class="r-post-desc">{{ p.description }}</p>{% endif %}</header>
         {{ p.content }}
         {% if site.giscus_repo_id != "" %}<p class="r-post-comments"><a href="{{ p.url | relative_url }}#comments">comments →</a></p>{% endif %}
       </section>
       {% endfor %}
-      {% elsif entries and entries.size > 0 %}
+      {% if entries.size > nfull %}
       <ul class="list big r-list">
-        {% for p in entries %}
+        {% for p in entries offset: nfull %}
         <li><a href="{{ p.url | relative_url }}"><time>{{ p.date | date: "%d %b %y" }}</time><span>{{ p.title }}{% if p.description %}<small>{{ p.description }}</small>{% endif %}</span></a></li>
         {% endfor %}
       </ul>
+      {% endif %}
       {% endif %}
     </article>
     {% endif %}

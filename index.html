@@ -2,6 +2,10 @@
 layout: default
 body_class: home
 ---
+{% comment %} games, hobbies and stories appear as planets once their page has something on it {% endcomment %}
+{% assign games_page = site.pages | where: "url", "/games/" | first %}{% assign games_text = games_page.content | strip_html | strip %}
+{% assign hobbies_page = site.pages | where: "url", "/hobbies/" | first %}{% assign hobbies_text = hobbies_page.content | strip_html | strip %}
+{% assign stories_page = site.pages | where: "url", "/stories/" | first %}{% assign stories_text = stories_page.content | strip_html | strip %}
 <section class="orbit" id="orbit">
   <canvas class="bg-gl" data-bg="nebula" aria-hidden="true"></canvas>
   <div class="orbit-ring" aria-hidden="true"></div>
@@ -10,13 +14,19 @@ body_class: home
     {% if site.intro and site.intro != "" %}<p class="intro">{{ site.intro }}</p>{% endif %}
   </div>
   <nav class="planets" aria-label="Worlds">
-    <a class="planet" href="{{ '/professional/' | relative_url }}"><span class="globe">{% include worlds/office.html %}</span><span class="label">professional</span></a>
-    <a class="planet" href="{{ '/future/' | relative_url }}"><span class="globe">{% include worlds/future.html %}</span><span class="label">future</span></a>
-    <a class="planet" href="{{ '/agents/' | relative_url }}"><span class="globe">{% include worlds/agents.html %}</span><span class="label">agents</span></a>
-    <a class="planet" href="{{ '/games/' | relative_url }}"><span class="globe">{% include worlds/games.html %}</span><span class="label">games</span></a>
-    <a class="planet" href="{{ '/learning/' | relative_url }}"><span class="globe">{% include worlds/learning.html %}</span><span class="label">learning</span></a>
-    <a class="planet" href="{{ '/hobbies/' | relative_url }}"><span class="globe">{% include worlds/hobbies.html %}</span><span class="label">hobbies</span></a>
-    <a class="planet" href="{{ '/stories/' | relative_url }}"><span class="globe">{% include worlds/stories.html %}</span><span class="label">stories</span></a>
+    <a class="planet pl-office" href="{{ '/professional/' | relative_url }}"><span class="globe">{% include worlds/office.html %}</span><span class="label">professional</span></a>
+    <a class="planet pl-future" href="{{ '/future/' | relative_url }}"><span class="globe">{% include worlds/future.html %}</span><span class="label">future</span></a>
+    <a class="planet pl-agents" href="{{ '/agents/' | relative_url }}"><span class="globe">{% include worlds/agents.html %}</span><span class="label">agents</span></a>
+    {% if games_text != "" %}
+    <a class="planet pl-games" href="{{ '/games/' | relative_url }}"><span class="globe">{% include worlds/games.html %}</span><span class="label">games</span></a>
+    {% endif %}
+    <a class="planet pl-learning" href="{{ '/learning/' | relative_url }}"><span class="globe">{% include worlds/learning.html %}</span><span class="label">learning</span></a>
+    {% if hobbies_text != "" %}
+    <a class="planet pl-hobbies" href="{{ '/hobbies/' | relative_url }}"><span class="globe">{% include worlds/hobbies.html %}</span><span class="label">hobbies</span></a>
+    {% endif %}
+    {% if stories_text != "" or site.categories.stories.size > 0 %}
+    <a class="planet pl-stories" href="{{ '/stories/' | relative_url }}"><span class="globe">{% include worlds/stories.html %}</span><span class="label">stories</span></a>
+    {% endif %}
   </nav>
   <p class="hint" aria-hidden="true">drag ⟷</p>
 </section>

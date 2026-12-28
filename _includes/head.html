@@ -13,7 +13,8 @@
     try { var t = localStorage.getItem('theme'); if (t) d.setAttribute('data-theme', t); } catch (e) {}
     try {
       var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (!calm && !sessionStorage.getItem('voided')) d.classList.add('voiding');
+      var intro = {% if page.url == '/' or page.layout == 'elysium' %}true{% else %}false{% endif %}; // the vortex plays on the home page only
+      if (intro && !calm && !sessionStorage.getItem('voided')) d.classList.add('voiding');
       else if (!calm && sessionStorage.getItem('spit')) d.classList.add('spit');
       sessionStorage.removeItem('spit');
     } catch (e) {}

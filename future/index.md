@@ -3,7 +3,7 @@ layout: world
 title: future
 world: future
 list: future
-full: true
+full: 1
 ---
 
 <!-- Write this page in Markdown below this line. -->
