@@ -1,7 +1,7 @@
 ---
 title: "The AI Future 2"
 description: "Most of the likely bad futures occur due to mishandling regulation, so how can you and I help"
-categories: ai
+categories: [ai, future]
 ---
 
 Thinking About AI Alignment, Superintelligence and Global Governance(I asked chat to make it grammatically correct and it added this title which I like.)

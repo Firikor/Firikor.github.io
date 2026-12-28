@@ -54,6 +54,12 @@ defaults:
       layout: post
       permalink: /stories/:year/:title/
   - scope:
+      path: "future"
+      type: posts
+    values:
+      layout: post
+      permalink: /future/:year/:title/
+  - scope:
       path: "ai"
       type: posts
     values:

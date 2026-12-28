@@ -2,7 +2,7 @@
 layout: world
 title: future
 world: future
-list: ai
+list: future
 full: true
 ---
 

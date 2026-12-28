@@ -25,6 +25,10 @@ Same steps, but create the file in the `ai/_posts` folder instead. It appears on
 
 Same steps, in the `stories/_posts` folder. Stories are listed on zebedi.co.uk/stories/.
 
+## Write for the future page
+
+Same steps, in the `future/_posts` folder. Posts show in full on zebedi.co.uk/future/. To show an AI terminal post there too, put `categories: [ai, future]` at the top of it.
+
 ## Edit other pages
 
 | What | File |
