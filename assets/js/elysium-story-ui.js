@@ -207,8 +207,8 @@
   /* what a level is for (v28): said once, at the moment you have your first one */
   async function lesson() {
     var SYS = window.ELY_SYS, m = me(), sp = SYS.sp(m).free; if (sp < 1) return; busy = true;
-    var go = await sys({ tag: 'Tutorial · Learn to level up', title: 'You are level ' + m.level, pics: 'level', rows: [['To spend', sp + ' soul points (SP)']], btn: 'Spend them now', alt: 'Later' });
-    if (go !== 'alt') { X.world3d.openStatus('self'); await new Promise(function (r) { var t = setInterval(function () { var p = document.getElementById('panel'); if (!p || p.hidden) { clearInterval(t); r(); } }, 300); }); }
+    var go = await sys({ tag: 'Tutorial · Learn to level up', title: 'You are level ' + m.level, pics: 'level', rows: [['To spend', (sp * 5 + SYS.pointsFree(m)) + ' points']], btn: 'Spend them now', alt: 'Later' });
+    if (go !== 'alt') { X.world3d.openStatus('grow'); await new Promise(function (r) { var t = setInterval(function () { var p = document.getElementById('panel'); if (!p || p.hidden) { clearInterval(t); r(); } }, 300); }); }
     busy = false;
   }
   async function azarius() {

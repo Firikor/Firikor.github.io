@@ -467,7 +467,7 @@
     if (k.spirit) facts.push(['Spirit', k.spirit.name]); if (k.deviant) facts.push(['Soul', typeof k.deviant === 'string' ? 'deviant: takes ' + window.ELY_PHYS.TAKEN[k.deviant][0] + ' in and makes mana of it' : 'deviant: spells that hit you feed your mana']);
     return h('div', { class: 'stack' }, head, gatePanel(),
       h('div', { class: 'cols' },
-        h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Body')),
+        window.ELY_UI && window.ELY_UI.world3d && window.ELY_UI.world3d.W ? null : h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Body')),
           h('p', { class: 'note' }, 'Every level gives you 2 soul points (SP), and 1 SP is 5 points here. Your body starts with a little of each point and grows into the rest by use: run and dodge for Speed, hit for Might, cast for Capacity and Control, take blows for Vitality. The most one can hold at your level is ' + SYS.statCeiling(me) + '.'),
           bodyBox),
         h('section', { class: 'card' }, h('h3', null, 'Now'),

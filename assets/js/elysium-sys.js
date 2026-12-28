@@ -163,7 +163,7 @@
     var k = kit(c), cur = k.alloc[stat] || 0;
     if (d > 0 && (pointsFree(c) < d || cur + d > statCeiling(c))) return false;
     if (d < 0 && cur + d < 0) return false;
-    var fl = flesh(c, stat); k.alloc[stat] = cur + d; k.flesh[stat] = d > 0 ? Math.min(cur + d, Math.round((fl + FELT * d) * 1000) / 1000) : Math.min(fl, cur + d); return true;
+    var fl = flesh(c, stat); k.alloc[stat] = cur + d; k.flesh[stat] = d > 0 ? Math.min(cur + d, Math.round((fl + FELT * d) * 1000) / 1000) : Math.max(0, Math.min(Math.round((fl + FELT * d) * 1000) / 1000, cur + d)); return true; // taking a point back takes back what it gave: − then + is nothing
   }
   /* ───── skills (v5): the techniques you know (elysium-tech.js), then your bound spells. Each has its own level.
      Starting school spells are retired. ───── */
@@ -205,7 +205,7 @@
   function stats(c, raw) {
     if (isOwner(c)) return Object.assign({}, OWNER_STATS);
     var k = kit(c), a = {}; STATS.forEach(function (q) { a[q] = Math.floor(flesh(c, q) + 1e-6); }); var s = c.stats || { hp: 100, mp: 40, str: 13, int: 13, agi: 13 }, L = c.level - 1, p = raw ? {} : passives(c);
-    var d = { hp: s.hp + 14 * L + 8 * (a.vitality || 0), mp: s.mp + 5 * L + 4 * (a.capacity || 0), str: s.str + 2 * L + (a.might || 0), int: s.int + 2 * L + (a.control || 0), agi: s.agi + Math.floor(1.5 * L) + (a.reflex || 0), dex: 13 + L + (a.dexterity || 0), sta: 100 + 2 * L + 4 * (a.endurance || 0) };
+    var d = { hp: s.hp + 14 * L + Math.round(8 * flesh(c, 'vitality')), mp: s.mp + 5 * L + Math.round(4 * flesh(c, 'capacity')), str: s.str + 2 * L + (a.might || 0), int: s.int + 2 * L + (a.control || 0), agi: s.agi + Math.floor(1.5 * L) + (a.reflex || 0), dex: 13 + L + (a.dexterity || 0), sta: 100 + 2 * L + Math.round(4 * flesh(c, 'endurance')) }; // part of a point counts for its part, so every press shows
     if (!raw) {
       d.hp = Math.round(d.hp * (1 + (p.hp || 0))); d.mp = Math.round(d.mp * (1 + (p.mp || 0)));
       d.agi = Math.round(d.agi * (1 + (p.reflex || 0) + titleBuff(c, 'reflex')));
