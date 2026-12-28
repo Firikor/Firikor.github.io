@@ -1989,7 +1989,7 @@ export function createWorld(opt) {
   try {
     const warm = new THREE.Group(); warm.position.copy(camera.position).add(new THREE.Vector3(0, 0, -5).applyQuaternion(camera.quaternion));
     warm.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 4), MF.GHOST));
-    scene.add(warm); MF.warm(true); renderer.compile(scene, camera); MF.warm(false); scene.remove(warm); warm.children[0].geometry.dispose();
+    scene.add(warm); MF.warm(true); STORM.warm(true); renderer.compile(scene, camera); STORM.warm(false); MF.warm(false); scene.remove(warm); warm.children[0].geometry.dispose();
   } catch (e) { console.warn(e); }
   raf = requestAnimationFrame(frame);
 

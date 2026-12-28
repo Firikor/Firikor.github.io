@@ -5,15 +5,15 @@ import * as THREE from 'three';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), S = Math.sin, C = Math.cos;
 export const DEEP = 26, FAST = 30, DOSE = 0.17; // metres from its front to its back; metres a second; the share of a body's health a plain soul loses to it
 export function createStorm({ scene, HQ, ground, player, MF, sound, emit, sky, shakeIt, knock, bodies, harm }) {
-  const N = HQ ? 8 : 5, W = 340, H = 62, root = new THREE.Group(); root.visible = false; scene.add(root);
+  const N = HQ ? 7 : 3, W = 340, H = 62, root = new THREE.Group(); root.visible = false; scene.add(root);
   const sheets = Array.from({ length: N }, (_, i) => {
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: { uT: { value: 0 }, uK: { value: 0 }, uF: { value: i === 0 ? 1 : 0 }, uS: { value: i * 7.3 } },
       vertexShader: 'varying vec2 vP; varying float vD; uniform float uT, uS; void main(){ vP = position.xy; vec3 p = position; p.z += sin(p.x * .06 + uT * 1.7 + uS) * 2.6 + sin(p.y * .16 - uT * 2.3 + uS) * 1.5; vec4 w = modelViewMatrix * vec4(p, 1.); vD = -w.z; gl_Position = projectionMatrix * w; }',
       fragmentShader: `varying vec2 vP; varying float vD; uniform float uT, uK, uF, uS;
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1,0)), f.x), mix(h(i + vec2(0,1)), h(i + vec2(1,1)), f.x), f.y); }
-        float fb(vec2 p){ return n(p) * .55 + n(p * 2.1 + 3.) * .3 + n(p * 4.3 + 9.) * .15; }
+        float fb(vec2 p){ return ${HQ ? 'n(p) * .55 + n(p * 2.1 + 3.) * .3 + n(p * 4.3 + 9.) * .15' : 'n(p) * .62 + n(p * 2.4 + 3.) * .38'}; }
         void main(){ vec2 q = vec2(vP.x * .075, vP.y * .05) + uS; float w = fb(q + vec2(uT * .5, -uT * .9)), a = fb(q * 1.6 + w * 2.6 + vec2(-uT * 1.1, uT * .4)); float vein = pow(1. - abs(a * 2. - 1.), 9.); float up = clamp(vP.y / 62., 0., 1.), top = 1. - smoothstep(.35 + w * .5, .62 + w * .42, up), side = 1. - smoothstep(110., 168., abs(vP.x));
-          float foot = exp(-up * 9.) * (.5 + .5 * w); vec3 c = mix(vec3(.13, .04, .40), vec3(.50, .26, .92), a * a * 1.5) + vec3(.55, .48, .62) * vein + vec3(.22, .14, .34) * foot; float k = (.30 + .55 * a * a + vein * .55 + foot * .4) * (.62 + uF * .5);
+          float foot = exp(-up * 9.) * (.5 + .5 * w); vec3 c = mix(vec3(.13, .04, .40), vec3(.50, .26, .92), a * a * 1.5) + vec3(.55, .48, .62) * vein + vec3(.22, .14, .34) * foot; float k = (.30 + .55 * a * a + vein * .55 + foot * .4) * (${HQ ? '.62' : '.86'} + uF * .5);
           gl_FragColor = vec4(c, clamp(k * top * side * uK * smoothstep(.4, 5., vD), 0., .93)); }` });
     const g = new THREE.PlaneGeometry(W, H, 46, 14); g.translate(0, H / 2 - 3, 0); const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.renderOrder = 6 - i * 0.1; root.add(q); return q; });
   const lamp = new THREE.PointLight('#b58cff', 0, 60, 1.2); scene.add(lamp);
@@ -37,5 +37,5 @@ export function createStorm({ scene, HQ, ground, player, MF, sound, emit, sky, s
     if (me > -45 && me < DEEP + 20 && (bursts -= dt) <= 0) { bursts = 0.16 + Math.random() * 0.3; const r = 5 + Math.random() * 22, b = (Math.random() - 0.5) * 2 * r, q = w.s - Math.random() * DEEP, x = w.x + w.dx * q + C(w.a) * (off + b), z = w.z + w.dz * q - S(w.a) * (off + b); burst(x, ground(x, z) + (Math.random() < 0.6 ? 0.3 : 2 + Math.random() * 7), z); }
     if (w.s > 190) { w = null; root.visible = false; if (want !== 2) sky.storm = want ? 1 : 0; emit('storm', { k: 'gone' }); }
   }
-  return { wave, burst, tick, on(v, o) { want = v; opt = Object.assign({}, o || {}); wait = opt.first != null ? opt.first : 1; }, get active() { return !!w; }, get at() { return w && w.s; } };
+  return { warm(on) { root.visible = on || !!w; }, wave, burst, tick, on(v, o) { want = v; opt = Object.assign({}, o || {}); wait = opt.first != null ? opt.first : 1; }, get active() { return !!w; }, get at() { return w && w.s; } };
 }
