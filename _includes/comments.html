@@ -1,0 +1,25 @@
+{% comment %}
+  giscus comments (stored in GitHub Discussions). Hidden until giscus_repo_id
+  and giscus_category_id are set in _config.yml.
+  Pass theme="transparent_dark" on dark pages.
+{% endcomment %}
+{% if site.giscus_repo_id != "" and site.giscus_category_id != "" %}
+<section class="comments" id="comments">
+  <script src="https://giscus.app/client.js"
+    data-repo="{{ site.giscus_repo }}"
+    data-repo-id="{{ site.giscus_repo_id }}"
+    data-category="{{ site.giscus_category }}"
+    data-category-id="{{ site.giscus_category_id }}"
+    data-mapping="pathname"
+    data-strict="1"
+    data-reactions-enabled="1"
+    data-emit-metadata="0"
+    data-input-position="bottom"
+    data-theme="{{ include.theme | default: 'preferred_color_scheme' }}"
+    data-lang="en"
+    data-loading="lazy"
+    crossorigin="anonymous"
+    async>
+  </script>
+</section>
+{% endif %}

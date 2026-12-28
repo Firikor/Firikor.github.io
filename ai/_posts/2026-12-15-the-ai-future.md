@@ -1,7 +1,7 @@
 ---
 title: "The AI future"
 description: "Trying to figure out what I really believe."
-categories: ai
+categories: [ai, future]
 ---
 
 Okay, so things I want to dismiss, as in, I don’t think I am needed or will be particularly helpful in bringing these futures to life. I think the right people are already doing it.

@@ -146,3 +146,4 @@ body.realm::before { z-index: 30; }
 .r-post-head h2 { font-size: 2em; margin: 0 0 4px; }
 .r-post-head time { font-size: .85em; opacity: .7; }
 .r-post-head .r-post-desc { margin: 6px 0 0; font-style: italic; opacity: .85; }
+.r-post-comments { margin-top: 24px; font-style: italic; }

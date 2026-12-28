@@ -2,7 +2,7 @@
 layout: default
 ---
 <article class="post">
-  {% if page.categories contains 'stories' %}<a class="back" href="{{ '/stories/' | relative_url }}">← stories</a>{% else %}<a class="back" href="{{ '/blog/' | relative_url }}">← writing</a>{% endif %}
+  {% if page.categories contains 'stories' %}<a class="back" href="{{ '/stories/' | relative_url }}">← stories</a>{% elsif page.categories contains 'future' %}<a class="back" href="{{ '/future/' | relative_url }}">← future</a>{% else %}<a class="back" href="{{ '/blog/' | relative_url }}">← writing</a>{% endif %}
   <header>
     <p class="meta">{{ page.date | date: "%-d %B %Y" }} · {{ content | number_of_words | divided_by: 220 | plus: 1 }} min read{% if page.tags.size > 0 %} · {{ page.tags | join: ", " }}{% endif %}</p>
     <h1>{{ page.title }}</h1>
@@ -14,6 +14,7 @@ layout: default
   <aside class="reply">
     <a href="{{ '/contact/' | relative_url }}?re={{ page.title | url_encode }}">reply →</a>
   </aside>
+  {% include comments.html %}
   {% assign prev = page.previous %}{% if prev and page.categories != prev.categories %}{% assign prev = false %}{% endif %}
   {% assign nxt = page.next %}{% if nxt and page.categories != nxt.categories %}{% assign nxt = false %}{% endif %}
   <nav class="pager">
