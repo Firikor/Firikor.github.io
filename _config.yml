@@ -17,6 +17,13 @@ email: ""
 # (enter your email there, the key is emailed to you, paste it here)
 web3forms_key: ""
 
+# Comments on posts (giscus, stored in GitHub Discussions).
+# IDs come from https://giscus.app once Discussions and the giscus app are set up.
+giscus_repo: "Firikor/Firikor.github.io"
+giscus_repo_id: ""
+giscus_category: "Announcements"
+giscus_category_id: ""
+
 # Elysium (the hidden RPG). Leave blank to run it in offline mode.
 # Create a free project at https://supabase.com, run supabase/schema.sql,
 # then paste the Project URL and the anon public key here.

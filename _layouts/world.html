@@ -50,6 +50,7 @@
       <section class="prose r-post" id="{{ p.slug }}">
         <header class="r-post-head"><h2>{{ p.title }}</h2><time>{{ p.date | date: "%d %b %Y" }}</time>{% if p.description %}<p class="r-post-desc">{{ p.description }}</p>{% endif %}</header>
         {{ p.content }}
+        {% if site.giscus_repo_id != "" %}<p class="r-post-comments"><a href="{{ p.url | relative_url }}#comments">comments →</a></p>{% endif %}
       </section>
       {% endfor %}
       {% elsif entries and entries.size > 0 %}

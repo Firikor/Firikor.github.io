@@ -259,9 +259,9 @@ body.home .foot { border-top-color: var(--line); }
 .planet:hover .globe, .planet:focus-visible .globe { box-shadow: 0 0 0 3px #fff, 0 14px 40px rgba(0, 0, 0, .6), 0 0 80px var(--glow); }
 .planet:focus-visible { outline: none; }
 .label {
-  position: absolute; left: 50%; top: 100%; transform: translate(-50%, 10px);
+  position: absolute; left: 50%; top: 0; transform-origin: 50% 0; /* placed by orbit.js */
   font-family: var(--mono); font-size: 12px; letter-spacing: .25em; text-transform: lowercase; white-space: nowrap;
-  color: #fff; text-shadow: 0 0 10px var(--glow), 0 2px 6px #000; opacity: 0; transition: opacity .3s;
+  color: #fff; text-shadow: 0 0 10px var(--glow), 0 2px 6px #000; opacity: .8; transition: opacity .3s;
 }
 .planet.front .label, .planet:hover .label, .planet:focus-visible .label { opacity: 1; }
 .planet:nth-child(1) { --glow: rgba(230, 210, 110, .55); }
@@ -297,3 +297,6 @@ body.home .foot { border-top-color: var(--line); }
 .ac-stone::before { content: ''; position: absolute; right: -10px; top: -10px; width: 120px; height: 120px; background: radial-gradient(circle, rgba(255,210,122,.35), transparent 65%); }
 .ac-stone:hover { color: #fff; box-shadow: 6px 8px 0 #ffd27a; }
 .ac-crest { position: absolute; top: 16px; right: 18px; width: 30px; height: 36px; border-radius: 4px 4px 15px 15px; border: 2px solid currentColor; opacity: .6; }
+
+/* giscus comments */
+.comments { margin-top: 48px; }

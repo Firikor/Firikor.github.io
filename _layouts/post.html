@@ -14,6 +14,7 @@ layout: default
   <aside class="reply">
     <a href="{{ '/contact/' | relative_url }}?re={{ page.title | url_encode }}">reply →</a>
   </aside>
+  {% include comments.html %}
   {% assign prev = page.previous %}{% if prev and page.categories != prev.categories %}{% assign prev = false %}{% endif %}
   {% assign nxt = page.next %}{% if nxt and page.categories != nxt.categories %}{% assign nxt = false %}{% endif %}
   <nav class="pager">
