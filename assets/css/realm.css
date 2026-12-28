@@ -139,7 +139,7 @@ body.realm::before { z-index: 30; }
   .r-games .r-panel { margin: 8px 4px; }
 }
 
-/* full posts shown on a world page (front matter `full: true`) */
+/* full posts shown on a world page (front matter `full: 1`) */
 .r-panel .r-post + .r-post { margin-top: 56px; padding-top: 40px; border-top: 1px solid currentColor; border-top-color: rgba(0, 0, 0, .15); }
 .r-panel .prose + .r-post { margin-top: 40px; }
 .r-post-head { margin-bottom: 24px; }

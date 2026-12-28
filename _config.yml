@@ -9,6 +9,7 @@ description: ""
 intro: ""
 url: https://zebedi.co.uk
 lang: en_GB
+substack: https://zbdi.substack.com   # linked in the footer
 
 # Your email (messages fall back to this if the form key below is empty)
 email: ""

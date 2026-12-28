@@ -3,7 +3,8 @@
   <nav>
     <a href="{{ '/blog/' | relative_url }}" {% if page.url contains '/blog/' %}class="on"{% endif %}>writing</a>
     <a href="{{ '/ai/' | relative_url }}" class="nav-ai">ai/</a>
-    <a href="{{ '/cambridge/' | relative_url }}" {% if page.url contains '/cambridge/' %}class="on"{% endif %}>cambridge</a>
+    {% assign cam_page = site.pages | where: "url", "/cambridge/" | first %}{% assign cam_text = cam_page.content | strip_html | strip %}
+    {% if cam_text != "" %}<a href="{{ '/cambridge/' | relative_url }}" {% if page.url contains '/cambridge/' %}class="on"{% endif %}>cambridge</a>{% endif %}
     <a href="{{ '/contact/' | relative_url }}" {% if page.url contains '/contact/' %}class="on"{% endif %}>contact</a>
     <button class="theme" id="theme" aria-label="Toggle dark mode">◐</button>
   </nav>

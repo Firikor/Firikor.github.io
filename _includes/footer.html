@@ -1,6 +1,6 @@
 <footer class="foot">
   <span>© {{ 'now' | date: '%Y' }} {{ site.author }}</span>
-  <span><a href="{{ '/feed.xml' | relative_url }}">rss</a> · <a href="{{ '/contact/' | relative_url }}">contact</a></span>
+  <span>{% if site.substack %}<a href="{{ site.substack }}">substack</a> · {% endif %}<a href="{{ '/feed.xml' | relative_url }}">rss</a> · <a href="{{ '/contact/' | relative_url }}">contact</a></span>
 </footer>
 
 <!-- Feedback widget: sends a note about the site to your inbox -->
