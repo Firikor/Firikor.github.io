@@ -479,7 +479,7 @@ export function createWorld(opt) {
   const keys = {}; let lookDrag = null, yawCam = player.yaw + Math.PI, pitch = 0.05, locked = null; // v31: you see out of your own eyes. pitch: down is positive
   const joy = { x: 0, y: 0, active: false };
   // kept on this device: how you run, and which way up the mouse is. The camera is your eyes, for everybody
-  const CTL = Object.assign({ run: 'hold', invertY: false, focus: false }, (() => { try { const c = JSON.parse(localStorage.getItem('ely.ctl') || '{}'); return { run: c.run || 'hold', invertY: !!c.invertY, focus: !!c.focus }; } catch (e) { return {}; } })());
+  const CTL = Object.assign({ run: 'hold', invertY: false, focus: false, face: true }, (() => { try { const c = JSON.parse(localStorage.getItem('ely.ctl') || '{}'); return { run: c.run || 'hold', invertY: !!c.invertY, focus: !!c.focus, face: c.face !== false }; } catch (e) { return {}; } })());
   let runToggle = false;
   const canvas = renderer.domElement;
   let enabled = opt.mode !== 'flyover', paused = false, frozen = false;
@@ -585,7 +585,7 @@ export function createWorld(opt) {
   function jump() { if (player.dead) return; if (player.onGround || player.swim) { player.vel.y = Math.sqrt(2 * g * jumpHeight()); if (LAYS) { player.vel.y = LAYS.jumpV(player.vel.y); LAYS.moved('jump'); } player.onGround = false; player.jumped = true; emit('did', 'jump'); } }
   function roll() { if (RIDE && RIDE.on) return RIDE.off('down'); // Dodge, once learnt, is a fast roll (out of reach in half a second); untaught, a short sidestep
     if (player.dead || player.rollT > 0 || !player.onGround && !player.swim && player.airT > 0.12) return; /* nothing to push against up there */ player.rolledAt = performance.now(); player.rolledG = gms; sweat.reflex += 3; sweat.endurance += 1.5;
-    const dz = techs.get('dodge'), can = !!dz || legacy(), cost = (can ? 38 : 22) * tr().rollCost;
+    const dz = techs.get('dodge'), can = !!dz || legacy() || boarded(), cost = (can ? 38 : 22) * tr().rollCost;
     if (player.stamina < cost) return;
     player.stamina -= cost;
     if (LAYS) LAYS.moved('dash'); emit('sound', { k: 'whoosh' }); const f = moveDir(); if (f.lengthSq() < 0.01) f.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
@@ -913,7 +913,7 @@ export function createWorld(opt) {
     if (!r || !r.foe) { t.cool = 6; return false; }
     if (enc || entities.indexOf(t) < 0) return false;
     enc = { id: r.enc, t0: performance.now(), casts: [], taken: 0, foe: t, pet: !!pet };
-    t.engaged = true; if (HABIT) HABIT.begin(t); enc.low = 1; Object.assign(t, statsFor(r.foe)); t.src = r.foe; if (t.kind === 'remote') { t.hp = Math.max(1, Math.round(t.maxHp * (t.hpK || 1))); if (!locked) setTarget(t); }
+    t.engaged = true; if (HABIT) HABIT.begin(t); enc.low = 1; if (CTL.face && newHere() && t.kind !== 'remote' && Math.abs(angDiff(yawCam, Math.atan2(player.pos.x - t.pos.x, player.pos.z - t.pos.z))) > 0.7) faceTo(t); /* it has found you, and you turn round */ Object.assign(t, statsFor(r.foe)); t.src = r.foe; if (t.kind === 'remote') { t.hp = Math.max(1, Math.round(t.maxHp * (t.hpK || 1))); if (!locked) setTarget(t); }
     aimAcc = {}; combatT = 0; emit('combat', { on: true, foe: targetInfo(t) }); return true;
   }
   function statsFor(src) { const st = src.st || SYS().stats(src); return { maxHp: st.hp, hp: st.hp, mp: st.mp, maxMp: st.mp, agi: st.agi }; }
@@ -946,7 +946,7 @@ export function createWorld(opt) {
     const friend = s.ally && s.recipe && s.recipe.mech === 'mend' ? (locked && locked.kind === 'remote' && !locked.dead ? locked : entities.filter((e) => e.kind === 'remote' && !e.dead && !e.hidden && flatDist(e, player) < 16).sort((a, b) => flatDist(a, player) - flatDist(b, player))[0]) : null; if (s.ally && s.recipe && s.recipe.mech === 'mend' && !friend) { emit('toast', 'There is nobody near enough to mend.'); return false; }
     const selfish = friend ? false : s.weapon ? false : n.tier === 'self' || !!s.self || n.kind === 'move' || (n.kind === 'heal' && !(s.ally && locked && locked.kind === 'remote')) || n.tier === 'field';
     let tgt = selfish ? (n.tier === 'field' ? locked : player) : null, chosen = true;
-    if (friend) tgt = friend; else if (aimShot) { tgt = aimShot.e || null; chosen = false; } else if (!selfish) { if (auto) { if (!locked || locked.dead) { cycleTarget(true); chosen = false; } tgt = locked; } else { const q = gaze(s, n); seenAt = q.p || null; if (q.e) { if (q.e !== locked) setTarget(q.e); tgt = q.e; } else { tgt = null; chosen = false; } if (s.throw) s = Object.assign({}, s, { _bow: q }); } }
+    if (friend) tgt = friend; else if (aimShot) { tgt = aimShot.e || null; chosen = false; } else if (!selfish) { if (auto) { if (!locked || locked.dead) { cycleTarget(true); chosen = false; } tgt = locked; } else { let q = gaze(s, n); if (!q.e && CTL.face && !s.ranged && !s.throw && (s.weapon || n.tech === 'punch')) { const f = beside(s); if (f) { faceTo(f); q = { e: f, p: chest(f) }; } } seenAt = q.p || null; if (q.e) { if (q.e !== locked) setTarget(q.e); tgt = q.e; } else { tgt = null; chosen = false; } if (s.throw) s = Object.assign({}, s, { _bow: q }); } }
     if (!s.weapon && !selfish && n.tier === 'touch' && (!tgt || flatDist(tgt, player) - (tgt.r || 0.5) > touchR(s) + 0.3)) { const q = postNear(touchR(s) + 0.4); if (q) tgt = q; }
     if (s.weapon && (!tgt || flatDist(tgt, player) - (tgt.r || 0.5) > s.reach)) { const q = postNear(s.reach + 0.3); if (q) tgt = q; }
     if (!selfish && !tgt && n.kind !== 'strike' && !s.weapon && !s.recipe) { emit('toast', 'Look at something first.'); return false; }
@@ -1687,6 +1687,23 @@ export function createWorld(opt) {
         I3.reach(a, _hold, a.el.position.length(), player.H * 0.16, _hWant.set(a.sh.position.x > 0 ? 0.55 : -0.55, -0.75, -0.3).normalize(), w); if (right && form) I3.point(u, held, (form === 'bow' ? 74 : held.thrust ? 30 : 50) - deg, (a.sh.position.x > 0 ? -1 : 1) * (form === 'bow' ? 6 : 9), form === 'bow' ? 24 : 0, w); });
     }
   }
+  /* v40: whoever is on you and within reach, when you swing and are looking somewhere else: the blow goes to them, and so do your eyes (K turns it off) */
+  function beside(s) { let b = null, bd = (s.reach || touchR(s)) + 1.4; for (const e of entities) { if (e === player || e.dead || e.hidden || !(e.engaged || BOARD && BOARD.on && e.practice)) continue; const d = flatDist(e, player) - (e.r || 0.5); if (d < bd) { bd = d; b = e; } } return b; }
+  /* the first few blows. Somebody who has not yet learnt to be elsewhere is given the time to: as it comes down everything slows, and the way out is lit (elysium-ease.js) */
+  const COACH = { got: 0, shown: 0, until: 0, seen: new WeakSet(), key: 'ely.coach.' + (me && me.id) }; try { const c = JSON.parse(localStorage.getItem(COACH.key) || '{}'); COACH.got = c.got | 0; COACH.shown = c.shown | 0; } catch (e) {}
+  const newHere = () => !SYS().isOwner(me) && (me.level || 1) < 6;
+  function coming(all) { // the soonest blow that lands where you are standing
+    let b = null; const see = (t, of, low) => { if (t > 0.05 && (!b || t < b.t)) b = { t, of, low }; };
+    if (BOARD && BOARD.on) { const q = BOARD.coming(); if (q) see(q.t, q.of, false); }
+    for (const e of entities) { if (e === player || e.dead || e.kind === 'remote' && !all) continue; const w = e.windup || e.act && e.act.w; if (!w || !w.beats) continue; for (const a of w.beats) if (ATTK.inside(a, player.pos.x, player.pos.z, 0.2)) see(e.windup ? w.t + (a.at || 0) : (a.at || 0) - e.act.t, w, !!a.low); }
+    return b;
+  }
+  function coach(now) {
+    if (COACH.until) { const out = player.rollT > 0 || COACH.low && !player.onGround; if (!out && now < COACH.until && !player.dead && !player.model.userData.beast && coming()) return; COACH.until = 0; if (out) COACH.got++; try { localStorage.setItem(COACH.key, JSON.stringify({ got: COACH.got, shown: COACH.shown })); } catch (e) {} emit('coach', null); return; }
+    if (COACH.got >= 4 || COACH.shown >= 10 || !newHere() || player.dead || player.rollT > 0 || !player.onGround || (player.st.guard || 0) > 0.4 || RIDE && RIDE.on || enc && enc.foe.kind === 'remote') return;
+    const c = coming(); if (!c || c.t > 0.5 || COACH.seen.has(c.of) || player.stamina < (techs.get('dodge') || boarded() ? 38 : 22) * tr().rollCost) return;
+    COACH.seen.add(c.of); COACH.shown++; COACH.low = c.low && c.t > 0.2; COACH.until = now + 2600; emit('coach', { low: COACH.low });
+  }
   function faceTo(e) { if (e) faceT = { e, t: 0.28 }; } // a finger cannot whip round like a wrist: choosing somebody turns you to them
   /* v31: eyes on them. While it is on, the view goes wherever they go, and the mouse is still free to pick a spot on them. Tab chooses another, L or the mouse wheel lets go */
   let foc = null;
@@ -1777,7 +1794,7 @@ export function createWorld(opt) {
     skyMat.uniforms.uT.value = now / 1000;
     const t0 = performance.now();
     // a new title: the world slows to a crawl for a moment, then eases back
-    const ts = now < stopUntil ? 0.04 : now < slowUntil ? Math.max(0.15, 1 - Math.min(1, (slowUntil - now) / 600) * 0.85) : 1, sdt = dt * ts * STUDIO.rate;
+    if (enabled && !paused) coach(now); const ts = now < stopUntil ? 0.04 : COACH.until ? 0.08 : now < slowUntil ? Math.max(0.15, 1 - Math.min(1, (slowUntil - now) / 600) * 0.85) : 1, sdt = dt * ts * STUDIO.rate;
     if (enabled && !paused && !frozen) { gms += sdt * 1000; tick(sdt, gms); }
     const t1 = performance.now(); perf.tick = perf.tick * 0.95 + (t1 - t0) * 0.05;
     updateCamera(dt);
@@ -2018,6 +2035,8 @@ export function createWorld(opt) {
     get controls() { return Object.assign({}, CTL); },
     setControls(o) { Object.assign(CTL, o || {}); try { localStorage.setItem('ely.ctl', JSON.stringify(CTL)); } catch (e) {} },
     setJoystick(x, y, sprint) { joy.x = x; joy.y = y; joy.sprint = !!sprint; },
+    /* what is worth a button just now */
+    get rivals() { let n = 0; for (const e of entities) if (e !== player && !e.dead && !e.hidden && (e.kind === 'monster' || e.kind === 'foe' || e.engaged) && flatDist(e, player) < 26) n++; return n; }, get armed() { return skills.find((x) => x.weapon) || null; }, get flies() { const IT = window.ELY_ITEMS, it = IT && !SYS().isOwner(me) && IT.equipped(me, 'main'); return !!(it && ARTS && ARTS.FLY[it.form] && ART3 && !ART3.out(it.id)); }, get closest() { const f = enc && enc.foe; return f && !f.dead ? flatDist(f, player) - (f.r || 0.5) : null; }, coming, get coached() { return COACH.until > 0; }, _coach: COACH,
     jump, roll, interact, cast, focus: focusKey, admire, get admiring() { return !!adm; }, get eyes() { return camL === 0; }, zoomTo: setView, swapView() { setView(camL ? 0 : camWas); }, cycleTarget() { cycleTarget(); if (phone && locked && !CTL.focus) faceTo(locked); }, tame, get ride() { return RIDE; }, release: () => FORMS3 && (FORMS3.happen('call', locked) || emit('toast', 'Nothing of yours is waiting to be called.')), strike: () => bowed() ? (drawBow(true), drawBow(false)) : strikeKey(), bow: drawBow, lookBy(dx, dy) { turn(dx * 0.006 * sens, dy * 0.005 * sens); }, get bowed() { return bowed(); }, get hotbar() { return skills; },
     get _scene() { return scene; }, get bodies() { return entities; }, get story() { return HAMLET; }, pvp, wrath, get dragon() { return DRG.on; }, azarius: DRG, sky: SKY, place(x, z, yaw) { if (LANDS && !G.isHome(x, z)) LANDS.prime(x, z); player.pos.set(x, G.height(x, z) + 0.1, z); player.vel.set(0, 0, 0); if (yaw != null) { player.yaw = yaw; yawCam = yaw + Math.PI; } },
     stats() { const i = renderer.info; return { lvl, viewFar: Math.round(viewFar), fps: Math.round(fps), tickMs: +perf.tick.toFixed(2), renderMs: +perf.render.toFixed(2), frameMs: +perf.frame.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geos: i.memory.geometries, tex: i.memory.textures, progs: i.programs ? i.programs.length : 0, objs: (() => { let n = 0; scene.traverse(() => n++); return n; })() }; },

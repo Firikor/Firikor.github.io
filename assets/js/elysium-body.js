@@ -142,6 +142,12 @@
   /* the first step (v13): chosen once, on the God of Games' board. Each begins you a little further along one road. */
   var PATHS = { fist: 1, word: 1, road: 1, hand: 1 }; COOL.saga = 1;
   EXT.saga = function (c, k, a, ctx, tl) {
+    if (a.again) { // v40: Normal and Hell are for later, from the Guild's board. Losing costs nothing, so nothing here can hurt a character; winning puts the better spell in the place of the one you had
+      var BE = root.ELY_BEASTS, R0 = { easy: 1, normal: 2, hell: 3 }, q = a.clear || {}; if (tl.owner) tl.fail('It is your board.'); if (!(root.ELY_STORY.done(k) || !k.story && k.path)) tl.fail('Finish what is in front of you first.');
+      if (a.begin) { if (!/^(normal|hell)$/.test(a.begin)) tl.fail('There is no such board.'); k.board = { d: a.begin, at: tl.now, again: 1 }; return { begun: a.begin }; }
+      var bd = k.board; if (!bd || !bd.again || bd.d !== q.d || tl.now - bd.at < 165e3) tl.fail('That was not three minutes.'); delete k.board; var downs = Math.max(0, q.downs | 0); if (downs >= (bd.d === 'hell' ? 1 : 3)) tl.fail('You fell.');
+      if (k.clear && (R0[k.clear.d] || 0) >= R0[bd.d]) return { again: 1 }; k.clear = { d: bd.d, saved: q.saved ? 1 : 0, downs: downs }; (k.forged || []).forEach(function (s) { if (s && s.gift && !s.demon) s.gift = -1; }); /* settle() makes it afresh, in the same slot */ return { again: 1, up: BE.GIFTS[bd.d].name };
+    }
     if (a.begin && /^(easy|normal|hell)$/.test(a.begin)) { if (!k.path) { k.board = { d: a.begin, at: tl.now }; k.tl = { d: a.begin, n: 0 }; } return { begun: a.begin }; }
     if (a.died) { if (!k.tl) k.tl = { d: 'normal', n: 0 }; k.tl.n = Math.min(9, (k.tl.n || 0) + 1); return { lives: root.ELY_STORY.lives(c) }; } // v28: easy never runs out, normal has three, hell has one
     if (a.skip) { if (tl.owner) tl.fail('It is your board.'); if (!k.path) k.path = 'fist'; delete k.board; k.story = Object.assign({ f: {}, paid: {} }, k.story, { s: root.ELY_STORY.STEPS.length, skipped: 1, fresh: 0 }); return { skipped: 1, tech: root.ELY_STORY.basics(k, c) }; } // v27: what the board gives you depends on having been on it for as long as it lasts

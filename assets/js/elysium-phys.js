@@ -150,9 +150,13 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
 
   /* v31: one soul in a hundred is born turned round. It takes one kind of energy out of the world and makes mana of it, and can never do the opposite.
      turned: which kind (null for everyone else). kit.deviant === true is the older, harmless sort: it can do both */
-  var TAKES = { cool: 'Thermal', l_chill: 'Thermal', still: 'Kinetic', quiet: 'Electromagnetic', l_dark: 'Electromagnetic' }, TAKEN = { Thermal: ['heat', 'I pull the heat out of them'], Kinetic: ['motion', 'I take the motion out of them'], Electromagnetic: ['light and current', 'I drink the current out of their nerves'] };
+  var TAKES = { cool: 'Thermal', l_chill: 'Thermal', still: 'Kinetic', quiet: 'Electromagnetic', l_dark: 'Electromagnetic' }, TAKEN = { Thermal: ['heat', 'I pull the heat out of them'], Electromagnetic: ['light and current', 'I drink the current out of their nerves'] };
   function turned(c) { var d = !isOwner(c) && c && c.kit && c.kit.deviant; return typeof d === 'string' && TAKEN[d] ? d : null; }
-  function canTake(c, mech) { var d = c && c.kit && c.kit.deviant; return isOwner(c) || d && (d.lent ? true : typeof d !== 'string' ? !/^(still|quiet)$/.test(mech) : d === TAKES[mech]); }
+  /* v40: force has no backwards. Slowing a thing down is a push against the way it is going, and a push costs what every push costs. So nobody is born with their motion turned round,
+     and a soul that drinks heat or light shoves, throws and leaps like anybody else */
+  function forced(mech) { var m = M[mech]; return !!m && mech !== 'still' && m.schools.length === 1 && m.schools[0] === 'Kinetic'; }
+  function may(c, mech) { var d = turned(c); return !d || TAKES[mech] === d || /^(ward|pact)$/.test(mech) || forced(mech); }
+  function canTake(c, mech) { var d = c && c.kit && c.kit.deviant; return isOwner(c) || d && (d.lent ? true : mech === 'still' ? false : typeof d !== 'string' ? !/^(still|quiet)$/.test(mech) : d === TAKES[mech]); }
   var OFF = 0.25, OFFP = 0.5; // a kind of energy that is not your soul's: a quarter of it per cast, so four times the mana, and it lands half as hard
   /* v31: the magics that do not come by themselves. What you were born to or took in a storm is always yours.
      ok: yours to use. training: you may only practise it, on yourself. need: what is still missing */
@@ -300,7 +304,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
   };
   function examples(c) {
     var mine = sys() ? sys().schoolsOf(c) : [], out = [];
-    if (isOwner(c)) mine = Object.keys(EXAMPLES).filter(function (k) { return k !== 'Charge'; }); if (turned(c)) return { Thermal: ['I pull the heat out of them', 'freeze their legs', 'my sword drinks the heat out of what it cuts', 'the air around me goes cold'], Kinetic: ['I take the motion out of them', 'I still their legs', 'I stop them where they stand', 'I still their heart'], Electromagnetic: ['I drink the current out of their nerves', 'I take the light out of the space around me', 'no light leaves my body until my mana is full', 'I quiet their brain'] }[turned(c)];
+    if (isOwner(c)) mine = Object.keys(EXAMPLES).filter(function (k) { return k !== 'Charge'; }); if (turned(c)) return { Thermal: ['I pull the heat out of them', 'freeze their legs', 'my sword drinks the heat out of what it cuts', 'the air around me goes cold', 'I shove them away from me', 'I throw a stone at them'], Electromagnetic: ['I drink the current out of their nerves', 'I take the light out of the space around me', 'no light leaves my body until my mana is full', 'I quiet their brain', 'I shove them away from me', 'I throw a stone at them'] }[turned(c)];
     mine.forEach(function (s) { (EXAMPLES[s === 'Electromagnetic' && root.ELY_FIELD && root.ELY_FIELD.charged(c) ? 'Charge' : s] || []).forEach(function (e) { if (out.indexOf(e) < 0) out.push(e); }); });
     return out.slice(0, 6);
   }
@@ -338,8 +342,8 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     if (r.shape === 'touch' && r.distance > 1.5) why.push('A touch spell needs you within arm’s reach (1.5 m).');
     // the universal laws
     if (r.speed != null && r.speed >= C) why.push('Nothing with mass reaches the speed of light (299,792,458 m/s).');
-    var tn = turned(c); if (tn && TAKES[r.mech] !== tn && !/^(ward|pact)$/.test(r.mech) && !(m.schools[0] === 'Manipulation' && opened(c, 'Manipulation').ok)) return { ok: false, turned: tn, why: ['Your soul runs backwards. It takes ' + TAKEN[tn][0] + ' in and makes mana of it, and it can never do the opposite. Say what you take it out of: “' + TAKEN[tn][1] + '”.'], facts: [], recipe: r };
-    if (/^(still|quiet)$/.test(r.mech) && !canTake(c, r.mech)) why.push('Only a deviant soul can take ' + (r.mech === 'still' ? 'the motion' : 'the current') + ' out of a thing. Yours puts energy in' + (r.mech === 'still' ? ': “I hold them in place”.' : ': “lightning in them”.'));
+    var tn = turned(c); if (tn && !may(c, r.mech) && !(m.schools[0] === 'Manipulation' && opened(c, 'Manipulation').ok)) return { ok: false, turned: tn, why: ['Your soul runs backwards. It takes ' + TAKEN[tn][0] + ' in and makes mana of it, and it can never do the opposite. Say what you take it out of: “' + TAKEN[tn][1] + '”. Or push: force is the same for everyone.'], facts: [], recipe: r };
+    if (/^(still|quiet)$/.test(r.mech) && !canTake(c, r.mech)) why.push(r.mech === 'still' ? 'You stop a thing by pushing against the way it is going: “I hold them in place”.' : 'Only a deviant soul can take the current out of a thing. Yours puts energy in: “lightning in them”.');
     if (r.mech === 'cool' && !canTake(c, 'cool')) why.push('Only a deviant soul can take the heat out of a thing. Yours puts energy in. You can still throw ice (“three spears of ice”) or stop them moving (“I hold them in place”).');
     if (m.lay && LAY.EL[m.lay].dev && !canTake(c, r.mech)) why.push(m.lay === 'dark' ? 'Only a deviant soul can take light in. Yours can only give it out: “a flash of light all around me”.' : 'Only a deviant soul can keep heat out of something. Yours can only put its own energy into the world.');
     if (/^(volt|current|l_volt)$/.test(r.mech) && root.ELY_FIELD && !root.ELY_FIELD.charged(c)) return { ok: false, uncharged: 1, why: ['Only the mer-folk have souls that can pull charge apart, and there is no lightning without that.' + (mine.indexOf('Electromagnetic') >= 0 ? ' Yours makes the same field shake, and that is light: “a beam of blue light at their eyes”.' : '')], facts: [], recipe: r };
@@ -438,5 +442,5 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     return { key: (h >>> 0).toString(36), statement: stmt };
   }
 
-  root.ELY_PHYS = { opened: opened, turned: turned, canTake: canTake, TAKES: TAKES, TAKEN: TAKEN, OFF: OFF, hm: hm, MECH_WORDS: MECH_WORDS, scale: scale, C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, rate: rate, gatherS: gatherS, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
+  root.ELY_PHYS = { opened: opened, turned: turned, may: may, canTake: canTake, TAKES: TAKES, TAKEN: TAKEN, OFF: OFF, hm: hm, MECH_WORDS: MECH_WORDS, scale: scale, C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, rate: rate, gatherS: gatherS, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
 })(typeof window !== 'undefined' ? window : globalThis);

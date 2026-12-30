@@ -51,7 +51,7 @@
     { id: 'chill-touch', name: 'Chill touch', school: 'Thermal', kind: 'spell', mech: 'cool', tier: 'touch', needs: { punch: 3 }, teacher: 'spellwright', soul: [0.04, 0.008, 0.3], fx: ['slow'],
       what: 'pull heat out of what you touch, and keep it: frost, then ice (deviant souls)' },
     { id: 'still-touch', name: 'Stilling touch', school: 'Kinetic', kind: 'spell', mech: 'still', tier: 'touch', needs: { punch: 3 }, teacher: 'spellwright', soul: [0.05, 0.008, 0.35], fx: ['slow'],
-      what: 'take the motion out of what you touch, and keep it (deviant souls)' },
+      what: 'take the motion out of what you touch, and keep it' },
     { id: 'quiet-touch', name: 'Quieting touch', school: 'Electromagnetic', kind: 'spell', mech: 'quiet', tier: 'touch', needs: { punch: 3 }, teacher: 'spellwright', soul: [0.05, 0.008, 0.35], fx: ['weaken'],
       what: 'take the current out of the nerves you touch, and keep it (deviant souls)' },
     { id: 'heat-reach', name: 'Heat at a distance', school: 'Thermal', kind: 'spell', mech: 'heat', tier: 'reach', needs: { melt: 15 }, soul: [0.06, 0.008, 0.45], fx: ['burn'],
@@ -124,7 +124,7 @@
   function xpNeed(lv) { return Math.round(12 * Math.pow(2, (lv - 1) / 10)); }
   function share(a, lv) { return a ? Math.min(a[2], a[0] + a[1] * (lv - 1)) : 0; }
   function mine(c) { return SYS() ? SYS().schoolsOf(c) : [c.affinity]; }
-  function schoolOk(c, t) { var P0 = PHYS(), d = P0 && P0.turned(c); if (d && t.mech && t.mech !== 'ward') return P0.TAKES[t.mech] === d; if (t.mech === 'cool' && !isOwner(c) && P0 && !P0.canTake(c, 'cool')) return false; return !t.school || isOwner(c) || mine(c).indexOf(t.school) >= 0; }
+  function schoolOk(c, t) { var P0 = PHYS(), d = P0 && P0.turned(c); if (d && t.mech && t.mech !== 'ward') return P0.may(c, t.mech); if (t.mech === 'still' && !isOwner(c)) return false; if (t.mech === 'cool' && !isOwner(c) && P0 && !P0.canTake(c, 'cool')) return false; return !t.school || isOwner(c) || mine(c).indexOf(t.school) >= 0; }
   function stats(c) { return SYS() ? SYS().stats(c) : { hp: 100, mp: 44, str: 13, int: 13, agi: 13 }; }
   function budget(c, school) { var B = PHYS() ? PHYS().budget(c, school || c.affinity) : 20000; return isFinite(B) ? B : 1e9; }
   function r1(x) { return Math.round(x * 10) / 10; }

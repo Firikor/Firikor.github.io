@@ -23,7 +23,7 @@
   /* ───── kit ───── */
   function kit(c) {
     var k = c.kit = c.kit || {};
-    k.look = k.look || null;
+    k.look = k.look || null; if (k.deviant === 'Kinetic') delete k.deviant; // v40: force has no backwards
     k.alloc = k.alloc || { might: 0, reflex: 0, vitality: 0, capacity: 0, control: 0 };
     if (!k.flesh) k.flesh = Object.assign({}, k.alloc); // v22: alloc is what the soul can sustain; flesh is how much of it the body has been trained to. Whoever was here before keeps what they had
     k.bodySP = k.bodySP || 0;

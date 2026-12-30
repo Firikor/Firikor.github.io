@@ -192,5 +192,7 @@
     e.preventDefault(); e.stopImmediatePropagation(); // the world wakes when the panel closes: it must not hear this I and open it again
   });
 
-  window.ELY_INV = { open: open, toggle: toggle, dig: dig, report: report, hudTick: hudTick };
+  /* is there any point in a Dig button here: ground that gives, and something better than fingers to open it with */
+  function can() { var w = W3().W, D = DG(); if (!w || !w.dig || !D || w.dig.busy) return false; var p = w.player.pos; if (w.dig.nearHole(p.x, p.z, 2.2)) return true; var t = D.toolsOf(me()); return !!(t.spade || t.pick) && D.plan(me(), p.x, p.z, t.spade ? 'spade' : 'pick', false, null).ok; }
+  window.ELY_INV = { can: can, open: open, toggle: toggle, dig: dig, report: report, hudTick: hudTick };
 })();

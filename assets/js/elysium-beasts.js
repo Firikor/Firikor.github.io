@@ -115,7 +115,7 @@
       var ck = P0.check(c, r, G.text); if (!ck.ok) return { why: ck.why }; var sp = P0.toSpell(G.name, G.text, ck); sp.gift = c.level || 1; (G.fx || []).forEach(function (x) { if ((sp.fx = sp.fx || []).indexOf(x) < 0) sp.fx.push(x); }); return { spell: sp };
     });
   }
-  var TURNED = { Thermal: ['The Cold Square', 'The square they stand on goes cold, and so do they. What was in them is in you now.', 'cool'], Kinetic: ['Check', 'Everything they were about to do stops, and the going of it goes into you.', 'still'], Electromagnetic: ['Lights Out', 'What was firing in them goes quiet, and you are a little brighter.', 'quiet'] };
+  var TURNED = { Thermal: ['The Cold Square', 'The square they stand on goes cold, and so do they. What was in them is in you now.', 'cool'], Electromagnetic: ['Lights Out', 'What was firing in them goes quiet, and you are a little brighter.', 'quiet'] };
   function giftTurned(c, G) { // a soul that runs backwards cannot hold a spell that puts something out. It gets one that takes
     var P0 = root.ELY_PHYS, d = P0.turned(c), T = TURNED[d], k = SYS.kit(c), was = k.study, ck; k.study = Object.assign({}, was, { f: { force: 60, heat: 60, light: 60, matter: 60, life: 60, soul: 60 } });
     try { var r = P0.defaults(c, T[2], 0.7); r.distance = 9; r.form = 'pillar'; r.from = 'ground'; ck = P0.check(c, r, T[1]); } finally { if (was) k.study = was; else delete k.study; }
