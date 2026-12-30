@@ -13,48 +13,56 @@ Contact info: [zwc22@cam.ac.uk](mailto:zwc22@cam.ac.uk)
 
 ## Experience
 
+### Chain-of-thought (CoT) research
+
+I am midway through a project assessing post-training repairs for CoT.
+
+### Pause AI Cambridge
+
+I have been doing advocacy for Pause AI Cambridge. We plan to get the University of Cambridge to make an open statement saying that AI capabilities development is dangerous, that it is irresponsible and that, as the birthplace of AI, it thinks it is wrong. As well as this, I have a social media account where I explain some of the issues with the current state of AI.
+
 ### Influencer
 
-I have been making videos on youtube for around 3 months, previously because I thought it was a fun and useful thing I could do to become more charismatic and recently cross-posting on Facebook, Instagram and X.
+I have been making videos on YouTube for around 3 months, previously because I thought it was a fun and useful thing I could do to become more charismatic, and recently cross-posting on Facebook, Instagram and X.
 
 ### Effective Altruism Cambridge Automations Lead
 
-I am a member of the Effective Altruism Cambridge Committee. I specialise in saving hours for the full-time employee, who runs the society, by automating jobs such as, summarising effective altruism-related interests of people from recordings of conversations between them into a spreadsheet. My responsibilities include organising and running events and liaising with aligned independent actors.
+I am a member of the Effective Altruism Cambridge Committee. I specialise in saving hours for the full-time employee who runs the society, by automating jobs such as summarising effective altruism-related interests of people from recordings of conversations between them into a spreadsheet. My responsibilities include organising and running events and liaising with aligned independent actors.
 
 ### Scientific data volunteer
 
-As part of my DoE volunteering I worked with Zooniverse for 50 hours Identifying patterns of gravitational waves and verifying bots data relating to them and aiding in cancer research.
+As part of my DofE volunteering, I worked with Zooniverse for 50 hours, identifying patterns of gravitational waves, verifying bots’ data relating to them and aiding in cancer research.
 
-### Project based Fellowship
+### Project-based Fellowship
 
-I have successfully built a completed project to create a framework to approach donations to maximise impact for my project based fellowship in EA Cambridge. Going to a EAGXAmsterdam (networking conference) in order to further my project getting advice on the question of how to time donations for most impact.
+I have successfully built a completed project to create a framework to approach donations to maximise impact for my project-based fellowship in EA Cambridge. I went to EAGxAmsterdam (a networking conference) in December 2025 in order to further my project, getting advice on the question of how to time donations for most impact.
 
 ## Education
 
-I Study Natural Sciences at the University of Cambridge now specializing Physics
+I study Natural Sciences at the University of Cambridge, now specialising in Physics.
 
-I have studied at Graveney school and have completed 12 level 2 GCSEs qualifications. These included Further Maths and triple science, obtaining results equivalent to 11 A\*-A and 1 B.
+I have studied at Graveney School and have completed 12 Level 2 GCSE qualifications. These included Further Maths and triple science, obtaining results equivalent to 11 A\*-A and 1 B.
 
-A-level results: Further maths A, Chemistry A, Physics A\*, Maths A\*, EPQ A\*
+A-level results: Further Maths A, Chemistry A, Physics A\*, Maths A\*, EPQ A\*
 
-I was also awarded silver in the senior maths challenge 2023,2024 and 2025. Gold in the cambridge chemistry challenge in 2024 and silver in the chemistry Olympiad 2025
+I was also awarded silver in the Senior Maths Challenge in 2023, 2024 and 2025, gold in the Cambridge Chemistry Challenge in 2024 and silver in the Chemistry Olympiad in 2025.
 
 ## Current occupation
 
-Part IB Undergraduate Student at the University of Cambridge.
+Part IB undergraduate student at the University of Cambridge.
 
 ## Languages
 
-I have been building projects in python for 3 years
+I have been building projects in Python for 3 years.
 
-I am able to partially speak Spanish and German
+I am able to partially speak Spanish and German.
 
-I am also fluent in English language and received a distinction in my English language speaking exam
+I am also fluent in English and received a distinction in my English language speaking exam.
 
 ## Physical
 
-In the limited free time I have I do strength training and play basketball. However, due to an ongoing health issue I cannot participate in many sports as much as I would like to.
+In the limited free time I have, I do strength training and play basketball.
 
 ## Current aspiration
 
-I aim to start-up a company which improves how safe AI will be in the future. My current favourite direction for this is AI control traps disguised as start-ups.
+I aim to start up a company which improves how safe AI will be in the future.
