@@ -369,16 +369,38 @@
   }
 
   /* ───────────── gate ───────────── */
+  /* play first, name yourself later: a soul made for you. Its name and password stay in this browser, so that it can always be found again */
+  var FIRST = 'Ash Bram Cass Dell Edda Fenn Greta Hale Ivo Jory Kit Linn Maro Nell Orrin Pia Quill Rook Sorrel Tam Una Vale Wick Yarrow'.split(' '), LAST = 'Alder Barrow Crane Dusk Ember Fallow Gale Hollow Inkwell Jackdaw Kettle Lantern Marrow Nettle Oakes Pepper Quarry Reed Sparrow Thistle Umber Vetch Wren Yew'.split(' ');
+  var pickOne = function (a) { return a[Math.floor(Math.random() * a.length)]; };
+  function kept() { try { var v = JSON.parse(localStorage.getItem('ely.mine')); return v && v.n && v.p ? v : null; } catch (e) { return null; } }
+  function keep(v) { try { if (v) localStorage.setItem('ely.mine', JSON.stringify(v)); else localStorage.removeItem('ely.mine'); } catch (e) {} }
+  async function quickStart() {
+    for (var i = 0; ; i++) {
+      var name = pickOne(FIRST) + ' ' + pickOne(LAST) + (i > 2 ? ' ' + (10 + Math.floor(Math.random() * 990)) : ''), pw = genPassword(16);
+      try { var c = await realm.signUp(name, pw, { species: 'Human', look: LOOK.any('Human') }); keep({ n: name, p: pw }); return c; }
+      catch (x) { if (i > 6 || !/taken|already/i.test(x.message)) throw x; }
+    }
+  }
   function gate(mode) {
-    mode = mode || 'arrive';
-    var msg = h('p', { class: 'msg', role: 'status' });
+    mode = mode || 'quick';
+    var msg = h('p', { class: 'msg', role: 'status' }), mine = kept();
+    if (mode === 'quick') {
+      var busyNow = false, go = function (fn, word) { return async function () { if (busyNow) return; busyNow = true; msg.textContent = word; try { var c = await fn(); if (c) { me = c; render(); } } catch (x) { busyNow = false; msg.textContent = x.message; } }; };
+      return h('section', { class: 'panel gate quick' },
+        mine ? h('button', { class: 'gold big', type: 'button', onclick: go(function () { return realm.signIn(mine.n, mine.p).catch(function (x) { if (!/do not match/.test(x.message)) throw x; keep(null); mount(gate('quick')); toast(mine.n + ' is gone. Start again as someone new.'); return null; }); }, 'opening the gate…') }, 'Carry on as ' + mine.n) : null,
+        h('button', { class: mine ? 'btn ghost' : 'gold big', type: 'button', onclick: go(quickStart, 'binding your soul…') }, mine ? 'Start again as someone new' : 'Play now'),
+        h('p', { class: 'note' }, mine ? 'This browser remembers you.' : 'Free, in this page, nothing to fill in.'), msg,
+        h('div', { class: 'row quick-more' }, h('button', { type: 'button', class: 'linkish', onclick: function () { mount(gate('arrive')); } }, 'Make my own character'), h('button', { type: 'button', class: 'linkish', onclick: function () { mount(gate('return')); } }, 'I have played before')));
+    }
     var tabs = h('div', { class: 'gate-tabs' },
+      h('button', { onclick: function () { mount(gate('quick')); } }, 'Just play'),
       h('button', { class: mode === 'arrive' ? 'on' : '', onclick: function () { mount(gate('arrive')); } }, 'New here'),
       h('button', { class: mode === 'return' ? 'on' : '', onclick: function () { mount(gate('return')); } }, 'I have played before'));
     var alias = h('input', { name: 'alias', required: true, maxlength: 24, autocomplete: 'username', spellcheck: 'false' });
     var pw = h('input', { name: 'password', type: 'password', required: true, maxlength: 72, autocomplete: mode === 'arrive' ? 'new-password' : 'current-password', spellcheck: 'false' });
     if (mode === 'return') {
-      return h('section', { class: 'panel gate' }, tabs,
+      var shown = mine ? h('p', { class: 'note' }, 'Made in this browser: ', h('b', null, mine.n), ' ', h('button', { type: 'button', class: 'linkish', onclick: function (e) { e.currentTarget.replaceWith(h('code', null, mine.p)); } }, 'show its password')) : null; // to play it somewhere else
+      return h('section', { class: 'panel gate' }, tabs, shown,
         h('form', { onsubmit: async function (e) {
           e.preventDefault(); msg.textContent = 'opening the gate…';
           try { me = await realm.signIn(alias.value.trim(), pw.value); render(); } catch (x) { msg.textContent = x.message; }
@@ -653,7 +675,7 @@
     setWho();
     var W3 = window.ELY_UI.world3d;
     document.documentElement.classList.toggle('at-gate', !me || !!me.pending);
-    if (!me) { mount(gate('arrive')); if (W3) W3.flyover().catch(noWorld); return; }
+    if (!me) { mount(gate('quick')); if (W3) W3.flyover().catch(noWorld); return; }
     if (me.pending) { mount(pendingCreate()); if (W3) W3.flyover().catch(noWorld); return; }
     if (!W3) return noWorld({ message: 'the 3D files did not load' });
     app.innerHTML = '';

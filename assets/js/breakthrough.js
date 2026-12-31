@@ -2,9 +2,9 @@
    cracks run on from where the last ones stopped, chips fall out of it, the light of the other side comes through,
    and when it goes, the pieces fall and so do you, onto the board where Elysium begins. */
 (function () {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var calm = matchMedia('(prefers-reduced-motion: reduce)').matches; // the same way in, without the shaking and the fall
   var root = document.documentElement, DEST = (window.ELYSIUM_URL || '/elysium/');
-  var heat = 0, lastT = performance.now(), broken = false, CRACK_AT = 4, BREAK_AT = 18, DECAY = 1.8; // hits; how fast it forgets them (per second)
+  var heat = 0, lastT = performance.now(), broken = false, CRACK_AT = 3, BREAK_AT = 14, DECAY = 0.6; // hits; how fast it forgets them (per second). Anybody clicking once a second or faster gets in
   var cv = document.createElement('canvas'); cv.id = 'cracks'; cv.setAttribute('aria-hidden', 'true'); document.body.appendChild(cv);
   var cx = cv.getContext('2d'), ink = document.createElement('canvas'), ic = ink.getContext('2d'), mask = document.createElement('canvas'), mc = mask.getContext('2d'), mix = document.createElement('canvas'), xc = mix.getContext('2d'), W, H, dpr;
   var segs = [], tips = [], holes = [], chips = [], hits = [], open = 0, raf = 0, last = 0, Z = 1, mendT = 0; // Z: a small screen is a small pane
@@ -68,7 +68,11 @@
   addEventListener('pointerdown', function (e) {
     if (broken || e.button !== 0 || root.classList.contains('voiding') || e.target.closest('input, textarea, select, button, .fb')) return;
     var now = performance.now(); heat = Math.max(0, heat - (now - lastT) / 1000 * DECAY) + 1; lastT = now; if (heat < CRACK_AT) { if (heat >= 2) tick(0); return; }
-    var k = Math.min(1, (heat - CRACK_AT) / (BREAK_AT - CRACK_AT)); open = Math.max(open, k); hit(e.clientX, e.clientY, k); if (window.FX) FX.shake(4 + k * 20); if (!raf) { last = now; raf = requestAnimationFrame(frame); } if (heat >= BREAK_AT) shatter(e.clientX, e.clientY);
+    var k = Math.min(1, (heat - CRACK_AT) / (BREAK_AT - CRACK_AT)); open = Math.max(open, k); hit(e.clientX, e.clientY, k); if (window.FX && !calm) FX.shake(4 + k * 20); if (!raf) { last = now; raf = requestAnimationFrame(frame); } if (heat >= BREAK_AT) { if (calm) { broken = true; land(); } else shatter(e.clientX, e.clientY); }
+  }, true);
+  /* a world that drifts under the pointer while you are hitting the glass does not take you somewhere else. One click on it still does. Nor does the page as it opens out of the middle of the screen, when every world is under the pointer for a moment */
+  addEventListener('click', function (e) {
+    if (e.detail && (broken || root.classList.contains('emerge') || (heat >= CRACK_AT && performance.now() - lastT < 1200)) && e.target.closest && e.target.closest('a[href]')) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 
   /* ── snapshot the page into a canvas so the shards carry it ── */
