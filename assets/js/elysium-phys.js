@@ -37,7 +37,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
       E: function (r) { var b = r.speed / C; if (b < 1e-4) return 0.5 * r.mass * r.speed * r.speed; return (1 / Math.sqrt(1 - b * b) - 1) * r.mass * C * C; } },
     work: { name: 'Move matter', schools: ['Kinetic'], fields: [], work: 1, phys: 1, law: 'lift it, grind it, shape it, heat it and throw it: m·g·h + ½·m·v² + the rest', E: function (r) { return root.ELY_WORK ? root.ELY_WORK.energy(r) : 0; } },
     fire: { name: 'Put heat somewhere', schools: ['Thermal'], fields: [], work: 1, law: 'Q = m · c · ΔT, in whatever is there', E: function (r) { return root.ELY_WORK ? root.ELY_WORK.energy(r) : 0; } },
-    brew: { name: 'Make acid, venom or poison gas', schools: ['Chemistry'], fields: [], work: 1, law: 'E = m · how strong it is · what it takes to make, and then the throw', E: function (r) { return root.ELY_WORK ? root.ELY_WORK.energy(r) : 0; } },
+    brew: { name: 'Make acid, venom or poison gas', schools: ['Chemistry'], fields: [], work: 1, law: 'E = m · how strong it is · what it takes to make', E: function (r) { return root.ELY_WORK ? root.ELY_WORK.energy(r) : 0; } },
     volt: { name: 'Pull charge apart', schools: ['Electromagnetic'], fields: [], work: 1, law: 'the work of pulling charge apart: E = ½ · Q · V, and V grows with the distance', E: function (r) { return root.ELY_WORK.energy(r); } },
     ray: { name: 'Send out light', schools: ['Electromagnetic'], fields: [], work: 1, law: 'E = P · t', E: function (r) { return root.ELY_WORK.energy(r); } },
     push: { name: 'Set a force in a place', schools: ['Kinetic'], fields: [], work: 1, phys: 1, law: 'I = F · t, E = I² ÷ 2m', E: function (r) { return root.ELY_WORK.energy(r); } },
@@ -78,7 +78,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
   /* v41: 8 m and 2 more for each level is what every soul has (the Lean laws say so too). Past that it is Range, a stat like the others: points, and then using them. Souls from before v41 keep what practice had already given them */
   function reach(c, school) { if (isOwner(c)) return Infinity; var k = c && c.kit, S = sys(); return 8 + 2 * Math.max(1, (c && c.level) || 1) + (k && k.alloc && S && S.flesh ? S.flesh(c, 'range') : 0) + (school && !(k && k.b >= 41) ? mastery(c, school) / 25 : 0); }
   /* does your soul have to be there? A stone is thrown from your hand and light leaves by itself: after that they go as far as they go */
-  function placed(r) { return !(r && (/^(work|brew|ray)$/.test(r.mech) && !/^(sky|ground|behind|sides)$/.test(r.from || '') || r.fig)); }
+  function placed(r) { return !(r && (/^(work|ray)$/.test(r.mech) && !/^(sky|ground|behind|sides)$/.test(r.from || '') || r.fig)); }
   // rate: a soul converts its energy at a limited power; at no practice a full cast takes 1.5 s to gather, at 300 mastery 0.5 s
   function rate(c, school) { var B = budget(c, school); return isFinite(B) ? B / (2.2 / (1 + mastery(c, school) / 150)) * (c && c.stats && BODY() && sys() ? BODY().traits(c).gather : 1) : Infinity; }
   /* v24: gathering speeds up as it goes, so the energy grows with the square of the time: a small cast is quick, a big one is not much slower */
@@ -299,7 +299,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     Thermal: ['I put all my heat into one small patch of them', 'I scald its eyes', 'I set its fur alight', 'I heat the dry grass under them until it burns'],
     Electromagnetic: ['a flash of white light at their eyes', 'a thin beam of blue light', 'a picture of me stands to my left', 'a ward that soaks up 5 kJ'],
     Charge: ['lightning from my hand to them', 'lightning that jumps from one to the next', 'a fence of lightning between us', 'a flash of white light at their eyes'],
-    Chemistry: ['I spit acid in their face', 'a cloud of poison gas round them', 'I throw strong venom at them'],
+    Chemistry: ['I turn the damp on their skin into acid', 'I take the oxygen out of the air round their head', 'I make strong venom in their skin', 'a cloud of poison gas all round me'],
     Antimatter: ['annihilate a speck of antimatter releasing 12 kJ', 'erase them with antimatter releasing 6 kJ at 8 m'],
     Healing: ['I draw my soul down into my body and hold it still', 'I mend my legs', 'I mend my friend'],
     Manipulation: ['I shake their soul', 'I draw the mana out of their soul', 'I pull their soul away from their body', 'a ward that soaks up 5 kJ'],

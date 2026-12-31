@@ -988,6 +988,18 @@ export function createWorld(opt) {
     if (tgt && tgt !== player && tgt.kind === 'monster' && !tgt.engaged) engage(tgt);
     return true;
   }
+  /* where your soul goes for a cast (v42), and how long it has to stay there. Nothing leaves your hand: the soul stretches out of your head to the place, and the mana that runs along it is turned into something there */
+  function soulSpot(cs, r) {
+    const s = cs.s, tg = cs.tgt && !cs.tgt.dead && cs.tgt !== player ? cs.tgt : null, at = r.at || '', y0 = () => player.pos.y, fwd = (d, h) => () => new THREE.Vector3(player.pos.x + Math.sin(player.yaw) * d, y0() + h, player.pos.z + Math.cos(player.yaw) * d);
+    if (r.mech === 'work') return r.from ? null : { to: fwd(0.9, 0.12), r: 0.35 }; if (r.mech === 'ray' || r.mech === 'launch' || r.form && /^(bridge|stairs|platform|dome|wall)$/.test(r.form)) return null;
+    if (at === 'me' && (r.mech === 'fire' || r.mech === 'push') || r.from === 'round' || at === 'around') return { ring: clamp(r.wide || r.rad > 0 && at === 'around' && r.rad || r.sz || 3, 0.9, 9), to: () => new THREE.Vector3(player.pos.x, y0() + 0.7, player.pos.z) };
+    if (r.who === 'me' || s.self || at === 'me' || at === 'blade') return null; if (at === 'ahead') return { to: fwd(1.9, 1.1), r: clamp(r.sz || 0.6, 0.2, 1.4) };
+    const low = at === 'ground' || r.from === 'ground' || r.on, high = r.from === 'sky', R = clamp(r.wide || (r.mech === 'push' || r.mech === 'fire' ? r.sz : r.mech === 'brew' ? 0.5 : r.R) || 0.35, 0.16, 2.4); if (!tg) cs.aim = cs.aim || aimAt(s); const g = tg || cs.aim; if (!g || !g.pos) return null;
+    return { to: () => new THREE.Vector3(g.pos.x, g.pos.y + (high ? Math.max(5.5, (g.H || 1.7) * 2.2) : low ? 0.1 : (g.H || 1.7) * (r.ah == null ? 0.62 : r.ah)), g.pos.z), r: R };
+  }
+  function soulOut(cs, f) { const r = cs.s.recipe && window.ELY_WEAVE ? window.ELY_WEAVE.parts(cs.s.recipe)[0] : null; WEAVE.quiet = !!r && PHYS().placed(r); if (!r || !MATT || !MATT.field.thread) return; const q = cs.spot === undefined ? (cs.spot = soulSpot(cs, r)) : cs.spot; if (!q) return; MATT.field.thread(player, Object.assign({ f, take: /^(cool|still|quiet|drain|l_chill|l_dark|l_draw)$/.test(r.mech) || r.flow < 0, c: _sc.set(SCHOOL_COL[cs.s.school] || '#d6dde8').clone() }, q)); }
+  function soulStay(cs) { const r = cs.s.recipe && window.ELY_WEAVE ? window.ELY_WEAVE.parts(cs.s.recipe)[0] : null; if (r && r.mech === 'brew' && r.m !== 'fume' && !r.from || r && r.from === 'on' && r.m !== 'fume') { const t = cs.tgt && !cs.tgt.dead && cs.tgt !== player ? cs.tgt : null; if (t && MATT && MATT.field.fizz) MATT.field.fizz(t, r.m); } if (r && MATT && MATT.field.letGo) MATT.field.letGo(player, clamp((r.dur || r.lasts || 0.3) + (r.wait || 0) + (r.n > 1 ? r.n * (r.gap || 0.2) : 0), 0.3, 12)); }
+  const _sc = new THREE.Color();
   const _sv = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _q = new THREE.Vector3();
   function release(cs) {
     // what this blow is aimed at, and how cleanly it was let go, travel with it and into the fight's record
@@ -1005,7 +1017,8 @@ export function createWorld(opt) {
     player.st.charge = false;
     if (s.move && s.stagger > 0 && !SYS().isOwner(me)) { player.status.stun = Math.max(player.status.stun || 0, s.stagger); MF.stagger(player, s.stagger); emit('float', { text: s.balance, pos: player.pos.clone().setY(player.pos.y + player.H + 0.2), col: '#c99' }); } // v6 moves: off balance
     if (GEST && s.recipe) GEST.go(0);
-    if (s.art) ART3.hit(); else if (n.kind === 'strike') player.st.recoil = 0.3; else { player.st.cast = 0.35; player.st.castCol = SCHOOL_COL[s.school] || '#ffd98a'; if (s.school === 'Kinetic' || n.kind === 'move' || !s.school) player.st.cast = 0; } // matter moved by the body shows no light in the hand
+    if (cs.weave) soulStay(cs);
+    if (s.art) ART3.hit(); else if (n.kind === 'strike') player.st.recoil = 0.3; else { player.st.cast = 0.35; player.st.castCol = SCHOOL_COL[s.school] || '#ffd98a'; if (s.school === 'Kinetic' || n.kind === 'move' || !s.school || s.recipe && WEAVE.quiet) player.st.cast = 0; } // matter moved by the body shows no light in the hand
     if (remotes.size && s.recipe && window.ELY_LAY) window.ELY_WEAVE.parts(s.recipe).forEach((r) => { if (r.at === 'around' || r.at === 'there') emit('pvp', { k: 'lay', r: { mech: r.mech, at: r.at, way: r.way, rad: r.rad, lasts: r.lasts, energy: r.energy, col: r.col } }); });
     if (s.improv && s.recipe && !STUDIO.on) emit('wove', { name: s.name, text: s.text, recipe: s.recipe, fight: !!enc });
     if (enc && s.improv && s.recipe && (!t || t === enc.foe || t === player)) { enc.woven = enc.woven || {}; const js = JSON.stringify(s.recipe); let h = 5381; for (let i = 0; i < js.length; i++) h = Math.imul(h, 33) ^ js.charCodeAt(i); s.id = 'r:' + (h >>> 0).toString(36); if (Object.keys(enc.woven).length < 16) enc.woven[s.id] = s.recipe; enc.casts.push({ t: Math.round(performance.now() - enc.t0), s: s.id }); }
@@ -1082,15 +1095,13 @@ export function createWorld(opt) {
       }
       case 'react': {
         if (!t) return; const amt = clamp(0.35 + E / 15000, 0.35, 1);
-        if (n.tier === 'touch') { MF.corrode(t, amt); return hitT(t, s, 1, { J: E, tech }); }
-        MF.hand(player, _q); MF.thrown(_q, t, 'glob', 0.15, 16, (ent) => { MF.corrode(ent, amt); hitT(ent, s, falloff(s, ent), { J: E, tech }); }); return;
+        MF.corrode(t, amt); return hitT(t, s, n.tier === 'touch' ? 1 : falloff(s, t), { J: E, tech }); // made where they are, not thrown (v42)
       }
       case 'toxin': if (!t) return; MF.toxin(t, clamp(0.4 + E / 15000, 0.4, 1)); return hitT(t, s, 1, { J: E, tech });
       case 'annihilate': {
         if (!t) return;
         const boom = (ent) => { MF.annihilate(MF.center(ent, _q), E); knock(ent, dirTo(player, ent, _q), Math.sqrt(2 * E * 0.02) / (ent.mass || 70) * 3, 0.5); shake = Math.max(shake, clamp(E / 8000, 0.1, 0.8)); hitT(ent, s, falloff(s, ent), { J: E, tech }); };
-        if (n.tier === 'touch') return boom(t);
-        MF.hand(player, _q); MF.thrown(_q, t, 'speck', 1e-9, 40, boom); return;
+        return boom(t); // antimatter is gone with the first thing it touches, so it is made in the place it is for (v42)
       }
       case 'still': case 'quiet': {
         if (!t) return; if (t.windup) { t.windup = null; t.st.windup = 0; } MF.drain(t, player, E); if (n.mech === 'quiet') MF.snuff(t); else if (t.vel) { t.vel.x *= 0.1; t.vel.z *= 0.1; t.status.stun = Math.max(t.status.stun || 0, clamp(E / ((t.mass || 70) * 29), 0.3, 2)); }
@@ -1432,8 +1443,8 @@ export function createWorld(opt) {
     switch (sc) {
       case 'Electromagnetic': MF.arc(e, player, E); land(); return;
       case 'Thermal': { const r = land(); if (r && r.landed) MF.heat(player, 300 + Math.min(900, E / (0.05 * 3500))); return; }
-      case 'Chemistry': MF.thrown(from, player, 'glob', 0.15, 16, (ent, v, m) => { const r = land(ent, v, m); if (r && r.landed) MF.corrode(player, 0.5); }); return;
-      case 'Antimatter': MF.thrown(from, player, 'speck', 1e-9, 40, () => { MF.annihilate(MF.center(player, _q), E); land(); }); return;
+      case 'Chemistry': { const r = land(); if (r && r.landed) MF.corrode(player, 0.5); return; }
+      case 'Antimatter': MF.annihilate(MF.center(player, _q), E); land(); return;
       case 'Manipulation': MF.snuff(player); if (castState && castState.s.charge) { castState = null; emit('float', { text: 'your cast is scrambled', pos: player.pos.clone().setY(player.pos.y + 2.4), col: '#d46bff' }); } land(); return;
       default: { const m = clamp(2 * E / 576, 0.3, 8); MF.thrown(from, player, 'stone', m, Math.sqrt(2 * E / m), land); } // a stone, thrown hard
     }
@@ -1442,12 +1453,12 @@ export function createWorld(opt) {
   const STUDIO = createStudio({ scene, player, ground: groundAt, get MATT() { return MATT; }, entities, makeEntity, freeModel, stepBody, setTarget: (t) => setTarget(t), setView: (y, p2, d) => { yawCam = y; pitch = p2 * 0.4; }, cast: (s) => { castState = null; ready.body = ready.soul = 0; queued = null; cast(-1, false, Object.assign({ id: 'imp', improv: true, lv: 1 }, s)); }, monster: () => SYS().monster({ name: 'Straw', moves: [['—', 0]], school: 'Kinetic' }, me.level || 1, 'normal', 0), camera });
   /* v20: how foes attack (world/attacks3d.js). What the ground shows is what lands. */
   const FOE_COL = (e) => e.fam === 'wyverns' ? [new THREE.Color('#fff0a8'), new THREE.Color('#ff5a18')] : [new THREE.Color('#ffffff'), new THREE.Color(SCHOOL_COL[(e.src && e.src.affinity) || 'Thermal'] || '#ff9a4a')];
-  const ATTK = createAttacks({ scene, player, ground: groundAt, emit, MF, knock, flatDist, MATT: null, colOf: FOE_COL, shakeIt: (k) => { shake = Math.max(shake, k); },
+  const ATTK = createAttacks({ scene, player, ground: groundAt, emit, MF, knock, flatDist, MATT: null, souls: () => (MATT && MATT.field.thread ? MATT.field : null), colOf: FOE_COL, shakeIt: (k) => { shake = Math.max(shake, k); },
     foresight: (e) => (BODY() ? BODY().foresight(me, e.agi) : 1), gesture: window.ELY_WEAVE ? (e) => createGesture({ player: e, me }) : null,
     gap: { moves: (e) => SYS().skills(e.src).filter((x) => !x.self && !x.hold && !x.weapon && x.kind !== 'sense' && x.kind !== 'move') },
     hit(e, a, k) {
       const s = a.s, E = blowJ(s) * (a.heavy ? 1.6 : 1); if (FORMS3 && FORMS3.stops(e.pos, player.pos, E)) { emit('float', { text: 'your wall takes it', pos: player.pos.clone().setY(player.pos.y + 2.2), col: '#bfe3ff' }); emit('sound', { k: 'hit', pos: e.pos }); return; }
-      const r = applyHit(e, player, s, k * 1.1, { J: E }), toP = dirTo(e, player, new THREE.Vector3()); if (!r || r.dodged) return; const cast = a.A.cast, sc = s.school;
+      const r = applyHit(e, player, s, k * 1.1, { J: E }), toP = dirTo(e, player, new THREE.Vector3()); if (!r || r.dodged) return; const cast = a.A.cast, sc = cast === 'place' && e.bySoul || s.school;
       if (cast) { if (e.fam === 'wyverns' || sc === 'Thermal') MF.heat(player, 650, false, 0.6); else if (e.fam === 'serpents') MF.toxin(player, 0.4); else if (sc === 'Chemistry') MF.corrode(player, 0.5); else if (sc === 'Antimatter') MF.annihilate(MF.center(player, _q).clone(), Math.min(E, 2e4)); knock(player, toP, clamp(Math.sqrt(E) / 40, 0.6, 5) * (1 - (r.blocked || 0)), 0.4); }
       else { const v = (LUNGE[e.fam] || 4) * (a.heavy ? 1.4 : 1); knock(player, toP, clamp((HEAD[e.fam] || 0.1) * (e.mass || 100) * v / player.mass, 0.6, 8) * (1 - (r.blocked || 0)), a.heavy ? 1.5 : 0.4); MF.punch(player, toP, E, a.heavy); if (a.heavy) shake = Math.max(shake, 0.4); }
     },
@@ -1456,6 +1467,7 @@ export function createWorld(opt) {
       if (over || player.rollT > 0 || performance.now() - (player.rolledAt || 0) < 700) { emit('did', 'dodged'); slowUntil = performance.now() + 260; player.stamina = Math.min(player.maxSta, player.stamina + 14); e.recPlus = 0.6; emit('float', { text: 'opening!', pos: e.pos.clone().setY(e.pos.y + (e.H || 1.6) + 0.4), col: '#9fe6ff' }); }
     },
     throwAt(e, a, kind, b) { // what is thrown goes where the ground said, not after you
+      if (kind === 'place') { const sk = e.bySoul || a.s.school; if (MATT && MATT.field.put) MATT.field.put(e, b.x, b.z, b.r, sk, blowJ(a.s)); emit('sound', { k: 'weave', pos: { x: b.x, y: groundAt(b.x, b.z), z: b.z }, fam: { Thermal: 'heat', Chemistry: 'react', Antimatter: 'annihilate' }[sk] || 'mana', zone: 'hit', kk: 0 }); if (MATT && sk === 'Thermal') MATT.foeCast('heat', blowJ(a.s) * 0.5, e, new THREE.Vector3(b.x, groundAt(b.x, b.z), b.z)); return; }
       const sc = e.fam === 'serpents' ? 'Chemistry' : a.s.school, E = blowJ(a.s) * (a.heavy ? 1.6 : 1), spot = { pos: new THREE.Vector3(b.t === 'line' ? player.pos.x : b.x, 0, b.t === 'line' ? player.pos.z : b.z), H: 1.6, r: 0.4, vel: new THREE.Vector3(), status: {}, ghost: true }; if (b.t === 'line') { const L = clamp(flatDist(e, player), 2, b.L); spot.pos.x = e.pos.x + Math.sin(b.y) * L; spot.pos.z = e.pos.z + Math.cos(b.y) * L; } spot.pos.y = groundAt(spot.pos.x, spot.pos.z);
       const from = MF.hand(e, new THREE.Vector3()), T = Math.max(0.12, b.at), D0 = Math.max(1, from.distanceTo(spot.pos)); if (kind === 'fall') { from.copy(spot.pos).setY(spot.pos.y + 9); }
       if (kind === 'fall' && FORMS3) { FORMS3.bolt({ Thermal: 'heat', Electromagnetic: EMK(e), Kinetic: 'launch', Chemistry: 'react', Antimatter: 'annihilate', Manipulation: 'disrupt' }[sc] || 'launch', from, spot.pos, 1.7); }
@@ -1926,7 +1938,7 @@ export function createWorld(opt) {
     if (LAYS) LAYS.tick(dt, now / 1000, daylight, camera.position);
     if (SOULS) SOULS.tick(dt, now / 1000, renderer);
     if (REALM && !boarded()) REALM.tick(dt); if (locked && (locked.kind === 'thing' || locked.kind === 'post') && (locked.hidden || flatDist(locked, player) > 30) || locked && flatDist(locked, player) > 150) { if (enc && enc.foe === locked) finish('flee'); setTarget(null); }
-    { const cs = castState && castState.weave ? castState : null, f = cs ? clamp((now - cs.start) / Math.max(1, cs.until - cs.start), 0, 1) : 0, ready = !!cs && cs.q == null && cs.until - now <= tr().window * (player.wounds.head > 0 ? 0.5 : 1); MF.hand(player, _p); WEAVE.update(dt, now / 1000, !!cs, player.pos, _p, f * f * f, cs ? cs.n.E : WEAVE.E || 1, cs ? SCHOOL_COL[cs.s.school] || '#d6dde8' : '#d6dde8', ready); if (cs) { WEAVE.E = cs.n.E; if (MATT && MATT.field.reaching) { const r0 = cs.s.recipe && window.ELY_WEAVE ? window.ELY_WEAVE.parts(cs.s.recipe)[0] : null, tg = cs.tgt && !cs.tgt.dead && cs.tgt !== player ? cs.tgt : null; WEAVE.quiet = !!r0 && PHYS().placed(r0); MATT.field.reaching(r0 && tg && PHYS().placed(r0) && r0.who !== 'me' && !/^(me|ahead)$/.test(r0.at || '') && !cs.s.self ? { e: player, to: new THREE.Vector3(tg.pos.x, tg.pos.y + (tg.H || 1.7) * (r0.ah == null ? 0.6 : r0.ah), tg.pos.z), f, r: clamp(r0.sz || 0.3, 0.16, 1.2) } : null); } LIFE.press(player.pos, f * 0.6, 1.5 + Math.cbrt(cs.n.E) / 8); player.st.cast = Math.max(player.st.cast || 0, 0.12); } else if (MATT && MATT.field.reaching) MATT.field.reaching(null); }
+    { const cs = castState && castState.weave ? castState : null, f = cs ? clamp((now - cs.start) / Math.max(1, cs.until - cs.start), 0, 1) : 0, ready = !!cs && cs.q == null && cs.until - now <= tr().window * (player.wounds.head > 0 ? 0.5 : 1); MF.hand(player, _p); WEAVE.update(dt, now / 1000, !!cs, player.pos, _p, f * f * f, cs ? cs.n.E : WEAVE.E || 1, cs ? SCHOOL_COL[cs.s.school] || '#d6dde8' : '#d6dde8', ready); if (cs) { WEAVE.E = cs.n.E; soulOut(cs, f); if (!WEAVE.quiet) { LIFE.press(player.pos, f * 0.6, 1.5 + Math.cbrt(cs.n.E) / 8); player.st.cast = Math.max(player.st.cast || 0, 0.12); } } }
     // what techniques do to the world: dust, stone, heat, frost, current, light
     MF.update(dt, now / 1000);
     // what is near enough to use

@@ -24,6 +24,7 @@ const ATT = {
   swarms: { sting: { tell: 0.55, hold: 0.2, act: 0.2, rec: 0.55, need: [0, 2], pose: 'swell', beats: [circle(1.5, { on: 'you', near: 2.2 })] }, order: ['sting'], angry: ['sting'] },
   malformed: { flail: { tell: 0.8, hold: 0.3, act: 0.7, rec: 0.95, need: [0, 3.2], pose: 'sweep', k: 0.65, beats: [cone(3.5, 1.1), cone(3.5, 1.1, { at: 0.45 })] }, rush: { tell: 1, hold: 0.42, act: 0.5, rec: 1.3, need: [3, 9], pose: 'crouch', heavy: 1, dash: 1, beats: [line(9, 1.1)] }, order: ['flail', 'rush', 'flail'], angry: ['rush', 'flail', 'rush'] },
   humanoid: { jab: { tell: 0.55, hold: 0.24, act: 0.12, rec: 0.42, need: [0, 2.5], man: 'thrust', beats: [cone(2.7, 0.55)] }, palm: { tell: 0.9, hold: 0.36, act: 0.2, rec: 0.95, need: [0, 3.6], man: 'push', heavy: 1, step: 2.6, beats: [line(4, 0.75)] }, low: { tell: 0.75, hold: 0.3, act: 0.22, rec: 0.8, need: [0, 2.7], man: 'spin', beats: [circle(2.7, { low: 1 })] }, bolt: { tell: 0.85, hold: 0.34, act: 0.4, rec: 0.6, need: [3, 14], man: 'throw', cast: 'bolt', beats: [line(15, 0.55, { at: 0.28 })] }, fall: { tell: 1.25, hold: 0.5, act: 0.3, rec: 1.1, need: [3, 14], man: 'raise', heavy: 1, cast: 'fall', beats: [circle(2.1, { on: 'you' })] },
+    place: { tell: 1, hold: 0.36, act: 0.3, rec: 0.7, need: [0, 14], man: 'reach', cast: 'place', beats: [circle(1.35, { on: 'you' })] }, flood: { tell: 1.35, hold: 0.5, act: 0.35, rec: 1.1, need: [0, 14], man: 'set', heavy: 1, cast: 'place', beats: [circle(2.4, { on: 'you' })] },
     order: ['bolt', 'jab', 'jab', 'low', 'fall', 'palm'], angry: ['jab', 'palm', 'bolt', 'low', 'fall'] }
 };
 Object.assign(ATT, ATTACKS);
@@ -44,7 +45,8 @@ export function createZones(scene, ground, n = 4) {
 const local = (b, x, z) => { const dx = x - b.x, dz = z - b.z; return [dx * C(b.y) - dz * S(b.y), dx * S(b.y) + dz * C(b.y)]; };
 export function inside(b, x, z, pad) { const [lx, lz] = local(b, x, z), r = Math.hypot(lx, lz); if (b.t === 'line') return lz > -0.3 && lz < b.L + pad && Math.abs(lx) < b.w + pad; if (b.t === 'circle') return r < b.r + pad; return r < b.r + pad && (r < 0.7 || Math.abs(Math.atan2(lx, lz)) < b.a + pad / Math.max(0.6, r)); }
 
-export function createAttacks({ scene, player, ground, emit, MF, hit, knock, flatDist, throwAt, foresight, gap, gesture, stops, MATT, shakeIt, dodged, school, colOf }) {
+export function createAttacks({ scene, player, ground, emit, MF, hit, knock, flatDist, throwAt, foresight, gap, gesture, stops, MATT, shakeIt, dodged, school, colOf, souls }) {
+  let w0soul = null;
   /* the ground says where: one patch of soft mesh for each zone, laid over the land, the shape drawn in it */
   const { zones, draw } = createZones(scene, ground, 4);
   /* the glint: the instant it commits */
@@ -55,10 +57,12 @@ export function createAttacks({ scene, player, ground, emit, MF, hit, knock, fla
 
   /* which one is next: its own order, not a throw of dice; angrier below half its health */
   function next(e) { const F = of(e), angry = e.hp < e.maxHp * 0.5; if (angry && !e.angry) { e.angry = true; e.step = 0; emit('sound', { k: 'growl', pos: e.pos, fam: e.fam }); emit('float', { text: e.fam === 'humanoid' ? 'it stops holding back' : 'it is angry now', pos: eyes(e).setY(e.pos.y + (e.H || 1.6) + 0.7), col: '#ff9a7a' }); } if (F.full && e.full) return F.full; const L = angry ? F.angry : F.order; e.step = (e.step || 0) % L.length; return L[e.step]; }
-  function wants(e) { const F = of(e), id = next(e); return Object.assign({ id }, F[id]); }
+  /* heat, acid, antimatter and mana are not thrown: that foe's soul comes to where you stand, and you can see it come (v42) */
+  const BYSOUL = /^(Thermal|Chemistry|Antimatter|Manipulation|Healing|Demon)$/, soulful = (e) => { if (e.fam !== 'humanoid') return false; if (e.bySoul == null) { const M = e.src.monster ? e.src.skills : gap.moves(e), k = e.src.school || e.src.affinity || (M && M[0] && M[0].school) || ''; e.bySoul = BYSOUL.test(k) ? k : ''; } return !!e.bySoul; }, real = (e, id) => (id === 'bolt' || id === 'fall') && soulful(e) ? (id === 'bolt' ? 'place' : 'flood') : id;
+  function wants(e) { const F = of(e), id = real(e, next(e)); return Object.assign({ id }, F[id]); }
   const reach = (e, A) => [A.need[0], A.need[1] * (A.need[1] > 9 ? 1 : size(e))];
   function begin(e, d) {
-    const F = of(e), L = e.angry ? F.angry : F.order; let id = next(e), A = F[id], n = 0; while (n++ < L.length) { const r = reach(e, A); if (d >= r[0] && d <= r[1]) break; e.step = (e.step + 1) % L.length; id = L[e.step]; A = F[id]; } if (id === F.full) e.full = 0; { const r = reach(e, A); if (d < r[0] || d > r[1]) return false; } e.step = (e.step + 1) % L.length;
+    const F = of(e), L = e.angry ? F.angry : F.order; let id = real(e, next(e)), A = F[id], n = 0; while (n++ < L.length) { const r = reach(e, A); if (d >= r[0] && d <= r[1]) break; e.step = (e.step + 1) % L.length; id = real(e, L[e.step]); A = F[id]; } if (id === F.full) e.full = 0; { const r = reach(e, A); if (d < r[0] || d > r[1]) return false; } e.step = (e.step + 1) % L.length;
     const M = e.src.monster ? e.src.skills : gap.moves(e), s = (A.heavy ? M[1] : M[0]) || M[0] || { id: 'm0', name: 'Strike', p: 6, mp: 0, fx: [], phys: 1 }, T = A.tell * foresight(e) * (e.angry ? 0.9 : 1), sz = size(e);
     e.windup = { s, t: T, t0: T, heavy: !!A.heavy, melee: false, A, id, hold: Math.min(A.hold, T * 0.55), beats: A.beats.map((b) => Object.assign({}, b, b.L ? { L: b.L * (b.L > 9 ? 1 : sz), w: b.w * sz } : { r: b.r * (b.r > 9 ? 1 : sz) })), lock: false };
     aim(e, e.windup); if (A.man && gesture) { e.gest = e.gest || gesture(e); e.gest.begin({ recipe: { mech: 'press' }, text: 'x (moving: ' + A.man + ')' }, T * 1000); }
@@ -69,7 +73,7 @@ export function createAttacks({ scene, player, ground, emit, MF, hit, knock, fla
   /* each frame of a fight. Returns true while the attack has the body: then it does nothing else. */
   function tick(e, dt, blind) {
     const w = e.windup, a = e.act; e.st.tk = null;
-    if (w && w.A) { w.t -= dt; e.st.windup = 1; e.st.tk = w.A.pose; e.st.tell = clamp(1 - w.t / w.t0, 0, 1);
+    if (w && w.A) { w.t -= dt; w0soul = souls && souls(); if (w.A.cast === 'place' && w0soul) { const b = w.beats[0]; w0soul.thread(e, { f: clamp(1.15 * (1 - w.t / w.t0), 0, 1), foe: true, r: b.r * 0.6, to: () => V(b.x, ground(b.x, b.z) + 1, b.z) }); } e.st.windup = 1; e.st.tk = w.A.pose; e.st.tell = clamp(1 - w.t / w.t0, 0, 1);
       if (!w.lock) { if (!blind) aim(e, w); if (w.t <= w.hold) { w.lock = true; glT = 0.22; glint.position.copy(eyes(e)); emit('sound', { k: 'glint', pos: e.pos }); } }
       if (w.t <= 0) { e.windup = null; e.st.windup = 0; e.act = { A: w.A, s: w.s, w, t: 0, done: {}, from: V(e.pos.x, 0, e.pos.z), heavy: w.heavy }; start(e, e.act); } return true; }
     if (a) { a.t += dt; const A = a.A; if (a.t < A.act || a.w.beats.some((b, i) => !a.done[i])) { e.st.tk = A.pose; e.st.actK = clamp(a.t / A.act, 0, 1); run(e, a, dt); return true; } e.act = null; e.rec = A.rec * (e.angry ? 0.85 : 1) + (e.recPlus || 0); e.recPlus = 0; e.recT = e.rec; e.st.actK = 0; }
@@ -77,7 +81,7 @@ export function createAttacks({ scene, player, ground, emit, MF, hit, knock, fla
   }
   function start(e, a) { const A = a.A, b = a.w.beats[0]; if (A.man && e.gest) e.gest.go(0); else e.st.cast = 0.3; emit('sound', { k: 'whoosh', pos: e.pos });
     if (A.dash) { a.dash = Math.max(2, Math.min(b.L - 0.6, b.L)); if (A.land) e.grounded = A.act + A.rec; } if (A.leap) { const L = Math.max(0.4, Math.hypot(b.x - e.pos.x, b.z - e.pos.z) - 0.4); a.v = L / b.at; a.yaw = Math.atan2(b.x - e.pos.x, b.z - e.pos.z); e.vel.y = 9.81 * b.at / 2; e.onGround = false; } if (A.step) { a.v = A.step / 0.2; a.yaw = e.yaw; }
-    if (A.land && !A.dash) e.grounded = A.act + A.rec; if (A.cast === 'glob' || A.cast === 'bolt' || A.cast === 'fall') throwAt(e, a, A.cast, b); }
+    if (A.land && !A.dash) e.grounded = A.act + A.rec; if (A.cast === 'place' && w0soul) w0soul.letGo(e, 0.35); if (A.cast === 'glob' || A.cast === 'bolt' || A.cast === 'fall' || A.cast === 'place') throwAt(e, a, A.cast, b); }
   function run(e, a, dt) {
     const A = a.A, w = a.w;
     if (A.dash) { const v = a.dash / A.act, k = a.t < A.act; e.vel.x = k ? S(w.beats[0].y) * v : e.vel.x * 0.8; e.vel.z = k ? C(w.beats[0].y) * v : e.vel.z * 0.8; e.slide = 0.12; if (!a.done[0]) { const b = w.beats[0]; if (inside(b, player.pos.x, player.pos.z, 0.25) && flatDist(e, player) < (e.r || 0.5) + 1.25) { a.done[0] = 1; land(e, a, b); } else if (a.t >= A.act) { a.done[0] = 1; miss(e, a, b); } } return; }
