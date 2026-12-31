@@ -66,7 +66,7 @@
     }
     /* heat: your soul is a thread from you to there, and whatever is at the end of it gets hot */
     function thread(x, y, go, T, a, c, m) { window.ELY_THREAD(g, sx(0.03), sy(1.66), x, y, go, T, { k: a, c: c, m: m, take: r.flow < 0 }); }
-    function limit(sc) { var Rg = P.reach(o.me(), sc); if (isFinite(Rg) && Rg < D + 3.2) { g.setLineDash([3, 5]); g.lineWidth = 1.5; g.strokeStyle = 'rgba(159,220,255,.55)'; g.beginPath(); g.moveTo(sx(Rg), gy); g.lineTo(sx(Rg), gy - H * 1.5 * ppm); g.stroke(); g.setLineDash([]); g.fillStyle = '#9fdcff'; g.font = '11px ' + getComputedStyle(cv).fontFamily; g.textAlign = 'center'; g.fillText('your range', sx(Rg), gy - H * 1.5 * ppm - 5); } }
+    function limit(sc) { var Rg = P.reach(o.me(), sc); if (isFinite(Rg) && Rg < D + 3.2) { g.setLineDash([3, 5]); g.lineWidth = 1.5; g.strokeStyle = 'rgba(159,220,255,.55)'; g.beginPath(); g.moveTo(sx(Rg), gy); g.lineTo(sx(Rg), gy - H * 1.5 * ppm); g.stroke(); g.setLineDash([]); g.fillStyle = '#9fdcff'; g.font = '11px ' + getComputedStyle(cv).fontFamily; g.textAlign = sx(Rg) > W0 - 40 ? 'right' : 'center'; g.fillText('your range', Math.min(sx(Rg), sx(Rg) > W0 - 40 ? W0 - 4 : W0), gy - H * 1.5 * ppm - 5); } }
     function warm(T, on) {
       var A = centre(), cx = sx(A[0]), cy = sy(A[1]), R = Math.max(7, r.sz * ppm), cyc = 1.1 + r.dur, t = T % (cyc + 1.1), go = clamp(t / 0.7, 0, 1), hit = t > 0.7, f = hit ? Math.max(0, 1 - (t - 0.7 - r.dur) / 1.4) : 0, me0 = o.me(), deg = z && z.deg || 0, lit = z && z.lit, i; f = Math.min(1, f);
       limit('Thermal');

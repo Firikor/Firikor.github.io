@@ -998,7 +998,7 @@ export function createWorld(opt) {
     return { to: () => new THREE.Vector3(g.pos.x, g.pos.y + (high ? Math.max(5.5, (g.H || 1.7) * 2.2) : low ? 0.1 : (g.H || 1.7) * (r.ah == null ? 0.62 : r.ah)), g.pos.z), r: R };
   }
   function soulOut(cs, f) { const r = cs.s.recipe && window.ELY_WEAVE ? window.ELY_WEAVE.parts(cs.s.recipe)[0] : null; WEAVE.quiet = !!r && PHYS().placed(r); if (!r || !MATT || !MATT.field.thread) return; const q = cs.spot === undefined ? (cs.spot = soulSpot(cs, r)) : cs.spot; if (!q) return; MATT.field.thread(player, Object.assign({ f, take: /^(cool|still|quiet|drain|l_chill|l_dark|l_draw)$/.test(r.mech) || r.flow < 0, c: _sc.set(SCHOOL_COL[cs.s.school] || '#d6dde8').clone() }, q)); }
-  function soulStay(cs) { const r = cs.s.recipe && window.ELY_WEAVE ? window.ELY_WEAVE.parts(cs.s.recipe)[0] : null; if (r && r.mech === 'brew' && r.m !== 'fume' && !r.from || r && r.from === 'on' && r.m !== 'fume') { const t = cs.tgt && !cs.tgt.dead && cs.tgt !== player ? cs.tgt : null; if (t && MATT && MATT.field.fizz) MATT.field.fizz(t, r.m); } if (r && MATT && MATT.field.letGo) MATT.field.letGo(player, clamp((r.dur || r.lasts || 0.3) + (r.wait || 0) + (r.n > 1 ? r.n * (r.gap || 0.2) : 0), 0.3, 12)); }
+  function soulStay(cs) { const r = cs.s.recipe && window.ELY_WEAVE ? window.ELY_WEAVE.parts(cs.s.recipe)[0] : null; if (r && r.mech === 'fire' && boarded() && cs.tgt && !cs.tgt.dead && cs.tgt !== player && MATT && MATT.field.warm) MATT.field.warm(player, cs.tgt, r); if (r && r.mech === 'brew' && r.m !== 'fume' && !r.from || r && r.from === 'on' && r.m !== 'fume') { const t = cs.tgt && !cs.tgt.dead && cs.tgt !== player ? cs.tgt : null; if (t && MATT && MATT.field.fizz) MATT.field.fizz(t, r.m); } if (r && MATT && MATT.field.letGo) MATT.field.letGo(player, clamp((r.dur || r.lasts || 0.3) + (r.wait || 0) + (r.n > 1 ? r.n * (r.gap || 0.2) : 0), 0.3, 12)); }
   const _sc = new THREE.Color();
   const _sv = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _q = new THREE.Vector3();
   function release(cs) {
@@ -1928,7 +1928,7 @@ export function createWorld(opt) {
     }
     DIG.tick(dt); // digging, and the weight of the pack on your breath
     if (!boarded()) CAMP.tick(dt); // v6-camp: heat, food, fires
-    if (MATT && !boarded() && !(BOARD && BOARD.falling)) MATT.tick(dt);
+    if (MATT && !boarded() && !(BOARD && BOARD.falling)) MATT.tick(dt); else if (MATT && MATT.reach) MATT.reach(dt); // the board is stone and nothing in it moves, but a soul still reaches
     if (HAMLET && HAMLET.step && !boarded() && (storyT -= dt) <= 0) { storyT = 1; const H = HAMLET.HEART; clearMonsters((e) => e.engaged || e.dead || !(e.pos.x > -350 && e.pos.x < 60 && Math.abs(e.pos.z) < 240 || HAMLET.standing && Math.hypot(e.pos.x - H.x, e.pos.z - H.z) < 70)); } // nothing wild walks into the middle of the story
     if (HAMLET && !boarded()) HAMLET.tick(dt); if (!boarded()) STORM.tick(dt); DRG.tick(dt);
     STUDIO.tick(dt); if (ART3) ART3.tick(dt); if (FORMS3) { FORMS3.tick(dt); const wf = enc && enc.foe, wu = wf && wf.windup; if (wu && !wu.seen && (wu.t == null || wu.t < 0.45)) { wu.seen = 1; FORMS3.happen('swing', wf); } }

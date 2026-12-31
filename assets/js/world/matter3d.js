@@ -149,7 +149,7 @@ export function createMatter({ scene, G, player, me, HQ, ground, solidAt, entiti
   const logs = () => down.filter((d) => d.still && !d.taken);
   function clearLog(d) { d.taken = 1; d.parts.forEach((p) => scene.remove(p)); }
   function gone(t) { if (t.down || !t.mx._im) return; t.down = true; t.mx._im.forEach(([im, i]) => { im.setMatrixAt(i, _m.makeScale(0, 0, 0)); im.instanceMatrix.needsUpdate = true; }); t.col.top = -1e9; }
-  return { chop, smash, logs, clearLog, mend, gone, get rain() { return rainK; }, show, loose: LOOSE, field: FIELD, solid: (x, y, z) => !!(sim.lo && sim.lo.held.length && sim.lo.solid(x, y, z)), get smokeHere() { return Math.max(smokeK, LOOSE.breath); }, sightK, sim, tick, cast, find, foeCast, record, look: around3, touch() { dirty = true; },
+  return { reach(dt) { LOOSE.draw(dt, 0); FIELD.draw(dt); }, chop, smash, logs, clearLog, mend, gone, get rain() { return rainK; }, show, loose: LOOSE, field: FIELD, solid: (x, y, z) => !!(sim.lo && sim.lo.held.length && sim.lo.solid(x, y, z)), get smokeHere() { return Math.max(smokeK, LOOSE.breath); }, sightK, sim, tick, cast, find, foeCast, record, look: around3, touch() { dirty = true; },
     hazard: (e, x, z) => { if (!sim.act.size) return false; const q = sim.flux(x, z); return q > 6000 && q > sim.flux(e.pos.x, e.pos.z) * 0.9; },
     footing: (e) => (e.sunk > 0 ? 1 / (1 + e.sunk * 4) : 1),
     push(e) { for (const r of rocksNow) { if (r.r < 0.3 || r.live || sim.rocks.get(r.id) !== r) continue; const dx = e.pos.x - r.x, dz = e.pos.z - r.z, d = Math.hypot(dx, dz), m = r.r * 0.9 + (e.r || 0.45); if (d < m && d > 1e-4 && e.pos.y < ground(r.x, r.z) + r.r * 1.3) { e.pos.x = r.x + dx / d * m; e.pos.z = r.z + dz / d * m; } } } };
