@@ -632,3 +632,14 @@ body:has(.sysw) .toast, body:has(.fk) .toast, body:has(.h-dialog:not([hidden])) 
   .sg-skips { display: flex; gap: 12px; } .sg-skips .linkish { font-size: 12px; letter-spacing: .02em; min-height: 32px; }
 }
 @media (max-width: 760px) and (min-height: 521px) { .sg-feed { top: 284px; } .sg-feed p, .sg-feed .hot { display: table; font-size: 12.5px; padding: 4px 9px; margin-bottom: 4px; } }
+/* v44: less of what you do not need (strength on the bar, a light pack, a clock by day), more of what you do (mana in numbers, casts left, what your feet may do, what is on you) */
+.h-name .h-pow { display: none; } .h-load:not(.over):not(.beyond) { display: none; } .h-say.alone:not(:focus-within) { opacity: 0; }
+.h-bar.mp { height: 13px; } .h-bar.mp span { display: block; top: 0; right: 5px; font-size: 10.5px; line-height: 11px; color: #fff; }
+.h-mine { display: flex; gap: 8px; min-height: 0; margin-top: 4px; } .h-mine:empty { display: none; } .h-mine span { display: inline-flex; align-items: center; gap: 2px; font: 600 12px var(--text); color: #ffb0a0; text-shadow: 0 1px 4px #000; } .h-mine .good { color: var(--jade); }
+.h-slot small { display: flex; align-items: center; gap: 2px; } .h-slot small svg { width: 11px; height: 11px; flex: none; }
+.h-slot .h-feet { position: absolute; right: 4px; bottom: 5px; line-height: 0; color: #cdd6ee; opacity: .85; } .h-slot .h-feet.f0 { color: #ffb0a0; } .h-slot .h-feet.f2, .h-slot .h-feet.f3 { color: var(--jade); }
+.h-slot .h-pips { position: absolute; left: 7px; top: 22px; display: flex; gap: 2px; } .h-slot .h-pips u { width: 5px; height: 5px; border-radius: 50%; background: #a594ff; text-decoration: none; }
+.h-slot.poor { filter: saturate(.3) brightness(.62); } .h-slot.toofar::after { content: ''; position: absolute; inset: 0; background: rgba(8, 6, 18, .5); border: 1px dashed rgba(159, 220, 255, .8); pointer-events: none; }
+.hud.touch .h-slot small:has(svg) { display: flex; font-size: 10.5px; } .hud.touch .h-slot .h-pips { left: 5px; top: 5px; flex-wrap: wrap; width: 20px; } .hud.touch .h-slot .h-feet { right: 2px; bottom: 2px; } .hud.touch .h-slot .h-feet svg { width: 15px; height: 15px; }
+.w-now { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 15px; width: 100%; margin: 0 0 8px; font: 600 14.5px var(--text); color: #f3ead6; } .w-now > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; } .w-now .bad { color: #ff9a86; } .w-now small { display: inline-flex; align-items: center; gap: 7px; font: 500 12.5px var(--text); color: var(--mute); white-space: nowrap; } .w-now .w-st { display: inline-block; width: 46px; height: 5px; background: rgba(159, 220, 255, .22); } .w-now .w-st i { display: block; height: 100%; background: #9fdcff; }
+@media (max-width: 640px) { .w-now { gap: 3px 12px; font-size: 13.5px; margin-bottom: 6px; } }

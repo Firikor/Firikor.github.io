@@ -102,6 +102,7 @@ export function createField({ licks = [], scene, HQ, sim, ground, emit, MF, came
     warm(own, e, r) { const H = e.H || 1.7; const dx = own.pos.x - e.pos.x, dz = own.pos.z - e.pos.z, L = Math.hypot(dx, dz) || 1, o = e.post ? 1.2 : (e.r || 0.4) * 0.7; hots.push({ x: e.pos.x + dx / L * o, y: e.pos.y + H * (r.ah == null ? 0.6 : r.ah), z: e.pos.z + dz / L * o, R: e.post ? 0.75 : clamp((r.sz || 0.2) * 2, 0.35, 1), deg: 130, t: 0, T: 2.2, from: own, big: e.post }); },
     /* acid and venom at work on somebody */
     fizz(e, kind) { const v = kind === 'venom', H = e.H || 1.7, R = (e.r || 0.45) * 0.9; for (let i = 0; i < (HQ ? 26 : 14); i++) { const a = Math.random() * 6.283; fogs.push({ e, ox: S(a) * R, oz: C(a) * R, oy: H * (0.3 + 0.55 * Math.random()), x: 0, y: 0, z: 0, small: 1, v, t: -Math.random() * 0.9, T: 0.5 + Math.random() * 0.6 }); } },
+    burns(e) { let q = false; lit3.forEach((_, id) => { if (find(id) === e) q = true; }); return q; },
     clear() { tight.length = 0; TH.clear(); fogs.length = 0; wave.length = 0; sparks.length = 0; hots.length = 0; lit3.clear(); figs.forEach((f) => { scene.remove(f.g); f.g.geometry.dispose(); f.m.dispose(); }); figs.length = 0; held.forEach((q) => { q.on = false; }); held.clear(); } };
   out.draw = (dt) => {
     const T = performance.now() / 1000, L = sim.fd ? sim.fd.live : []; n = nl = 0; lampK = 0; ng = 0; held.forEach((q) => { q.seen = 0; });
