@@ -27,7 +27,8 @@
       key: {{ site.supabase_anon_key | jsonify }},
       home: {{ '/' | relative_url | jsonify }},
       v: {{ site.time | date: '%s' | jsonify }},
-      ai: {{ site.elysium_ai | default: false | jsonify }}
+      ai: {{ site.elysium_ai | default: false | jsonify }},
+      word: {{ page.word | default: false | jsonify }}
     };
   </script>
   {% if site.supabase_url != "" and site.supabase_anon_key != "" %}
