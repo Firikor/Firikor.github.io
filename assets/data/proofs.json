@@ -73,5 +73,23 @@
   "at": "2026-12-26T11:09:09.753Z",
   "lean": "leanprover/lean4:v4.15.0",
   "why": ""
+ },
+ "1mafdw": {
+  "ok": false,
+  "statement": "Laws { mech := .push, dist := 6000 } 1 0",
+  "spell": "Spell",
+  "by": "zebedifhju",
+  "at": "2026-12-31T16:04:48.192Z",
+  "lean": "leanprover/lean4:v4.15.0",
+  "why": ""
+ },
+ "c5u6m": {
+  "ok": false,
+  "statement": "Laws { mech := .haste, speed := 10000000 } 1 1",
+  "spell": "Leap high into the air",
+  "by": "tttttttttoperhobgj",
+  "at": "2026-12-31T16:04:48.464Z",
+  "lean": "leanprover/lean4:v4.15.0",
+  "why": ""
  }
 }
