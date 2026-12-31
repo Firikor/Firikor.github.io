@@ -36,7 +36,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     launch: { name: 'Throw matter', schools: ['Kinetic'], fields: ['mass', 'speed'], law: 'E = (γ − 1) · m · c²', phys: 1,
       E: function (r) { var b = r.speed / C; if (b < 1e-4) return 0.5 * r.mass * r.speed * r.speed; return (1 / Math.sqrt(1 - b * b) - 1) * r.mass * C * C; } },
     work: { name: 'Move matter', schools: ['Kinetic'], fields: [], work: 1, phys: 1, law: 'lift it, grind it, shape it, heat it and throw it: m·g·h + ½·m·v² + the rest', E: function (r) { return root.ELY_WORK ? root.ELY_WORK.energy(r) : 0; } },
-    fire: { name: 'Throw fire', schools: ['Thermal'], fields: [], work: 1, law: 'E = m · c · ΔT, in a gas at 1200 °C', E: function (r) { return root.ELY_WORK ? root.ELY_WORK.energy(r) : 0; } },
+    fire: { name: 'Put heat somewhere', schools: ['Thermal'], fields: [], work: 1, law: 'Q = m · c · ΔT, in whatever is there', E: function (r) { return root.ELY_WORK ? root.ELY_WORK.energy(r) : 0; } },
     brew: { name: 'Make acid, venom or poison gas', schools: ['Chemistry'], fields: [], work: 1, law: 'E = m · how strong it is · what it takes to make, and then the throw', E: function (r) { return root.ELY_WORK ? root.ELY_WORK.energy(r) : 0; } },
     volt: { name: 'Pull charge apart', schools: ['Electromagnetic'], fields: [], work: 1, law: 'the work of pulling charge apart: E = ½ · Q · V, and V grows with the distance', E: function (r) { return root.ELY_WORK.energy(r); } },
     ray: { name: 'Send out light', schools: ['Electromagnetic'], fields: [], work: 1, law: 'E = P · t', E: function (r) { return root.ELY_WORK.energy(r); } },
@@ -75,7 +75,10 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     return budgetJ(L, m);
   }
   // control: how far your soul can steer a conversion grows with level and with practice in that kind of energy
-  function reach(c, school) { return isOwner(c) ? Infinity : 8 + 2 * Math.max(1, (c && c.level) || 1) + (school ? mastery(c, school) / 25 : 0); }
+  /* v41: 8 m and 2 more for each level is what every soul has (the Lean laws say so too). Past that it is Range, a stat like the others: points, and then using them. Souls from before v41 keep what practice had already given them */
+  function reach(c, school) { if (isOwner(c)) return Infinity; var k = c && c.kit, S = sys(); return 8 + 2 * Math.max(1, (c && c.level) || 1) + (k && k.alloc && S && S.flesh ? S.flesh(c, 'range') : 0) + (school && !(k && k.b >= 41) ? mastery(c, school) / 25 : 0); }
+  /* does your soul have to be there? A stone is thrown from your hand and light leaves by itself: after that they go as far as they go */
+  function placed(r) { return !(r && (/^(work|brew|ray)$/.test(r.mech) && !/^(sky|ground|behind|sides)$/.test(r.from || '') || r.fig)); }
   // rate: a soul converts its energy at a limited power; at no practice a full cast takes 1.5 s to gather, at 300 mastery 0.5 s
   function rate(c, school) { var B = budget(c, school); return isFinite(B) ? B / (2.2 / (1 + mastery(c, school) / 150)) * (c && c.stats && BODY() && sys() ? BODY().traits(c).gather : 1) : Infinity; }
   /* v24: gathering speeds up as it goes, so the energy grows with the square of the time: a small cast is quick, a big one is not much slower */
@@ -180,7 +183,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
   /* a sensible recipe for a mechanism that uses about `frac` of this soul's cast */
   function defaults(c, mech, frac) {
     if (M[mech] && M[mech].lay) return root.ELY_LAY.make(c, { el: M[mech].lay, at: 'me', lasts: 6 });
-    if (root.ELY_FIELD && root.ELY_FIELD.SCHOOL[mech]) return root.ELY_FIELD.from(c, '', { distance: 6 }, { volt: 'current', ray: 'light', push: 'press', soul: 'mana', mend: 'heal' }[mech]); if (mech === 'brew') return root.ELY_WORK.from(c, 'I throw acid at them', { brew: 'acid' }); if (M[mech] && M[mech].work) return root.ELY_WORK.from(c, 'I throw earth at them', {});
+    if (root.ELY_FIELD && root.ELY_FIELD.SCHOOL[mech]) return root.ELY_FIELD.from(c, '', { distance: 6 }, { volt: 'current', ray: 'light', fire: 'heat', push: 'press', soul: 'mana', mend: 'heal' }[mech]); if (mech === 'brew') return root.ELY_WORK.from(c, 'I throw acid at them', { brew: 'acid' }); if (M[mech] && M[mech].work) return root.ELY_WORK.from(c, 'I throw earth at them', {});
     var m = M[mech], sc = m.schools[0], B = budget(c, sc), r = { mech: mech, shape: m.self ? 'touch' : 'bolt', distance: m.self ? 0 : 3 };
     // by default, just enough energy to reach the power your mastery allows: no mana wasted
     if (frac == null) { var pc = PCAP[cxCap(c, sc) - 1]; frac = Math.min(0.3, Math.pow((pc - 6) / 54, 2) / (m.self ? 1 : 0.83)); }
@@ -293,7 +296,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
   /* spells a new soul of each school can say on day one */
   var EXAMPLES = {
     Kinetic: ['hurl a 50 g stone at 300 m/s', 'crush them with 20 kN over 10 cm', 'a ward that soaks up 5 kJ', 'speed myself up to 9 m/s'],
-    Thermal: ['set them alight: heat 20 g of skin by 150 degrees', 'freeze 30 g of their blood by 60 degrees', 'a scalding wave of steam releasing 8 kJ'],
+    Thermal: ['I put all my heat into one small patch of them', 'I scald its eyes', 'I set its fur alight', 'I heat the dry grass under them until it burns'],
     Electromagnetic: ['a flash of white light at their eyes', 'a thin beam of blue light', 'a picture of me stands to my left', 'a ward that soaks up 5 kJ'],
     Charge: ['lightning from my hand to them', 'lightning that jumps from one to the next', 'a fence of lightning between us', 'a flash of white light at their eyes'],
     Chemistry: ['I spit acid in their face', 'a cloud of poison gas round them', 'I throw strong venom at them'],
@@ -352,7 +355,7 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     if (r.mech === 'haste' && r.speed > 60) why.push('A body pushed past 60 m/s tears itself apart. Your soul will not do that to you.');
     if (r.mech === 'react' && r.mass > 500) why.push('A reaction needs matter to react with: there is not that much of them to corrode.');
     if (r.mech === 'heal' && r.mass > 20) why.push('There is not that much of you to rebuild.');
-    if (!m.self && r.distance > reach(c, school)) why.push('Your control reaches ' + Math.round(reach(c, school)) + ' m; the target is ' + Math.round(r.distance) + ' m away.');
+    if (!m.self && placed(r) && r.distance > reach(c, school)) why.push('Your soul reaches ' + Math.round(reach(c, school)) + ' m, and that is ' + Math.round(r.distance) + '. Come closer, or put points in Range.');
     var B = budget(c, school) * (off ? OFF : 1), E = m.E(r, isFinite(B) ? B : 1e30);
     if (off) facts.push('Not your soul’s leaning (' + (mine.join(' and ') || 'none') + '): it converts a quarter as much of this per cast, for the same mana, and it lands half as hard.');
     if (!(E >= 0) || !isFinite(E)) why.push('That needs more energy than exists.');
@@ -382,7 +385,8 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
       if (sh.kept < 0.995) facts.push('Density: you can hold ' + fmtJ(sh.D) + ' a kilogram; the other ' + Math.round((1 - sh.kept) * 100) + '% leaks away.');
       if (sh.dT != null && sh.dT < r.dT * 0.995) facts.push('What they really feel: ' + sig(sh.dT) + ' °C ' + (r.mech === 'heat' ? 'hotter' : 'colder') + ', not ' + sig(r.dT) + '.');
     }
-    if (m.work) { facts = facts.filter(function (f) { return !/^Arrives with/.test(f); }); if (r.mech === 'work') facts.push('A tenth of what your soul gives ends up in loose matter. The rest goes into the air and the ground, as it does for everybody.'); }
+    if (root.ELY_FIELD && root.ELY_FIELD.is(r) && !m.self && r.who !== 'me' && r.at !== 'me' && placed(r) && isFinite(reach(c, school))) facts.push('At ' + sig(r.distance) + ' m your soul is stretched ' + (r.distance > reach(c, school) * 0.6 ? 'thin' : 'a little') + ': ' + Math.round(root.ELY_FIELD.there(r.distance, reach(c, school)) * 100) + '% of this is there. Your range is ' + Math.round(reach(c, school)) + ' m.');
+    if (m.work) { facts = facts.filter(function (f) { return !/^Arrives with/.test(f); }).map(function (f) { return f.replace(/: it is ragged, and only \d+% of it holds together\./, '.'); }); if (r.mech === 'work') facts.push('A tenth of what your soul gives ends up in loose matter. The rest goes into the air and the ground, as it does for everybody.'); }
     if (sh.hit < 0.995) facts.push('Aim: at ' + sig(r.distance) + ' m you scatter by ' + scatter(c, r.distance).toFixed(1) + ' m, so ' + Math.round(sh.hit * 100) + '% lands on them. Closer, or more precision, lands more.');
     if (why.length) return { ok: false, why: why, facts: facts, recipe: r, E: E, budget: B, school: school };
     // pricing and power
@@ -442,5 +446,5 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     return { key: (h >>> 0).toString(36), statement: stmt };
   }
 
-  root.ELY_PHYS = { opened: opened, turned: turned, may: may, canTake: canTake, TAKES: TAKES, TAKEN: TAKEN, OFF: OFF, hm: hm, MECH_WORDS: MECH_WORDS, scale: scale, C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, rate: rate, gatherS: gatherS, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
+  root.ELY_PHYS = { opened: opened, turned: turned, may: may, canTake: canTake, TAKES: TAKES, TAKEN: TAKEN, OFF: OFF, hm: hm, MECH_WORDS: MECH_WORDS, scale: scale, C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, placed: placed, rate: rate, gatherS: gatherS, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
 })(typeof window !== 'undefined' ? window : globalThis);

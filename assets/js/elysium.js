@@ -411,7 +411,7 @@
       h('button', { class: 'gold', onclick: async function () { try { me = await realm.create(me.id, me.alias, pk.value()); render(); } catch (x) { msg.textContent = x.message; } } }, 'Arrive'), msg);
   }
   /* ───────────── character hub ───────────── */
-  var STAT_INFO = { might: ['Might', 'physical power', 'str'], reflex: ['Speed', 'pace, quicker blows, how far you move between frames', 'agi'], dexterity: ['Dexterity', 'frames in your own moves', 'dex'], endurance: ['Endurance', 'stamina (+4 each)', 'sta'], vitality: ['Vitality', 'health (+8 each)', 'hp'], capacity: ['Capacity', 'mana (+4 each)', 'mp'], control: ['Control', 'spell power', 'int'] };
+  var STAT_INFO = { might: ['Might', 'physical power', 'str'], reflex: ['Speed', 'pace, quicker blows, how far you move between frames', 'agi'], dexterity: ['Dexterity', 'frames in your own moves', 'dex'], endurance: ['Endurance', 'stamina (+4 each)', 'sta'], vitality: ['Vitality', 'health (+8 each)', 'hp'], capacity: ['Capacity', 'mana (+4 each)', 'mp'], range: ['Range', 'how far your soul reaches (+1 m each)', 'far'], control: ['Control', 'spell power', 'int'] };
   function gatePanel() {
     var g = SYS.gate(me); if (!g) return null;
     return h('section', { class: 'card gatecard' },
@@ -468,7 +468,7 @@
     return h('div', { class: 'stack' }, head, gatePanel(),
       h('div', { class: 'cols' },
         window.ELY_UI && window.ELY_UI.world3d && window.ELY_UI.world3d.W ? null : h('section', { class: 'card' }, h('div', { class: 'cardhead' }, h('h3', null, 'Body')),
-          h('p', { class: 'note' }, 'Every level gives you 2 soul points (SP), and 1 SP is 5 points here. Your body starts with a little of each point and grows into the rest by use: run and dodge for Speed, hit for Might, cast for Capacity and Control, take blows for Vitality. The most one can hold at your level is ' + SYS.statCeiling(me) + '.'),
+          h('p', { class: 'note' }, 'Every level gives you 2 soul points (SP), and 1 SP is 5 points here. Your body starts with a little of each point and grows into the rest by use: run and dodge for Speed, hit for Might, cast far off for Range, cast for Capacity and Control, take blows for Vitality. The most one can hold at your level is ' + SYS.statCeiling(me) + '.'),
           bodyBox),
         h('section', { class: 'card' }, h('h3', null, 'Now'),
           h('div', { class: 'kv' }, facts.map(function (f) { return [h('span', null, f[0]), h('b', null, f[1])]; })), companion()),

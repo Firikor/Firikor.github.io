@@ -107,6 +107,7 @@
       reflex: pc(t.pace) + ' pace, ' + pc(t.roll) + ' longer rolls for ' + pc(t.rollCost) + ' breath; quicker blows; you see slower foes’ wind-ups for longer; surer aim',
       vitality: 'health; running costs ' + pc(t.breath) + ' breath, wounds take you ' + pc(t.wound) + ' as often and close ' + pc(t.mend) + ' faster',
       capacity: 'mana; your soul gathers a cast ' + pc(t.gather) + ' faster',
+      range: 'how far your soul stretches: ' + Math.round(8 + 2 * ((c && c.level) || 1) + (SYS() && SYS().flesh ? SYS().flesh(c, 'range') : 0)) + ' m. All of a cast arrives close by, half of it at the edge. Casting far out is what trains it',
       control: 'spell strength; the clean moment of a cast lasts ' + Math.round(t.window) + ' ms, your grip is ' + pc(t.fine) + ' finer and straighter; surer aim with spells',
       dexterity: 'how many frames you can shape in a move of your own (' + (root.ELY_MOVES ? root.ELY_MOVES.framesOf(c) : 4) + ')',
       endurance: 'breath: how long you can run, roll, guard and throw your own moves'

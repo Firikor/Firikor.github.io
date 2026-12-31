@@ -143,7 +143,7 @@
     var spent = k.bodySP + (k.forged || []).reduce(function (s, f) { return s + (+f.sp || 0); }, 0) + (root.ELY_ARTS ? root.ELY_ARTS.spent(k) : 0); // skills you made hold the points they cost; unmake one and they come back
     return { total: total, spent: spent, free: total - spent };
   }
-  var STATS = ['might', 'reflex', 'vitality', 'capacity', 'control', 'dexterity', 'endurance'], STAT_NAME = { might: 'Might', reflex: 'Speed', vitality: 'Vitality', capacity: 'Capacity', control: 'Control', dexterity: 'Dexterity', endurance: 'Endurance' };
+  var STATS = ['might', 'reflex', 'vitality', 'capacity', 'control', 'range', 'dexterity', 'endurance'], STAT_NAME = { range: 'Range', might: 'Might', reflex: 'Speed', vitality: 'Vitality', capacity: 'Capacity', control: 'Control', dexterity: 'Dexterity', endurance: 'Endurance' };
   var FELT = 0.4; // a point put in is felt at once, a little; the rest of it is earned by using the body
   function flesh(c, stat) { var k = kit(c); return Math.min(k.flesh[stat] || 0, k.alloc[stat] || 0); }
   /* training: effort (seconds of honest work) closes the gap between the body and the soul's limit, slower the closer it gets */
@@ -201,11 +201,11 @@
   function slots(c) { var k = kit(c); return k.forged.filter(function (f) { return f && f.gift; }).length + 8; }
 
   /* ───── stats ───── */
-  var OWNER_STATS = { hp: 99999, mp: 99999, str: 9999, int: 9999, agi: 9999, dex: 9999, sta: 1000 };
+  var OWNER_STATS = { far: 9999, hp: 99999, mp: 99999, str: 9999, int: 9999, agi: 9999, dex: 9999, sta: 1000 };
   function stats(c, raw) {
     if (isOwner(c)) return Object.assign({}, OWNER_STATS);
     var k = kit(c), a = {}; STATS.forEach(function (q) { a[q] = Math.floor(flesh(c, q) + 1e-6); }); var s = c.stats || { hp: 100, mp: 40, str: 13, int: 13, agi: 13 }, L = c.level - 1, p = raw ? {} : passives(c);
-    var d = { hp: s.hp + 14 * L + Math.round(8 * flesh(c, 'vitality')), mp: s.mp + 5 * L + Math.round(4 * flesh(c, 'capacity')), str: s.str + 2 * L + (a.might || 0), int: s.int + 2 * L + (a.control || 0), agi: s.agi + Math.floor(1.5 * L) + (a.reflex || 0), dex: 13 + L + (a.dexterity || 0), sta: 100 + 2 * L + Math.round(4 * flesh(c, 'endurance')) }; // part of a point counts for its part, so every press shows
+    var d = { far: Math.round((8 + 2 * c.level + flesh(c, 'range')) * 10) / 10, hp: s.hp + 14 * L + Math.round(8 * flesh(c, 'vitality')), mp: s.mp + 5 * L + Math.round(4 * flesh(c, 'capacity')), str: s.str + 2 * L + (a.might || 0), int: s.int + 2 * L + (a.control || 0), agi: s.agi + Math.floor(1.5 * L) + (a.reflex || 0), dex: 13 + L + (a.dexterity || 0), sta: 100 + 2 * L + Math.round(4 * flesh(c, 'endurance')) }; // part of a point counts for its part, so every press shows
     if (!raw) {
       d.hp = Math.round(d.hp * (1 + (p.hp || 0))); d.mp = Math.round(d.mp * (1 + (p.mp || 0)));
       d.agi = Math.round(d.agi * (1 + (p.reflex || 0) + titleBuff(c, 'reflex')));

@@ -14,6 +14,8 @@ export function createWeave({ scene, ground, HQ }) {
   const LN = 7, LP = 14, lineM = new THREE.LineBasicMaterial({ color: '#d6dde8', transparent: true, opacity: 0, depthWrite: false }), lines = Array.from({ length: LN }, () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LP * 3), 3)); const l = new THREE.Line(g, lineM); l.frustumCulled = false; l.visible = false; scene.add(l); return l; });
   let k = 0, mode = 0, waveT = -1, waveE = 1, size = 1, near = false;
   return {
+    /* quiet: the soul is working somewhere else, so nothing here is lifted or bent (v41) */
+    quiet: false,
     get k() { return k; },
     /* pos: feet; hand: the palm; f: 0..1 how far gathered; E: joules; col: the kind of energy; ready: the clean moment is now */
     update(dt, t, on, pos, hand, f, E, col, ready) {
@@ -23,17 +25,17 @@ export function createWeave({ scene, ground, HQ }) {
       let live = on || R.some((r) => r.y > 0.01); rocks.visible = live;
       if (live) {
         R.forEach((r, i) => {
-          const up = on && f > r.d; if (up) { r.y += (r.h * (0.4 + f) * size - r.y) * Math.min(1, dt * 3.2); r.vy = 0; r.a += dt * (0.7 + f * 3.4); } else { r.vy -= 9.81 * dt; r.y = Math.max(0, r.y + r.vy * dt); }
+          const up = on && !this.quiet && f > r.d; if (up) { r.y += (r.h * (0.4 + f) * size - r.y) * Math.min(1, dt * 3.2); r.vy = 0; r.a += dt * (0.7 + f * 3.4); } else { r.vy -= 9.81 * dt; r.y = Math.max(0, r.y + r.vy * dt); }
           const q = r.r * (1.25 - 0.45 * k) * (0.7 + size * 0.4), x = pos.x + Math.cos(r.a) * q, z = pos.z + Math.sin(r.a) * q;
           D.position.set(x, ground(x, z) + r.y, z); D.rotation.set(r.a * 2 + i, r.a * 1.3, i); D.scale.setScalar(r.y > 0.01 || up ? r.s * (0.7 + size * 0.5) : 0.0001); D.updateMatrix(); rocks.setMatrixAt(i, D.matrix);
         }); rocks.instanceMatrix.needsUpdate = true;
       }
-      orb.visible = k > 0.02; if (orb.visible) { orb.position.copy(hand); const s = (0.06 + 0.17 * k * size) * (ready ? 1.25 + 0.12 * Math.sin(t * 40) : 1); orb.scale.setScalar(s); lens.uniforms.uT.value = t; lens.uniforms.uK.value = k * (ready ? 1 : 0.75); lens.uniforms.uC.value.set(ready ? '#fff6dc' : col); }
+      orb.visible = k > 0.02 && !this.quiet; if (orb.visible) { orb.position.copy(hand); const s = (0.06 + 0.17 * k * size) * (ready ? 1.25 + 0.12 * Math.sin(t * 40) : 1); orb.scale.setScalar(s); lens.uniforms.uT.value = t; lens.uniforms.uK.value = k * (ready ? 1 : 0.75); lens.uniforms.uC.value.set(ready ? '#fff6dc' : col); }
       lineM.opacity = 0.42 * k; lineM.color.set(ready ? '#fff6dc' : col);
-      lines.forEach((l, i) => { l.visible = k > 0.03; if (!l.visible) return; const a = i / LN * 6.283 + t * 0.6, rr = (1.5 + (i % 3) * 0.35) * (0.7 + size * 0.4), gx = pos.x + Math.cos(a) * rr, gz = pos.z + Math.sin(a) * rr, gy = ground(gx, gz), A = l.geometry.attributes.position;
+      lines.forEach((l, i) => { l.visible = k > 0.03 && !this.quiet; if (!l.visible) return; const a = i / LN * 6.283 + t * 0.6, rr = (1.5 + (i % 3) * 0.35) * (0.7 + size * 0.4), gx = pos.x + Math.cos(a) * rr, gz = pos.z + Math.sin(a) * rr, gy = ground(gx, gz), A = l.geometry.attributes.position;
         for (let j = 0; j < LP; j++) { const u = j / (LP - 1) * Math.min(1, k * 1.15), b = u * u, tw = Math.sin(u * 5 + t * 6 + i) * 0.08 * (1 - u); A.setXYZ(j, gx + (hand.x - gx) * b + tw, gy + (hand.y - gy) * (1 - (1 - u) * (1 - u)), gz + (hand.z - gz) * b + tw); } A.needsUpdate = true; });
       if (waveT >= 0) { waveT += dt; const u = waveT / 0.45; if (u >= 1) { waveT = -1; wave.visible = false; } else { wave.visible = true; wave.scale.setScalar(0.3 + (1 - Math.pow(1 - u, 3)) * 3.2 * waveE); wave.material.uniforms.uT.value = t; wave.material.uniforms.uK.value = 0.55 * (1 - u) * (1 - u); } }
     },
-    release(hand, E, col, q) { waveT = 0; waveE = clamp(Math.cbrt(Math.max(1, E)) / 24, 0.4, 2.4) * (q > 1 ? 1.35 : 0.8); wave.position.copy(hand); wave.material.uniforms.uC.value.set(q > 1 ? '#fff6dc' : col); R.forEach((r) => { r.vy = q > 1 ? -4 : 0.6; }); }
+    release(hand, E, col, q) { waveT = this.quiet ? -1 : 0; waveE = clamp(Math.cbrt(Math.max(1, E)) / 24, 0.4, 2.4) * (q > 1 ? 1.35 : 0.8); wave.position.copy(hand); wave.material.uniforms.uC.value.set(q > 1 ? '#fff6dc' : col); R.forEach((r) => { r.vy = q > 1 ? -4 : 0.6; }); }
   };
 }

@@ -6,7 +6,7 @@ import { createLoose } from './loose3d.js';
 import { createField } from './field3d.js';
 export function createMatter({ scene, G, player, me, HQ, ground, solidAt, entities, emit, mark, MF, hurt, active, trees, camera, soulOf }) {
   const MT = window.ELY_MATTER, sim = MT.World({ blocked: (x, y, z) => solidAt(x, y, z), now: Date.now() }), D = new THREE.Object3D(), C = new THREE.Color();
-  sim.groundAt = ground; const LOOSE = createLoose({ scene, HQ, sim, ground, emit, MF, G, camera }), FIELD = createField({ scene, HQ, sim, ground, emit, MF, camera, player, find: (id) => entities.find((q) => q.id === id) || (player.id === id ? player : null), soulOf });
+  sim.groundAt = ground; const LOOSE = createLoose({ scene, HQ, sim, ground, emit, MF, G, camera }), FIELD = createField({ licks: LOOSE.licks || [], scene, HQ, sim, ground, emit, MF, camera, player, find: (id) => entities.find((q) => q.id === id) || (player.id === id ? player : null), soulOf });
   const R = HQ ? 30 : 20, CAP = (2 * R + 1) * (2 * R + 1), P = player.pos;
   const inst = (g, m, n, sh) => { const im = new THREE.InstancedMesh(g, m, n); im.frustumCulled = false; im.count = 0; im.castShadow = !!sh && HQ; im.receiveShadow = true; scene.add(im); return im; };
   /* dry growth: tall pale stalks, so you can see where a fire would go */

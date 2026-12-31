@@ -30,6 +30,7 @@ export function createLoose({ scene, HQ, sim, ground, emit, MF, G, camera }) {
   }
   function off(p) { scene.remove(p.q); p.q.geometry.dispose(); p.q.material.dispose(); }
   const out = { breath: 0 }, _v = new THREE.Vector3();
+  out.licks = [];
   out.draw = (dt, f) => {
     const L = sim.lo ? sim.lo.bits : [], T = performance.now() / 1000; let c = 0, w = 0, l = 0, e = 0, p = 0, fl = 0, heat = 0; _g.set(0, 0, 0); f = clamp(f, 0, 1); for (const q of pieces.values()) q.seen = 0;
     for (const b of L) {
@@ -45,6 +46,9 @@ export function createLoose({ scene, HQ, sim, ground, emit, MF, G, camera }) {
       if (b.d >= 0.0011) { const n = clamp(Math.round((HQ ? 22 : 11) * Math.sqrt(b.kg / 0.3)), 8, HQ ? 44 : 18), s0 = clamp(b.d * 1.2, 0.021, 0.055) * (g ? 0.7 : 1); for (let i = 0; i < n && c < NC; i++) { const u = h2(id, i), a = u * 6.283, v = h2(i, id + 5) * 2 - 1, r = b.rc * Math.cbrt(h2(id + 11, i)) * 1.05, q = Math.sqrt(1 - v * v); D.position.set(x + C(a) * q * r, Math.max(y + v * r * 0.8, ground(x, z) + 0.01), z + S(a) * q * r); D.rotation.set(T * (4 + u * 6) + i, T * 3 * u, i); D.scale.setScalar(s0 * (0.6 + 1.5 * h2(i, 91) * h2(i, 92) * 2)); D.updateMatrix(); chunk.setMatrixAt(c, D.matrix); chunk.setColorAt(c++, col.copy(lit).multiplyScalar(0.72 + 0.5 * h2(i, id))); } }
       if (p < NP && (b.d < 0.03 || b.X.stick)) { const fine = b.d < 0.0012, n = fine ? 3 : 1; for (let i = 0; i < n && p < NP; i++) { const a = h2(id, i + 21) * 6.283 + T * 0.1, r = b.rc * (fine ? 0.7 : 0.2); pA.setXYZW(p, x + C(a) * r, Math.max(y + (h2(i, id) - 0.4) * r, ground(x, z) + 0.12), z + S(a) * r, fine ? 0.35 + b.rc * 1.05 : 0.2 + b.rc * 0.8); const den = fine ? clamp(b.kg / Math.pow(b.rc + 0.25, 2) * 1.5, 0.05, 0.62) * clamp((26 - b.t) / 5, 0, 1) : b.go ? clamp(0.12 + b.kg * 0.25, 0.12, 0.42) * clamp(1.3 - b.rc, 0.3, 1) : 0.1; pC.setXYZW(p++, lit.r * 1.15 + 0.03, lit.g * 1.15 + 0.03, lit.b * 1.15 + 0.03, den); } }
     }
+    // flames and steam that belong to a body or the ground, not to anything loose (field3d.js asks for them)
+    for (const q of out.licks) { if (q.puff) { if (p < NP) { pA.setXYZW(p, q.x, q.y, q.z, q.s); pC.setXYZW(p++, q.r, q.r, q.r * 1.02, q.k); } continue; } if (fl < NF) { fA.setXYZW(fl, q.x, q.y, q.z, q.s); fC.setXYZW(fl, 1, 0.52, 0.16, q.k); fV.setXYZ(fl++, 0, 5, 0); const g = q.s * q.s * 0.02 * q.k; heat += g; _g.x += q.x * g; _g.y += q.y * g; _g.z += q.z * g; } }
+    out.licks.length = 0;
     for (const [im, n] of [[chunk, c], [drop, w], [lump, l], [ember, e]]) { im.count = n; if (n) { im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; } }
     fG.instanceCount = fl; fire.visible = fl > 0; if (fl) { fA.needsUpdate = fC.needsUpdate = fV.needsUpdate = true; fM.uniforms.uT.value = T; } glow.intensity += ((heat > 0 ? Math.min(90, 14 + Math.pow(heat * 1000, 0.6) * 6) * (0.88 + 0.12 * S(T * 23)) : 0) - glow.intensity) * Math.min(1, dt * 14); if (heat > 0) glow.position.set(_g.x / heat, _g.y / heat + 0.3, _g.z / heat);
     puffG.instanceCount = p; if (p) { pA.needsUpdate = pC.needsUpdate = true; const k = 0.28 + 0.75 * (out.day == null ? 1 : out.day); puffM.uniforms.uL.value.setScalar(k); } puffs.visible = p > 0;
