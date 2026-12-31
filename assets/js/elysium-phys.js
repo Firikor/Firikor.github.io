@@ -133,6 +133,9 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
   function sys() { return root.ELY_SYS; }
   function mineHas(c, s) { return !sys() || sys().schoolsOf(c).indexOf(s) >= 0; }
   function mastery(c, school) { return (c.masteries || {})[school] || 0; }
+  /* v45: how fast you can go while you cast. A soul comes out of a head, and a head that moves swings the far end of it about:
+     two fifths of your pace to begin with, 0.7 of it at 100 mastery, 0.85 at 300. Practice pays less each time, as it does for any skill */
+  function pace(c, school) { return !c || isOwner(c) ? 1 : 1 - 0.6 / (1 + mastery(c, school) / 100); }
   function cxCap(c, school) { return clamp(1 + Math.floor(mastery(c, school) / 200), 1, 5); }
 
   /* laws that no number can get round */
@@ -446,5 +449,5 @@ dose: { label: 'mana', unit: 'J', min: 1e-3, max: 1e15 },
     return { key: (h >>> 0).toString(36), statement: stmt };
   }
 
-  root.ELY_PHYS = { opened: opened, turned: turned, may: may, canTake: canTake, TAKES: TAKES, TAKEN: TAKEN, OFF: OFF, hm: hm, MECH_WORDS: MECH_WORDS, scale: scale, C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, placed: placed, rate: rate, gatherS: gatherS, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
+  root.ELY_PHYS = { opened: opened, turned: turned, may: may, canTake: canTake, TAKES: TAKES, TAKEN: TAKEN, OFF: OFF, hm: hm, MECH_WORDS: MECH_WORDS, scale: scale, C: C, MECH: M, FIELDS: F, SHAPES: SHAPES, budget: budget, reach: reach, placed: placed, pace: pace, rate: rate, gatherS: gatherS, ctl: ctl, density: density, grip: grip, scatter: scatter, onTarget: onTarget, shapeOf: shapeOf, grown: grown, hone: hone, fmtKg: fmtKg, defaults: defaults, parse: parse, examples: examples, check: check, toSpell: toSpell, lawsOfText: lawsOfText, fmtJ: fmtJ, leanForm: leanForm, budgetJ: budgetJ, isqrt: isqrt };
 })(typeof window !== 'undefined' ? window : globalThis);
