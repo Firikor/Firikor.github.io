@@ -49,7 +49,7 @@ export function createField({ licks = [], scene, HQ, sim, ground, emit, MF, came
   function strand(from, to, u1, T, k, c, m = 6) { for (let i = 0; i < m; i++) { let was = null; const a0 = i * 6.283 / m; for (let s = 0; s <= 10; s++) { const u = s / 10 * u1, w = (0.05 + 0.11 * S(u * Math.PI)) * (1 - 0.35 * u), a = a0 + u * 5 - T * 3.4, q = from.clone().lerp(to, u); q.x += C(a) * w; q.y += S(a) * w + S(u * Math.PI) * 0.12; q.z += S(a + 1.3) * w; if (was) seg(was, q, c, k * (0.35 + 0.65 * (1 - u * 0.6))); was = q; } } }
   function chest(e) { return V(e.pos.x + S(e.yaw) * 0.2, e.pos.y + (e.H || 1.75) * 0.72, e.pos.z + C(e.yaw) * 0.2); }
   function brow(e) { return V(e.pos.x + S(e.yaw) * 0.1, e.pos.y + (e.H || 1.75) * 0.95, e.pos.z + C(e.yaw) * 0.1); } // a brain is where a soul comes through
-  const TH = new Map(), fogs = [], wave = [], HOT = new THREE.Color('#ff5a3c');
+  const tight = [], edges = [], TH = new Map(), fogs = [], wave = [], HOT = new THREE.Color('#ff5a3c');
   function pull1(q, e, T, dt) {
     if (q.st === 'g') { if (!q.seen) q.st = 'w'; q.seen = 0; q.u = 1 - Math.pow(1 - clamp(q.f, 0, 1), 1.7); } else if (q.st === 'h') { q.u = Math.min(1, q.u + dt * 9); q.hold -= dt; if (q.hold <= 0) q.st = 'w'; } if (q.st === 'w') { q.u -= dt * 4.5; if (q.u <= 0.02) return false; }
     if (!e.pos || e.hidden) return false; const to = q.to(); if (!to) return false; const A = brow(e), u = q.u, c0 = q.foe ? HOT : MANA, k = q.st === 'h' ? 0.62 : 0.28 + 0.5 * u, ends = [];
@@ -89,15 +89,20 @@ export function createField({ licks = [], scene, HQ, sim, ground, emit, MF, came
   const out = { figures: figs, 
     /* a soul stretching out of a head to a place (v42). Every frame of the gathering: thread(who, { to: () => a point, f 0..1, r how big a place, ring metres if it goes all round you, take: it draws in, foe, c the colour of what the mana becomes }).
        letGo(who, seconds): it stays there while the work lasts, then draws back. */
+    /* where your range ends, drawn on the ground where you are looking (v43) */
+    edge(e, yaw, R, k) { const m = HQ ? 22 : 14, w = Math.min(0.5, 5 / R); for (let i = 0; i < m; i++) { const a = yaw - w + (i + 0.15) / m * 2 * w, b = a + 0.7 / m * 2 * w, P0 = (q) => { const x = e.pos.x + S(q) * R, z = e.pos.z + C(q) * R; return V(x, ground(x, z) + 0.12, z); }; edges.push([P0(a), P0(b), k * (1 - Math.abs(i / m - 0.5) * 1.3)]); } },
     thread(e, o) { const q = TH.get(e) || { u: 0 }; Object.assign(q, { ring: 0, take: false, foe: false, c: MANA }, o); q.st = 'g'; q.seen = 1; TH.set(e, q); },
     letGo(e, hold) { const q = TH.get(e); if (q) { q.st = 'h'; q.hold = hold; } },
+    /* a soul drawn in tight, and another thrown back out of it (v43) */
+    snap(e, by) { if (e) { const q = TH.get(e); if (q) { q.st = 'w'; q.u = Math.min(q.u, 0.7); } } const p = by.pos; tight.push({ e: by, t: 0, T: e ? 0.55 : 0.4, out: e ? 1 : 0 }); if (e) wave.push({ x: p.x, y: p.y + 0.3, z: p.z, R: 0.6, t: 0, back: 1 }); },
+    hug(e) { if (!tight.some((q) => q.e === e && q.hold)) tight.push({ e, t: 0, T: 0.25, hold: 1 }); },
     /* what a foe's soul does in a place (attacks3d.js says where and when) */
     put(e, x, z, R, sc, E) { const y = ground(x, z); if (sc === 'Thermal') hots.push({ x, y: y + 0.8, z, R: R * 0.5, deg: 90, t: 0, T: 0.9, from: e }); else if (sc === 'Chemistry') { for (let i = 0; i < 14; i++) fogs.push({ x: x + (Math.random() - 0.5) * R * 1.5, y: y + 0.3 + Math.random() * 1.3, z: z + (Math.random() - 0.5) * R * 1.5, t: -Math.random() * 0.2, T: 1.1 + Math.random() * 0.6 }); } else if (sc === 'Antimatter') MF.annihilate(V(x, y + 1, z), Math.min(E || 1e4, 2e4)); else wave.push({ x, y: y + 0.1, z, R, t: 0 }); },
     /* heat, where the matter engine is not running (the God's board) */
     warm(own, e, r) { const H = e.H || 1.7; const dx = own.pos.x - e.pos.x, dz = own.pos.z - e.pos.z, L = Math.hypot(dx, dz) || 1, o = e.post ? 1.2 : (e.r || 0.4) * 0.7; hots.push({ x: e.pos.x + dx / L * o, y: e.pos.y + H * (r.ah == null ? 0.6 : r.ah), z: e.pos.z + dz / L * o, R: e.post ? 0.75 : clamp((r.sz || 0.2) * 2, 0.35, 1), deg: 130, t: 0, T: 2.2, from: own, big: e.post }); },
     /* acid and venom at work on somebody */
     fizz(e, kind) { const v = kind === 'venom', H = e.H || 1.7, R = (e.r || 0.45) * 0.9; for (let i = 0; i < (HQ ? 26 : 14); i++) { const a = Math.random() * 6.283; fogs.push({ e, ox: S(a) * R, oz: C(a) * R, oy: H * (0.3 + 0.55 * Math.random()), x: 0, y: 0, z: 0, small: 1, v, t: -Math.random() * 0.9, T: 0.5 + Math.random() * 0.6 }); } },
-    clear() { TH.clear(); fogs.length = 0; wave.length = 0; sparks.length = 0; hots.length = 0; lit3.clear(); figs.forEach((f) => { scene.remove(f.g); f.g.geometry.dispose(); f.m.dispose(); }); figs.length = 0; held.forEach((q) => { q.on = false; }); held.clear(); } };
+    clear() { tight.length = 0; TH.clear(); fogs.length = 0; wave.length = 0; sparks.length = 0; hots.length = 0; lit3.clear(); figs.forEach((f) => { scene.remove(f.g); f.g.geometry.dispose(); f.m.dispose(); }); figs.length = 0; held.forEach((q) => { q.on = false; }); held.clear(); } };
   out.draw = (dt) => {
     const T = performance.now() / 1000, L = sim.fd ? sim.fd.live : []; n = nl = 0; lampK = 0; ng = 0; held.forEach((q) => { q.seen = 0; });
     for (let i = sparks.length - 1; i >= 0; i--) if (!bolt(sparks[i], dt)) sparks.splice(i, 1);
@@ -109,7 +114,9 @@ export function createField({ licks = [], scene, HQ, sim, ground, emit, MF, came
     for (let i = hots.length - 1; i >= 0; i--) if (!heatHaze(hots[i], T, dt)) hots.splice(i, 1);
     lit3.forEach((_, id) => { if (sim.fd && sim.fd.alight(id)) burning(id, T, dt); else lit3.delete(id); });
     for (let i = fogs.length - 1; i >= 0; i--) if (!fog(fogs[i], dt)) fogs.splice(i, 1);
-    for (let i = wave.length - 1; i >= 0; i--) { const q = wave[i]; q.t += dt; const f = q.t / 0.45; if (f >= 1) { wave.splice(i, 1); continue; } for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283, b = a + 0.22, r = q.R * (1 - 0.8 * f); seg(V(q.x + C(a) * r, q.y + 0.9 * f, q.z + S(a) * r), V(q.x + C(b) * r, q.y + 0.9 * f, q.z + S(b) * r), MANA, 1.2 * (1 - f)); } }
+    for (let i = wave.length - 1; i >= 0; i--) { const q = wave[i]; q.t += dt; const f = q.t / 0.45; if (f >= 1) { wave.splice(i, 1); continue; } for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283, b = a + 0.22, r = q.back ? q.R + 2.6 * f : q.R * (1 - 0.8 * f); seg(V(q.x + C(a) * r, q.y + 0.9 * f, q.z + S(a) * r), V(q.x + C(b) * r, q.y + 0.9 * f, q.z + S(b) * r), MANA, 1.2 * (1 - f)); } }
+    for (let i = tight.length - 1; i >= 0; i--) { const q = tight[i], e = q.e; q.t += dt; const f = q.t / q.T; if (f >= 1) { tight.splice(i, 1); continue; } const H = e.H || 1.75, R0 = (e.r || 0.4) * 1.05, k = q.hold ? 0.75 : 1.3 * (1 - f), R = R0 + (q.out ? 1.5 * f : 0.06 * S(T * 20)); for (let s = 0; s < 5; s++) { let was = null; for (let j = 0; j <= 14; j++) { const u = j / 14, a = s * 1.257 + u * 5.2 + T * 2.6, w = R * (0.55 + 0.6 * S(Math.min(1, u * 1.15 + 0.12) * Math.PI)); const p = V(e.pos.x + C(a) * w, e.pos.y + 0.08 + u * H, e.pos.z + S(a) * w); if (was) { seg(was, p, MANA, k); if (j % 2) rod(was, p, 0.013, MANA, k * 0.7); } was = p; } } }
+    edges.forEach(([a, b, k]) => { seg(a, b, MANA, k); rod(a, b, 0.018, MANA, k * 0.6); }); edges.length = 0;
     TH.forEach((q, e) => { if (!pull1(q, e, T, dt)) TH.delete(e); });
     held.forEach((q, id) => { if (!q.seen) { q.on = false; held.delete(id); } });
     for (let i = ng; i < glows.length; i++) glows[i].visible = false;

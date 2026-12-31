@@ -145,6 +145,8 @@
     var gate = SYS.RT.gate(st.agi, 0.82), mp = st.mp, back = PHYS.turned(c), low = 0, last = null, used = {}, schoolUse = {}, dmg = 0, best = 0, heldN = 0, terrain = D.zoneTerrain[e.zone] || 'city', blows = {}, BD = root.ELY_BODY, aimed = 0, slack = 0;
     var ART = root.ELY_ARTS, seq = { n: 0 }, arts = {}, LAY = root.ELY_LAY, laid = [];
     var bad = []; casts.forEach(function (x) { try { cast1(x); } catch (err) { if (!err.game) throw err; bad.push(err.message); } }); // v31: one cast that does not add up is left out. It no longer costs you the whole fight
+    // v43: beside a well the air is thick with manicules, and a soul fills faster there. The track of the fight says where it was
+    var thick = (function () { var g = root.ELY_GEO, k = 1; if (!g || !g.air || !wd || !Array.isArray(wd.tr) || wd.tr.length < 2) return 1.8; for (var i = 0; i + 1 < wd.tr.length && i < 2600; i += 8) { var q = g.air(+wd.tr[i], +wd.tr[i + 1]); if (isFinite(q)) k = Math.max(k, q); } return Math.min(1.8, k * 1.06); })();
     function cast1(x) {
       if (!x || typeof x !== 'object') fail('A cast in that fight is not one of your skills.');
       var s = null, holdMp = 0, tid = x.k != null ? String(x.k) : typeof x.s === 'string' && /^t:/.test(x.s) ? x.s.slice(2) : null;
@@ -161,7 +163,7 @@
       if (x.h) { if (!(s.recipe && s.recipe.when) || ++heldN > 3) fail('Nothing was waiting.'); used[s.id] = (used[s.id] || 0) + 1; dmg += SYS.expectedHit(c, s, foe, { terrain: terrain }) * 0.9; return; } // v33: set before the fight began, and paid for then
       var fl = gate(t, s); if (!fl) fail('You cannot move that fast.');
       if (last !== null) {
-        var seep = (t - last) / 1000 * SYS.RT.mpRegen(st.mp), dk = LAY.drank(laid, last, t, st.mp); mp = Math.min(st.mp, mp + (back ? 0 : seep) + dk); low = clamp(low - seep + dk, 0, st.mp); // low: the least a soul that runs backwards can be holding
+        var seep = (t - last) / 1000 * SYS.RT.mpRegen(st.mp), dk = LAY.drank(laid, last, t, st.mp); mp = Math.min(st.mp, mp + (back ? 0 : seep * thick) + dk); low = clamp(low - seep + dk, 0, st.mp); // low: the least a soul that runs backwards can be holding
       }
       var cost = s.soul ? 0 : (s.mp || 0) + holdMp;
       if (!owner && mp + 0.5 < cost * 0.95) fail('You did not have the mana for that.');
@@ -179,7 +181,7 @@
     var k = SYS.kit(c);
     if (pet && k.tamed.length && k.petOn) { var pp = SYS.petOf(c, k.tamed[Math.min(k.pet || 0, k.tamed.length - 1)]); if (pp) dmg += Math.floor(dur / 2000) * SYS.expectedHit(c, { p: pp.p, phys: 1, school: pp.school, fx: [] }, foe, { terrain: terrain }); }
     // v14: what the world did to them: the same casts run through the same matter (elysium-matter.js)
-    var ws = { d: 0, mats: {} }; if (root.ELY_MATTER && wd) try { sks.forEach(function (s) { if (s.tech) byId[s.tech] = byId[s.tech] || s; }); ws = root.ELY_MATTER.judge(c, foe, wd, byId, used, dur, st, SYS.RT.mpRegen(st.mp), e.at); dmg += ws.d * 1.1; best = Math.max(best, ws.d); } catch (err) { ws = { d: 0, mats: {} }; }
+    var ws = { d: 0, mats: {} }; if (root.ELY_MATTER && wd) try { sks.forEach(function (s) { if (s.tech) byId[s.tech] = byId[s.tech] || s; }); ws = root.ELY_MATTER.judge(c, foe, wd, byId, used, dur, st, SYS.RT.mpRegen(st.mp) * thick, e.at); dmg += ws.d * 1.1; best = Math.max(best, ws.d); } catch (err) { ws = { d: 0, mats: {} }; }
     var hand = {}; Object.keys(used).forEach(function (id) { if (/^r:/.test(id)) { hand[id] = { n: used[id], s: byId[id] }; delete used[id]; } });
     return { bad: bad, slam: slam, arts: arts, hand: hand, world: ws.d, mats: ws.mats, dmg: dmg + slack, best: best, aimed: aimed, used: used, schoolUse: schoolUse, foeHp: foeHp, blows: blows };
   }

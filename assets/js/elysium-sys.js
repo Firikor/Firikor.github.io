@@ -145,16 +145,20 @@
   }
   var STATS = ['might', 'reflex', 'vitality', 'capacity', 'control', 'range', 'dexterity', 'endurance'], STAT_NAME = { range: 'Range', might: 'Might', reflex: 'Speed', vitality: 'Vitality', capacity: 'Capacity', control: 'Control', dexterity: 'Dexterity', endurance: 'Endurance' };
   var FELT = 0.4; // a point put in is felt at once, a little; the rest of it is earned by using the body
-  function flesh(c, stat) { var k = kit(c); return Math.min(k.flesh[stat] || 0, k.alloc[stat] || 0); }
+  function felt(c, stat) { var k = kit(c); return Math.min(k.flesh[stat] || 0, k.alloc[stat] || 0); } // how much of the points you spent your body has grown into
+  /* v43: what you use grows by itself, points or no points. Range most of all: a soul that is stretched to its edge stays a little longer */
+  function usedCap(c, stat) { var L = Math.max(1, c.level || 1); return stat === 'range' ? 4 + L : 1 + Math.floor(L / 3); }
+  function usedBy(c, stat, effort) { var k = kit(c), cap = usedCap(c, stat), n = Math.min(cap, (k.used && k.used[stat]) || 0), e = Math.max(0, effort || 0), m = Math.min(40, Math.ceil(e)); for (var i = 0; i < m; i++) n += e / m * (stat === 'range' ? 1 / 40 : 1 / 90) * Math.max(0, 1.08 - n / cap); return Math.min(cap, Math.round(n * 1000) / 1000); }
+  function flesh(c, stat) { return felt(c, stat) + usedBy(c, stat, 0); }
   /* training: effort (seconds of honest work) closes the gap between the body and the soul's limit, slower the closer it gets */
   function trainBody(c, stat, effort) {
-    var k = kit(c), cap = k.alloc[stat] || 0, b = flesh(c, stat); if (!(effort > 0) || b >= cap || isOwner(c)) return 0;
-    var r = 0.02 + 0.002 * cap, n = Math.min(60, Math.ceil(effort)), d = effort / n; for (var i = 0; i < n; i++) b += r * d * (0.08 + 0.92 * (cap - b) / cap); b = Math.min(cap, Math.round(b * 1000) / 1000); if (cap - b < 0.02) b = cap; var was = flesh(c, stat); k.flesh[stat] = b; return b - was;
+    var k = kit(c), cap = k.alloc[stat] || 0, b = felt(c, stat); if (!(effort > 0) || b >= cap || isOwner(c)) return 0;
+    var r = 0.02 + 0.002 * cap, n = Math.min(60, Math.ceil(effort)), d = effort / n; for (var i = 0; i < n; i++) b += r * d * (0.08 + 0.92 * (cap - b) / cap); b = Math.min(cap, Math.round(b * 1000) / 1000); if (cap - b < 0.02) b = cap; var was = felt(c, stat); k.flesh[stat] = b; return b - was;
   }
   var XA = root.ELY_ACT_EXT = root.ELY_ACT_EXT || {}, XC = root.ELY_ACT_COOL = root.ELY_ACT_COOL || {}; XC.exert = 8;
   XA.exert = function (c, k, a, ctx, tl) { // what your body has been doing since it last said so
-    var room = Math.max(0, Math.min(180, (tl.now - (k.exertAt || tl.now - 30e3)) / 1000)) * 1.5, up = {}; k.exertAt = tl.now;
-    STATS.forEach(function (s) { var was = Math.floor(flesh(c, s)), d = trainBody(c, s, Math.min(room, Math.max(0, +((a.e || {})[s]) || 0))); if (d > 0 && Math.floor(flesh(c, s)) > was) up[s] = [Math.floor(flesh(c, s)), k.alloc[s]]; }); return { up: up };
+    var room = Math.max(0, Math.min(180, (tl.now - (k.exertAt || tl.now - 30e3)) / 1000)) * 1.5, up = {}, won = {}; k.exertAt = tl.now; k.used = k.used || {};
+    STATS.forEach(function (s) { var e = Math.min(room, Math.max(0, +((a.e || {})[s]) || 0)), was = Math.floor(felt(c, s)), d = trainBody(c, s, e), u0 = usedBy(c, s, 0), u1 = usedBy(c, s, e); if (d > 0 && Math.floor(felt(c, s)) > was) up[s] = [Math.floor(felt(c, s)), k.alloc[s]]; if (u1 > u0 && !isOwner(c)) { k.used[s] = u1; if (Math.floor(u1 + 1e-6) > Math.floor(u0 + 1e-6)) won[s] = Math.floor(u1 + 1e-6); } }); return { up: up, won: won };
   };
   function statCeiling(c) { return 3 * c.level + 5; }
   function pointsFree(c) { var k = kit(c); return k.bodySP * 5 - STATS.reduce(function (s, x) { return s + (k.alloc[x] || 0); }, 0); }
@@ -163,7 +167,7 @@
     var k = kit(c), cur = k.alloc[stat] || 0;
     if (d > 0 && (pointsFree(c) < d || cur + d > statCeiling(c))) return false;
     if (d < 0 && cur + d < 0) return false;
-    var fl = flesh(c, stat); k.alloc[stat] = cur + d; k.flesh[stat] = d > 0 ? Math.min(cur + d, Math.round((fl + FELT * d) * 1000) / 1000) : Math.max(0, Math.min(Math.round((fl + FELT * d) * 1000) / 1000, cur + d)); return true; // taking a point back takes back what it gave: − then + is nothing
+    var fl = felt(c, stat); k.alloc[stat] = cur + d; k.flesh[stat] = d > 0 ? Math.min(cur + d, Math.round((fl + FELT * d) * 1000) / 1000) : Math.max(0, Math.min(Math.round((fl + FELT * d) * 1000) / 1000, cur + d)); return true; // taking a point back takes back what it gave: − then + is nothing
   }
   /* ───── skills (v5): the techniques you know (elysium-tech.js), then your bound spells. Each has its own level.
      Starting school spells are retired. ───── */
@@ -417,7 +421,7 @@
 
   root.ELY_SYS = { isOwner: isOwner, GOD_LEVEL: GOD_LEVEL, PLAYER_CAP: PLAYER_CAP, needAt: needAt, xpFor: xpFor, levelFor: levelFor, huntXp: huntXp,
     kit: kit, schoolsOf: schoolsOf, addXp: addXp, gate: gate, passGate: passGate, titles: titles, sp: sp, STATS: STATS,
-    statCeiling: statCeiling, pointsFree: pointsFree, spendBody: spendBody, alloc: alloc,
+    felt: felt, usedBy: usedBy, usedCap: usedCap, statCeiling: statCeiling, pointsFree: pointsFree, spendBody: spendBody, alloc: alloc,
     honeUsed: honeUsed, skills: skills, skNeed: skNeed, skillXp: skillXp, skLv: skLv, slots: slots, stats: stats, monster: monster, 
     flesh: flesh, STAT_NAME: STAT_NAME, TUNE: TUNE, bounties: bounties, bountyTick: bountyTick, claimBounty: claimBounty, stormBeast: stormBeast, stormSurvived: stormSurvived, delicate: delicate, train: train, afterHunt: afterHunt, lift: lift, titleBuff: titleBuff, dayKey: dayKey, RT: RT, expectedHit: expectedHit, petOf: petOf };
 })(typeof window !== 'undefined' ? window : globalThis);

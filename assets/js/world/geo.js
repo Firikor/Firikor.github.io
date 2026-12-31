@@ -270,5 +270,7 @@ G.bodyOf = function (species) { return G.SPECIES_BODY[species] || G.SPECIES_BODY
 G.SAFE_IMPACT = 9.5;   // m/s, about a 4.6 m fall
 G.impactDamage = function (mass, v) { return v <= G.SAFE_IMPACT ? 0 : 0.5 * mass * (v * v - G.SAFE_IMPACT * G.SAFE_IMPACT) / 55 * (70 / Math.max(40, mass)) ** 0.3; };
 
+/* v43: manicules are everywhere, and thicker where they come up out of the ground. 1 is ordinary air; beside a well nearly twice that */
+G.air = function (x, z) { let k = 0; for (const p of G.WORLD_PLACES) if (p.kind === 'well') { const d = Math.hypot(p.x - x, p.z - z); if (d < 45) k = Math.max(k, Math.exp(-(d / 13) * (d / 13))); } return 1 + 0.8 * k; };
 globalThis.ELY_GEO = G;
 export default G;
